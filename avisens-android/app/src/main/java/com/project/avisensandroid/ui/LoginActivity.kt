@@ -30,7 +30,7 @@ class LoginActivity : AperturaReanudableActivity() {
     companion object {
         const val EXTRA_ADMIN_NO_PERMITIDO = "admin_no_permitido"
         private const val MENSAJE_ADMIN =
-            "El acceso de administradores está disponible únicamente desde la plataforma web."
+            "Usuario o contraseña incorrectos."
     }
 
     private fun rolMovilPermitido(): Boolean =

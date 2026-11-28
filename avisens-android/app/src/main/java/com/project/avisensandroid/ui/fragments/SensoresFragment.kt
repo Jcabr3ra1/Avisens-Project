@@ -66,6 +66,8 @@ class SensoresFragment : BaseBottomNavFragment() {
     private var semanaActual: Int? = null
     private val detalleSensor = DetalleSensorModal()
     private val mutexLecturas = Mutex()
+    private var tarjetasSensores: TarjetasSensores? = null
+    private var entradaSensores = AnimacionesTarjetas()
 
     private enum class EstadoLectura { NORMAL, ATENCION, ERROR, SIN_DATOS }
 
@@ -90,15 +92,10 @@ class SensoresFragment : BaseBottomNavFragment() {
         super.onViewCreated(view, savedInstanceState)
         configurarBottomNav(R.id.nav_sensores)
         binding.txtEstadoConexion.text = "Conectando con los sensores..."
+        tarjetasSensores = TarjetasSensores(indicadores().map { it.variable to DetalleSensorModal.tarjeta(it.arco) })
+        tarjetasSensores?.mostrar(emptySet())
         reiniciarIndicadores()
-        val entrada = AnimacionesTarjetas()
-        val tarjetas = indicadores().map { DetalleSensorModal.tarjeta(it.arco) }.distinct()
-        tarjetas.firstOrNull()?.let { entrada.encabezados(it.parent as? View ?: it) }
-        tarjetas.forEachIndexed { i, tarjeta ->
-            if (tarjeta.isShown || (tarjeta.visibility == View.VISIBLE && (tarjeta.parent as? View)?.visibility == View.VISIBLE)) {
-                entrada.mostrar(tarjeta, "sensor:$i")
-            }
-        }
+        entradaSensores = AnimacionesTarjetas()
         indicadores().forEach { indicador ->
             DetalleSensorModal.tarjeta(indicador.arco).setOnClickListener { origen ->
                 val galpon = galponSeleccionadoId ?: return@setOnClickListener
@@ -302,6 +299,7 @@ class SensoresFragment : BaseBottomNavFragment() {
 
         if (seleccionado == null) {
             galponSeleccionadoId = null
+            tarjetasSensores?.mostrar(emptySet())
             alertasActivasGalpon = emptyList()
             reiniciarIndicadores()
             actualizarEntradasConfiguradas(emptyList())
@@ -339,7 +337,6 @@ class SensoresFragment : BaseBottomNavFragment() {
     /** El nivel de agua solo aparece si el galpón tiene un HC-SR04 registrado. */
     private fun mostrarNivelAgua(visible: Boolean) {
         val visibilidad = if (visible) View.VISIBLE else View.GONE
-        binding.filaNivelAgua.visibility = View.VISIBLE
         binding.tarjetaEntradaNivelAgua.visibility = visibilidad
     }
 
@@ -406,8 +403,30 @@ class SensoresFragment : BaseBottomNavFragment() {
     private suspend fun actualizarLecturasDelGalpon(soloCache: Boolean = false) =
         mutexLecturas.withLock {
             val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
+            if (!soloCache) {
+                try {
+                    cargarCatalogos()
+                    if (_binding == null) return@withLock
+                    prepararSeleccionInicial()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Mantener el último catálogo válido cuando no hay conexión.
+                    if (_binding == null) return@withLock
+                    if (OfflineCache.hayInternet(requireContext())) {
+                        tarjetasSensores?.mostrar(emptySet())
+                        binding.txtEstadoConexion.text = "No se pudo actualizar el catálogo de sensores."
+                        return@withLock
+                    }
+                }
+            }
             val galponId = galponSeleccionadoId ?: return@withLock
             val sensoresDelGalpon = sensoresMedidosDelGalpon(galponId).sortedBy { it.id }
+            val variables = sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }.toSet()
+            tarjetasSensores?.mostrar(variables)
+            indicadores().filter { it.variable in variables }.forEach {
+                entradaSensores.mostrar(DetalleSensorModal.tarjeta(it.arco), "sensor:${it.variable}")
+            }
             val sinIdentificar = sensoresSinIdentificarDelGalpon(galponId)
             val actuadoresDelGalpon =
                 Actuadores.activos(actuadoresActivos.filter { it.galpon.id == galponId })
@@ -468,6 +487,7 @@ class SensoresFragment : BaseBottomNavFragment() {
                     emptyList()
                 }
 
+                if (_binding == null || galponSeleccionadoId != galponId) return@withLock
                 actualizarEntradasConfiguradas(resultados)
                 mostrarSinIdentificar(sinIdentificar)
                 var variablesConfiguradas = 0
@@ -834,6 +854,7 @@ class SensoresFragment : BaseBottomNavFragment() {
 
     override fun onDestroyView() {
         detalleSensor.cerrar()
+        tarjetasSensores = null
         _binding = null
         super.onDestroyView()
     }

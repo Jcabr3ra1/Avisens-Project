@@ -70,6 +70,8 @@ class InicioFragment : BaseBottomNavFragment() {
 
     // Distingue "el galpón no tiene sensores" de "no se pudo consultar /v1/sensores".
     private var errorCargaSensores = false
+    private var tarjetasSensores: TarjetasSensores? = null
+    private var galponTarjetas: Int? = null
 
     private var granjaSeleccionada: GranjaResponse? = null
     private var galponSeleccionadoId: Int? = null
@@ -172,6 +174,13 @@ class InicioFragment : BaseBottomNavFragment() {
             )
         }
 
+        if (esPropietario()) {
+            conectarDetalleInicio(binding.arcCo2Inicio, binding.txtCo2Inicio,
+                binding.txtEstadoCo2Inicio, "CO₂", null, "ppm")
+            conectarDetalleInicio(binding.arcAmoniacoInicio, binding.txtAmoniacoInicio,
+                binding.txtEstadoAmoniacoInicio, "NH₃", null, "ppm")
+        }
+
         // Inicio es compartido entre Propietario y Operario, pero la sección
         // de sensores solo pertenece al Propietario porque el Operario ya
         // tiene su apartado propio de Sensores.
@@ -199,7 +208,18 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.btnGuiaPeso.setOnClickListener { activity.mostrarGuiaPeso() }
 
         entradaAnimada = false
-        if (esPropietario()) binding.filaNivelAguaInicio.visibility = View.VISIBLE
+        tarjetasSensores = TarjetasSensores(listOf(
+            VariableSensor.TEMPERATURA to DetalleSensorModal.tarjeta(binding.arcTemperaturaInicio),
+            VariableSensor.HUMEDAD to DetalleSensorModal.tarjeta(binding.arcHumedadInicio),
+            VariableSensor.CALIDAD_AIRE to DetalleSensorModal.tarjeta(binding.arcCalidadAireInicio),
+            VariableSensor.LUMINOSIDAD to DetalleSensorModal.tarjeta(binding.arcLuminosidadInicio),
+            VariableSensor.PESO to DetalleSensorModal.tarjeta(binding.arcPesoInicio),
+            VariableSensor.NIVEL_AGUA to DetalleSensorModal.tarjeta(binding.arcNivelAguaInicio),
+            VariableSensor.CO2 to DetalleSensorModal.tarjeta(binding.arcCo2Inicio),
+            VariableSensor.AMONIACO to DetalleSensorModal.tarjeta(binding.arcAmoniacoInicio)
+        ))
+        tarjetasSensores?.mostrar(emptySet())
+        galponTarjetas = null
         tarjetasIniciadas.clear()
         valoresYaAnimados.clear()
         valoresPendientes.clear()
@@ -222,6 +242,7 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtTemperaturaInicio, binding.txtHumedadInicio,
         binding.txtCalidadAireInicio, binding.txtLuminosidadInicio,
         binding.txtPesoInicio, binding.txtNivelAguaInicio,
+        binding.txtCo2Inicio, binding.txtAmoniacoInicio,
         binding.txtAves, binding.txtDiaLote, binding.txtAvesMuertas,
         binding.txtAlertas, binding.txtCalidadCrianza, binding.txtRendComida,
         binding.txtAlimento, binding.txtAgua
@@ -400,11 +421,15 @@ class InicioFragment : BaseBottomNavFragment() {
                     val galponId = galponSeleccionadoId
                     if (galponId == null || !datosInicialesRecibidos || cargaDashboardJob?.isActive == true) continue
                     try {
+                        val catalogo = cargarTodosSensores()
+                        if (_binding == null || galponSeleccionadoId != galponId || cargaDashboardJob?.isActive == true || cargaInicialJob?.isActive == true) continue
+                        sensores = catalogo
+                        errorCargaSensores = false
                         val lecturas = cargarUltimasMediciones(galponId)
                         if (_binding != null && galponSeleccionadoId == galponId) {
                             val alertasGalpon = cargarAlertasGalpon(galponId)
                             val rangos = cargarUmbralesInicio(galponId)
-                            if (_binding == null || galponSeleccionadoId != galponId) continue
+                            if (_binding == null || galponSeleccionadoId != galponId || cargaDashboardJob?.isActive == true || cargaInicialJob?.isActive == true) continue
                             umbralesInicio = rangos
                             actualizarSensores(lecturas, alertasGalpon)
                         }
@@ -750,6 +775,11 @@ class InicioFragment : BaseBottomNavFragment() {
 
     private fun cargarDashboardDelGalpon(galponId: Int) {
         cargaDashboardJob?.cancel()
+        if (galponTarjetas != galponId) {
+            tarjetasSensores?.mostrar(emptySet())
+            binding.txtSensoresActivos.text = "Cargando sensores..."
+            galponTarjetas = galponId
+        }
         val solicitudId = ++cargaDashboardId
         cargaDashboardJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -759,7 +789,7 @@ class InicioFragment : BaseBottomNavFragment() {
                     if (esPropietario()) {
                         umbralesInicio = emptyList()
                         val cache = cargarUltimasMediciones(galponId, true)
-                        if (cache.sensores.any { it.lectura?.valor != null }) {
+                        if (cache.sensores.isNotEmpty()) {
                             actualizarSensores(cache, emptyList())
                             mostrarValoresIniciales()
                         }
@@ -1042,6 +1072,16 @@ class InicioFragment : BaseBottomNavFragment() {
 
 
         val sensoresDelGalpon = sensoresFisicosDelGalpon(galponSeleccionadoId)
+        tarjetasSensores?.mostrar(sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }.toSet())
+        // Las tarjetas que aparecen después de consultar el catálogo no estaban
+        // en la animación inicial. Habilitar sus valores y arcos desde ahora.
+        listOf(binding.arcTemperaturaInicio, binding.arcHumedadInicio,
+            binding.arcCalidadAireInicio, binding.arcLuminosidadInicio,
+            binding.arcPesoInicio, binding.arcNivelAguaInicio,
+            binding.arcCo2Inicio, binding.arcAmoniacoInicio).forEach { arco ->
+            val tarjeta = DetalleSensorModal.tarjeta(arco)
+            if (tarjeta.parent != null) tarjetasIniciadas.add(tarjeta)
+        }
         val configuradas = VariableSensor.values().count { variable ->
             sensoresDelGalpon.any { ClasificadorSensores.variableDe(it) == variable }
         }
@@ -1099,7 +1139,7 @@ class InicioFragment : BaseBottomNavFragment() {
             binding.txtEstadoLuminosidadInicio,
             binding.txtLabelLuminosidadInicio
         )
-        val hayNivelAgua = pintarSensorInicio(
+        pintarSensorInicio(
             VariableSensor.NIVEL_AGUA,
             mediciones,
             alertas,
@@ -1108,10 +1148,10 @@ class InicioFragment : BaseBottomNavFragment() {
             binding.txtEstadoNivelAguaInicio,
             binding.txtLabelNivelAguaInicio
         )
-        // Mantener la misma estructura visual para todos los propietarios.
-        // Si el galpón no tiene HC-SR04, la tarjeta muestra "No configurado"
-        // en lugar de desaparecer.
-        binding.filaNivelAguaInicio.visibility = View.VISIBLE
+        pintarSensorInicio(VariableSensor.CO2, mediciones, alertas,
+            binding.arcCo2Inicio, binding.txtCo2Inicio, binding.txtEstadoCo2Inicio, binding.txtLabelCo2Inicio)
+        pintarSensorInicio(VariableSensor.AMONIACO, mediciones, alertas,
+            binding.arcAmoniacoInicio, binding.txtAmoniacoInicio, binding.txtEstadoAmoniacoInicio, binding.txtLabelAmoniacoInicio)
     }
 
     /**
@@ -1675,7 +1715,8 @@ class InicioFragment : BaseBottomNavFragment() {
             binding.txtEstadoLuminosidadInicio,
             binding.txtEstadoNivelAguaInicio
         ).forEach { marcarEstadoSinValor(it, "Sin datos", error = false) }
-        binding.filaNivelAguaInicio.visibility = View.VISIBLE
+        tarjetasSensores?.mostrar(emptySet())
+        galponTarjetas = null
         binding.txtSensoresSinIdentificarInicio.visibility = View.GONE
         binding.contenedorActuadoresInicio.removeAllViews()
         binding.txtSinActuadoresInicio.text = when (mensaje) {
@@ -1763,6 +1804,7 @@ class InicioFragment : BaseBottomNavFragment() {
         detalleSensor.cerrar()
         dialogoUmbral?.dismiss()
         dialogoUmbral = null
+        tarjetasSensores = null
         super.onDestroyView()
         _binding = null
     }
