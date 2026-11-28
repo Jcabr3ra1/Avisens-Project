@@ -42,6 +42,15 @@
 // en Avisens (Sensores), cada uno en su zona.
 #define CODIGO_SENSOR_TEMP_2 "TEMP-G1-02"
 #define CODIGO_SENSOR_HUM_2  "HUM-G1-02"
+
+// Completar en config.h para el entorno integracion. Identificar los sensores
+// de humedad del mismo ESP32 registrado en el galpón de pruebas.
+#define INTEGRACION_TOKEN ""
+#define INTEGRACION_CODIGO_HUM_1 "" // DHT22 en D13
+#define INTEGRACION_CODIGO_HUM_2 "" // DHT22 en D19
+#define INTEGRACION_CODIGO_AGUA "" // Opcional. Distancia en cm
+#define INTEGRACION_CODIGO_GAS "" // Opcional. Lectura ADC filtrada
+
 // HC-SR04: distancia del sensor a la superficie del agua (cm). Más
 // distancia = menos agua.
 #define CODIGO_SENSOR_AGUA "AGUA-G1-01"
@@ -72,8 +81,17 @@
 #define PORTAL_AP_TRAS_MS 60000 // sin WiFi este tiempo -> red propia
 
 // ─── SENSORES (pines) ────────────────────────────────────
-#define DHTPIN 4
 #define DHTTYPE DHT22
+#ifdef AVISENS_DIAGNOSTICO
+#define DHTPIN 13
+#define DHT2_PIN 19
+#define MQ135_PIN 35 // ADC1. Permite medir con el Wi-Fi encendido.
+#define TRIG_AGUA 22
+#define ECHO_AGUA 34
+#define PANTALLA_SDA 5
+#define PANTALLA_SCL 21
+#else
+#define DHTPIN 4
 // Segundo DHT22 (otra zona). Solo informa: el control del clima y el
 // fail-safe siguen usando el de DHTPIN. Comenta la línea si no está
 // conectado.
@@ -81,6 +99,7 @@
 #define MQ135_PIN 34
 #define TRIG_AGUA 13
 #define ECHO_AGUA 35
+#endif
 #define KY032_PIN 33
 // SensorPeso: ver HX711 más abajo
 
