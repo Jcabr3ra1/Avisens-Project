@@ -35,20 +35,33 @@ type OpcionCatalogoSensor = {
   tipo: string
   nombre: string
   unidad: string
+  descripcion?: string
 }
+
+const TIPO_CALIDAD_AIRE = 'calidad de aire'
 
 const UNIDAD_POR_TIPO: Record<string, string> = {
   temperatura: '°C',
   humedad: '%',
-  amoniaco: 'ppm',
   co2: 'ppm',
   luminosidad: 'lux',
 }
 
 function opcionesDeSensores(catalogo: CatalogoSensor[]): OpcionCatalogoSensor[] {
+  const tieneCalidadAire = catalogo.some((item) => item.tipo_sensor.trim().toLowerCase() === TIPO_CALIDAD_AIRE)
   return catalogo.flatMap((item) => {
     const tipo = item.tipo_sensor.trim().toLowerCase()
     if (tipo === 'nodo_esp32') return []
+    if (tipo === 'amoniaco' && tieneCalidadAire) return []
+    if (tipo === 'amoniaco' || tipo === TIPO_CALIDAD_AIRE) {
+      return [{
+        catalogo: item,
+        tipo: TIPO_CALIDAD_AIRE,
+        nombre: 'Calidad de aire',
+        unidad: 'adc',
+        descripcion: 'Lectura del MQ-135 para seguir cambios en el aire del galpón.',
+      }]
+    }
     if (tipo === 'temperatura_humedad') {
       return [
         { catalogo: item, tipo: 'temperatura', nombre: 'Temperatura', unidad: '°C' },
@@ -208,6 +221,7 @@ function AsignarSensores({
           dispositivo_id: item.dispositivoId,
           tipo: item.tipo,
           ...(esVariableDht(item.tipo) ? { canal: item.canal, modelo: 'DHT22' } : {}),
+          ...(item.tipo === TIPO_CALIDAD_AIRE ? { unidad_medida: item.unidad, modelo: 'MQ-135' } : {}),
         }
         const creado = await crearSensor(payload)
         creados += 1
@@ -398,7 +412,7 @@ function AsignarSensores({
                           <span className="cs-opcion-icono" aria-hidden="true">{iconoSensor(opcion.tipo, 20)}</span>
                           <span className="cs-opcion-texto">
                             <strong>{opcion.nombre}</strong>
-                            <small>{opcion.catalogo.descripcion || 'Variable ambiental del galpón'}</small>
+                            <small>{opcion.descripcion ?? (opcion.catalogo.descripcion || 'Variable ambiental del galpón')}</small>
                           </span>
                           <span className="cs-opcion-lado">
                             <span className="cs-opcion-unidad">{opcion.unidad}</span>
