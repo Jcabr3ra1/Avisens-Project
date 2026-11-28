@@ -227,7 +227,6 @@ class InicioFragment : BaseBottomNavFragment() {
         valoresEntrada().forEach { it.text = "—" }
         animarEntradaInicio()
         cargarDatosIniciales()
-        if (esPropietario()) iniciarActualizacionPeriodicaDeSensores()
     }
 
     private var entradaAnimada = false
@@ -412,37 +411,6 @@ class InicioFragment : BaseBottomNavFragment() {
         animarTarjetas(tarjetasEntradaInicio())
     }
 
-    /** Refresca las lecturas del galpón seleccionado mientras Inicio está visible. */
-    private fun iniciarActualizacionPeriodicaDeSensores() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (isActive) {
-                    delay(15_000L)
-                    val galponId = galponSeleccionadoId
-                    if (galponId == null || !datosInicialesRecibidos || cargaDashboardJob?.isActive == true) continue
-                    try {
-                        val catalogo = cargarTodosSensores()
-                        if (_binding == null || galponSeleccionadoId != galponId || cargaDashboardJob?.isActive == true || cargaInicialJob?.isActive == true) continue
-                        sensores = catalogo
-                        errorCargaSensores = false
-                        val lecturas = cargarUltimasMediciones(galponId)
-                        if (_binding != null && galponSeleccionadoId == galponId) {
-                            val alertasGalpon = cargarAlertasGalpon(galponId)
-                            val rangos = cargarUmbralesInicio(galponId)
-                            if (_binding == null || galponSeleccionadoId != galponId || cargaDashboardJob?.isActive == true || cargaInicialJob?.isActive == true) continue
-                            umbralesInicio = rangos
-                            actualizarSensores(lecturas, alertasGalpon)
-                        }
-                    } catch (cancelacion: CancellationException) {
-                        throw cancelacion
-                    } catch (_: Exception) {
-                        // La siguiente vuelta vuelve a intentar sin interrumpir Inicio.
-                    }
-                }
-            }
-        }
-    }
-
     private fun configurarEncabezado(activity: MainActivity) {
         binding.txtNombreUsuario.text = com.project.avisensandroid.model.UserSession.name(activity)
         binding.txtRolUsuario.text =
@@ -462,64 +430,77 @@ class InicioFragment : BaseBottomNavFragment() {
     }
 
     fun actualizarSilenciosamente() {
-        if (_binding != null && isAdded) {
-            galponSeleccionadoId?.let { cargarDashboardDelGalpon(it) }
-        }
+        if (_binding == null || !isAdded) return
+        if (cargaInicialJob?.isActive == true || cargaDashboardJob?.isActive == true) return
+        cargarDatosIniciales(silenciosa = true)
     }
 
-    private fun cargarDatosIniciales() {
+    private fun cargarDatosIniciales(silenciosa: Boolean = false) {
         cargaInicialJob?.cancel()
         cargaInicialJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val activity = requireActivity() as MainActivity
-                for (soloCache in listOf(true, false)) {
-                    try {
-                        // Primero consultar la estructura y los sensores, sin competir con historiales.
-                        supervisorScope {
-                            val granjasDef = async { activity.obtenerGranjas(soloCache) }
-                            val galponesDef = async { activity.obtenerGalpones(soloCache) }
-                            val sensoresDef =
-                                async { if (esPropietario()) cargarTodosSensores(soloCache) else emptyList() }
-                            val rg = granjasDef.await()
-                            val rp = galponesDef.await()
-                            if (!rg.isSuccessful || !rp.isSuccessful) error("No se pudo consultar la estructura")
-                            granjas = rg.body()?.data.orEmpty().filter { it.activa }
-                            galpones = rp.body()?.data.orEmpty().filter { it.activo }
-                            errorCargaSensores = false
-                            sensores = try {
-                                sensoresDef.await()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                errorCargaSensores = true; emptyList()
-                            }
+            val activity = requireActivity() as MainActivity
+            val fuentes = if (silenciosa) listOf(false) else listOf(true, false)
+            for (soloCache in fuentes) {
+                try {
+                    val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
+                    supervisorScope {
+                        val granjasDef = async {
+                            cargarPaginas { api.listarGranjas(page = it, limit = 100) }
                         }
-                        configurarSpinnerGranjas()
+                        val galponesDef = async {
+                            cargarPaginas { api.listarGalpones(page = it, limit = 100) }
+                        }
+                        val sensoresDef = async {
+                            if (esPropietario()) cargarTodosSensores(soloCache) else emptyList()
+                        }
+                        val nuevasGranjas = granjasDef.await().filter { it.activa }
+                        val nuevosGalpones = galponesDef.await().filter { it.activo }
+                        val nuevosSensores = try {
+                            sensoresDef.await().also { errorCargaSensores = false }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            errorCargaSensores = true
+                            sensores
+                        }
+                        if (_binding == null) return@supervisorScope
+                        val estructuraCambio = granjas != nuevasGranjas || galpones != nuevosGalpones
+                        granjas = nuevasGranjas
+                        galpones = nuevosGalpones
+                        sensores = nuevosSensores
                         if (granjas.isEmpty()) {
-                            if (soloCache) continue
+                            if (soloCache) return@supervisorScope
+                            cargaDashboardJob?.cancel()
+                            cargaDashboardId++
                             granjaSeleccionada = null
+                            galponSeleccionadoId = null
                             activity.limpiarGranjaSeleccionada()
-                            activity.limpiarGalponSeleccionado()
+                            configurarSpinnerGranjas()
                             binding.txtCantidadGalpones.text = "0 galpones"
                             binding.containerGalpones.removeAllViews()
                             limpiarDashboard("Sin datos")
-                            return@launch
+                            return@supervisorScope
                         }
-                        val inicial =
-                            granjas.firstOrNull { it.id == activity.obtenerGranjaSeleccionadaId() }
-                                ?: granjas.first()
-                        seleccionarGranjaEnInicio(inicial)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (!soloCache && granjas.isEmpty()) throw e
+                        val inicial = granjas.firstOrNull {
+                            it.id == activity.obtenerGranjaSeleccionadaId()
+                        } ?: granjas.first()
+                        val galponValido = galpones.any {
+                            it.id == galponSeleccionadoId && it.granja.id == inicial.id
+                        }
+                        if (!silenciosa || estructuraCambio || granjaSeleccionada?.id != inicial.id || !galponValido) {
+                            configurarSpinnerGranjas()
+                            seleccionarGranjaEnInicio(inicial)
+                        } else {
+                            galponSeleccionadoId?.let { cargarDashboardDelGalpon(it) }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (!soloCache && !silenciosa && granjas.isEmpty() && _binding != null) {
+                        mostrarMensaje("No se pudieron cargar los datos de Inicio.")
                     }
                 }
-
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                mostrarMensaje("No se pudieron cargar los datos de Inicio.")
             }
         }
     }
@@ -613,6 +594,7 @@ class InicioFragment : BaseBottomNavFragment() {
             if (granjas.size >= 2) View.VISIBLE else View.GONE
         // No deshabilitar: Android atenúa el texto de los Spinner deshabilitados.
         binding.spinnerGranjas.isEnabled = true
+        binding.spinnerGranjas.onItemSelectedListener = null
         binding.spinnerGranjas.adapter = adapter
         binding.spinnerGranjas.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
@@ -648,6 +630,8 @@ class InicioFragment : BaseBottomNavFragment() {
             ?: galponesDeGranja.firstOrNull()?.id
 
         if (galponSeleccionadoId == null) {
+            cargaDashboardJob?.cancel()
+            cargaDashboardId++
             activity.limpiarGalponSeleccionado()
             limpiarDashboard("Sin galpones activos")
             animarEntradaInicio()

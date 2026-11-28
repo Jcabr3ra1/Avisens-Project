@@ -41,7 +41,20 @@
                 android:alpha="0.60"
                 android:contentDescription="@null"
                 android:scaleType="centerCrop"
-                android:src="@drawable/login"
+                android:src="@drawable/login_video_poster"
+                app:layout_constraintBottom_toBottomOf="@id/heroBackground"
+                app:layout_constraintEnd_toEndOf="@id/heroBackground"
+                app:layout_constraintStart_toStartOf="@id/heroBackground"
+                app:layout_constraintTop_toTopOf="@id/heroBackground" />
+
+            <TextureView
+                android:id="@+id/videoHeroLogin"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:alpha="0"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 app:layout_constraintBottom_toBottomOf="@id/heroBackground"
                 app:layout_constraintEnd_toEndOf="@id/heroBackground"
                 app:layout_constraintStart_toStartOf="@id/heroBackground"
@@ -71,7 +84,7 @@
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="55dp"
                 android:contentDescription="Logo Avisens"
-                android:src="@drawable/logo_avisens"
+                android:src="@drawable/logo_avisens_login_web"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 

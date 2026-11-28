@@ -2,6 +2,12 @@ package com.project.avisensandroid.ui
 
 import android.content.Intent
 import android.graphics.Rect
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import android.util.Log
 import android.os.Bundle
 import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
@@ -39,6 +45,12 @@ class LoginActivity : AperturaReanudableActivity() {
 
 
     private lateinit var binding: ActivityLoginBinding
+
+    private var videoPlayer: MediaPlayer? = null
+    private var videoSurface: Surface? = null
+    private var videoActivo = false
+    private var videoAncho = 0
+    private var videoAlto = 0
 
     private var passwordVisible = false
 
@@ -102,6 +114,8 @@ class LoginActivity : AperturaReanudableActivity() {
             binding.txtError.text = MENSAJE_ADMIN
         }
 
+        configurarVideoLogin()
+
         if (savedInstanceState == null) {
             animarEntradaLogin()
         }
@@ -116,6 +130,112 @@ class LoginActivity : AperturaReanudableActivity() {
 
         binding.btnEntrar.setOnClickListener {
             hacerLogin()
+        }
+    }
+
+    private fun configurarVideoLogin() {
+        binding.videoHeroLogin.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                iniciarVideoLogin(surface)
+            }
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                ajustarVideoLogin()
+            }
+            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                liberarVideoLogin()
+                return true
+            }
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        videoActivo = true
+        if (::binding.isInitialized && binding.videoHeroLogin.surfaceTextureListener != null) {
+            binding.videoHeroLogin.surfaceTexture?.let { iniciarVideoLogin(it) }
+        }
+    }
+
+    override fun onPause() {
+        videoActivo = false
+        liberarVideoLogin()
+        super.onPause()
+    }
+
+    private fun iniciarVideoLogin(texture: SurfaceTexture) {
+        if (!videoActivo || isFinishing || isDestroyed || videoPlayer != null) return
+        try {
+            val surface = Surface(texture)
+            videoSurface = surface
+            val player = MediaPlayer()
+            videoPlayer = player
+            player.setSurface(surface)
+            resources.openRawResourceFd(R.raw.login_video_avisens).use { fd ->
+                player.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+            }
+            player.isLooping = true
+            player.setVolume(0f, 0f)
+            player.setOnVideoSizeChangedListener { mp, width, height ->
+                if (videoPlayer === mp) {
+                    videoAncho = width
+                    videoAlto = height
+                    ajustarVideoLogin()
+                }
+            }
+            player.setOnPreparedListener { mp ->
+                if (videoPlayer === mp && videoActivo) {
+                    videoAncho = mp.videoWidth
+                    videoAlto = mp.videoHeight
+                    ajustarVideoLogin()
+                    try { mp.start() } catch (e: Exception) {
+                        Log.w("AvisensLogin", "No se pudo iniciar el video", e)
+                        liberarVideoLogin()
+                    }
+                }
+            }
+            player.setOnInfoListener { mp, what, _ ->
+                if (videoPlayer === mp && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    binding.imgHeroIlustracion.alpha = 0f
+                    binding.videoHeroLogin.alpha = 0.60f
+                    true
+                } else false
+            }
+            player.setOnErrorListener { mp, what, extra ->
+                Log.w("AvisensLogin", "Error de video: $what / $extra")
+                if (videoPlayer === mp) liberarVideoLogin()
+                true
+            }
+            player.prepareAsync()
+        } catch (e: Exception) {
+            Log.w("AvisensLogin", "No se pudo preparar el video", e)
+            liberarVideoLogin()
+        }
+    }
+
+    private fun ajustarVideoLogin() {
+        val view = binding.videoHeroLogin
+        if (view.width <= 0 || view.height <= 0 || videoAncho <= 0 || videoAlto <= 0) return
+        val relacionVideo = videoAncho.toFloat() / videoAlto
+        val relacionVista = view.width.toFloat() / view.height
+        val sx = maxOf(1f, relacionVideo / relacionVista)
+        val sy = maxOf(1f, relacionVista / relacionVideo)
+        view.setTransform(Matrix().apply {
+            setScale(sx, sy, view.width / 2f, view.height / 2f)
+        })
+    }
+
+    private fun liberarVideoLogin() {
+        val player = videoPlayer
+        videoPlayer = null
+        try { player?.release() } catch (e: Exception) {
+            Log.w("AvisensLogin", "No se pudo liberar el video", e)
+        }
+        videoSurface?.release()
+        videoSurface = null
+        if (::binding.isInitialized) {
+            binding.videoHeroLogin.alpha = 0f
+            binding.imgHeroIlustracion.alpha = 0.60f
         }
     }
 
@@ -359,6 +479,9 @@ class LoginActivity : AperturaReanudableActivity() {
     // =========================================================
 
     override fun onDestroy() {
+        videoActivo = false
+        liberarVideoLogin()
+        if (::binding.isInitialized) binding.videoHeroLogin.surfaceTextureListener = null
 
         if (::binding.isInitialized) {
 
