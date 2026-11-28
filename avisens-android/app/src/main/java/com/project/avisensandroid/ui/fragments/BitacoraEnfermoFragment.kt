@@ -377,13 +377,27 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 )
             )
         }
-        if (lista.isEmpty()) b.containerRegistros.addView(
-            texto(
-                when {
-                    consultandoLote -> "Consultando lote activo…"; errorConsulta -> "No se pudieron actualizar los datos de Sanidad"; lote == null -> "No hay lote activo disponible"; else -> "No hay casos sanitarios para mostrar"
-                }
-            )
-        )
+        val filtrado =
+            q.isNotBlank() || fechaFiltro != 0 || estadoFiltro != 0 || tiposFiltro.isNotEmpty()
+        val vacio = lista.isEmpty() && pendientes.isEmpty()
+        val puedeCrear = vacio && !filtrado && !consultandoLote && !errorConsulta && lote != null
+        b.btnRegistrarEvento.visibility = if (puedeCrear) View.GONE else View.VISIBLE
+        if (vacio) {
+            if (consultandoLote || errorConsulta) {
+                b.containerRegistros.addView(texto(if (consultandoLote) "Consultando lote activo…" else "No se pudieron actualizar los datos de Sanidad"))
+            } else {
+                b.containerRegistros.addView(
+                    EstadoVacio.crear(
+                    b.containerRegistros,
+                    R.drawable.ic_nav_bitacora,
+                    if (lote == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay casos sanitarios",
+                    if (lote == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Los registros de seguimiento sanitario aparecerán aquí.",
+                    if (puedeCrear) "+ Registrar caso" else null,
+                    if (puedeCrear) ({ b.btnRegistrarEvento.performClick(); Unit }) else null
+                )
+                )
+            }
+        }
         var dia = ""
         lista.forEach { c ->
             if (dia != c.fecha.take(10)) {

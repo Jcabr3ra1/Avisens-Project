@@ -469,30 +469,22 @@ class BitacoraFragment : BaseBottomNavFragment() {
         entradaTarjetas.comenzar()
         contenedor.removeAllViews()
 
+        val sinFiltros =
+            registrosBase.isEmpty() && binding.edtBuscarMortalidad.text.isNullOrBlank() && fechaAplicada == 0 && causasAplicadas.isEmpty()
+        val puedeCrear =
+            sinFiltros && (requireActivity() as MainActivity).obtenerGalponSeleccionadoId() != null
+        binding.btnRegistrarEvento.visibility =
+            if (registros.isEmpty() && puedeCrear) View.GONE else View.VISIBLE
         if (registros.isEmpty()) {
             contenedor.addView(
-                TextView(requireContext()).apply {
-                    text =
-                        if (registrosBase.isEmpty()) "No hay registros de mortalidad" else "No hay registros que coincidan con los filtros"
-                    textSize = 15f
-                    gravity = Gravity.CENTER
-
-                    setTextColor(
-                        androidx.core.content.ContextCompat.getColor(
-                            context,
-                            R.color.adaptive_text_66736d
-                        )
-                    )
-
-                    setPadding(
-                        dp(16),
-                        dp(40),
-                        dp(16),
-                        dp(40)
-                    )
-                }
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_bitacora,
+                if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
+                if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
+                if (puedeCrear) "+ Registrar evento" else null,
+                if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
             )
-
+            )
             return
         }
 

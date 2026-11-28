@@ -567,6 +567,8 @@ class LoginActivity : AperturaReanudableActivity() {
 
     private fun hacerLogin() {
 
+        if (!binding.btnEntrar.isEnabled) return
+
         if (!OfflineCache.hayInternet(this)) {
 
             if (
@@ -580,6 +582,7 @@ class LoginActivity : AperturaReanudableActivity() {
 
                 binding.txtError.text =
                     "Sin conexión a internet. Inténtalo de nuevo."
+                binding.btnEntrar.text = "Intentar de nuevo"
             }
 
             return
@@ -612,8 +615,24 @@ class LoginActivity : AperturaReanudableActivity() {
             return
         }
 
-        binding.progressLogin.visibility = View.VISIBLE
-        binding.btnEntrar.isEnabled = false
+        val boton = binding.btnEntrar
+        val progreso = binding.progressLogin
+        val inicio = boton.paddingStart
+        val arriba = boton.paddingTop
+        val fin = boton.paddingEnd
+        val abajo = boton.paddingBottom
+        val anchoIcono = progreso.layoutParams.width.takeIf { it > 0 } ?: dp(22)
+        val separacion = dp(8)
+        val direccion = if (boton.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
+        var textoFinal = "Entrar a mi granja"
+
+        boton.text = "Cargando..."
+        // Centrar el conjunto del indicador y el texto dentro del botón.
+        boton.setPaddingRelative(inicio + anchoIcono + separacion, arriba, fin, abajo)
+        val anchoTexto = boton.paint.measureText(boton.text.toString())
+        progreso.translationX = direccion * ((inicio - fin) / 2f - (anchoTexto + separacion) / 2f)
+        progreso.visibility = View.VISIBLE
+        boton.isEnabled = false
 
         lifecycleScope.launch {
 
@@ -741,6 +760,7 @@ class LoginActivity : AperturaReanudableActivity() {
 
             } catch (e: IOException) {
 
+                textoFinal = "Intentar de nuevo"
                 binding.txtError.text =
                     "Sin conexión a internet. Inténtalo de nuevo."
 
@@ -751,8 +771,11 @@ class LoginActivity : AperturaReanudableActivity() {
 
             } finally {
 
-                binding.progressLogin.visibility = View.GONE
-                binding.btnEntrar.isEnabled = true
+                progreso.visibility = View.GONE
+                progreso.translationX = 0f
+                boton.setPaddingRelative(inicio, arriba, fin, abajo)
+                boton.text = textoFinal
+                boton.isEnabled = true
             }
         }
     }

@@ -356,57 +356,19 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
         entradaTarjetas.comenzar()
         containerOperarios.removeAllViews()
 
+        val filtrado = textoFiltro.isNotEmpty() || estadoFiltro != 0 || granjasFiltro.isNotEmpty()
+        view?.findViewById<View>(R.id.btnNuevoOperario)?.visibility =
+            if (operarios.isEmpty() && !filtrado) View.GONE else View.VISIBLE
         if (operarios.isEmpty()) {
-            val emptyCard = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(24), dp(28), dp(24), dp(28))
-                background = GradientDrawable().apply {
-                    setColor(ColoresAdaptativos.superficie(requireContext(), "#FFFFFF"))
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), Color.parseColor("#DDE8E2"))
-                }
-            }
-
-            val icon = TextView(requireContext()).apply {
-                text = "👥"
-                textSize = 30f
-                gravity = android.view.Gravity.CENTER
-            }
-            emptyCard.addView(icon, LinearLayout.LayoutParams(-1, dp(44)))
-
-            val title = TextView(requireContext()).apply {
-                text =
-                    if (textoFiltro.isNotEmpty() || estadoFiltro != 0 || granjasFiltro.isNotEmpty()) "No hay coincidencias" else "Aún no tienes operarios"
-                textSize = 16f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(
-                    androidx.core.content.ContextCompat.getColor(
-                        context,
-                        R.color.adaptive_text_1f5c42
-                    )
-                )
-                gravity = android.view.Gravity.CENTER
-            }
-            emptyCard.addView(title, LinearLayout.LayoutParams(-1, -2))
-
-            val message = TextView(requireContext()).apply {
-                text =
-                    if (textoFiltro.isNotEmpty() || estadoFiltro != 0 || granjasFiltro.isNotEmpty()) "Prueba con otros filtros." else "Crea un operario para comenzar a asignarle granjas."
-                textSize = 14f
-                setTextColor(
-                    androidx.core.content.ContextCompat.getColor(
-                        context,
-                        R.color.adaptive_text_78847e
-                    )
-                )
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(5), 0, 0)
-            }
-            emptyCard.addView(message, LinearLayout.LayoutParams(-1, -2))
-
-            containerOperarios.addView(emptyCard)
-            entradaTarjetas.mostrar(emptyCard, "operarios:vacio", true)
+            val tarjeta = EstadoVacio.crear(
+                containerOperarios, R.drawable.ic_nav_usuarios,
+                if (filtrado) "No hay coincidencias" else "Aún no hay operarios",
+                if (filtrado) "Prueba con otros filtros." else "Agrega un operario para gestionar tu equipo de trabajo.",
+                if (filtrado) null else "+ Nuevo operario",
+                if (filtrado) null else ({ mostrarDialogCrearOperario() })
+            )
+            containerOperarios.addView(tarjeta)
+            entradaTarjetas.mostrar(tarjeta, "operarios:vacio", true)
             return
         }
 

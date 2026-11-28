@@ -132,7 +132,10 @@ class BodegaFragment : BaseBottomNavFragment() {
         val activity = requireActivity() as MainActivity
 
         binding.btnNuevoInsumo.visibility =
-            if (activity.obtenerRolActual() == UserRole.PROPIETARIO) {
+            if (activity.obtenerRolActual() == UserRole.PROPIETARIO && binding.contenedorInsumos.findViewWithTag<View>(
+                    "insumos:vacio"
+                ) == null
+            ) {
                 View.VISIBLE
             } else {
                 View.GONE
@@ -322,16 +325,15 @@ class BodegaFragment : BaseBottomNavFragment() {
             activity.obtenerGranjaSeleccionadaId()
 
         if (
-            ultimosInsumos == insumos &&
+            datosMostrados && ultimosInsumos == insumos &&
             ultimaGranja == granjaIdSeleccionada
         ) {
 
-            binding.txtSinInsumos.visibility =
-                if (binding.contenedorInsumos.childCount == 0) {
-                    View.VISIBLE
-                } else {
-                    View.GONE
-                }
+            binding.txtSinInsumos.visibility = View.GONE
+            binding.btnNuevoInsumo.visibility = if (
+                activity.obtenerRolActual() == UserRole.PROPIETARIO &&
+                binding.contenedorInsumos.findViewWithTag<View>("insumos:vacio") == null
+            ) View.VISIBLE else View.GONE
 
             return
         }
@@ -372,13 +374,23 @@ class BodegaFragment : BaseBottomNavFragment() {
                     insumo.granja_id == granjaIdSeleccionada
         }
 
+        val puedeCrear =
+            activity.obtenerRolActual() == UserRole.PROPIETARIO && granjaIdSeleccionada != null
+        binding.btnNuevoInsumo.visibility =
+            if (activity.obtenerRolActual() == UserRole.PROPIETARIO && activos.isNotEmpty()) View.VISIBLE else View.GONE
         if (activos.isEmpty()) {
-
-            binding.txtSinInsumos.visibility =
-                View.VISIBLE
-
+            binding.txtSinInsumos.visibility = View.GONE
             binding.txtCriticos.text = "● 0 críticos"
-
+            val tarjeta = EstadoVacio.crear(
+                binding.contenedorInsumos,
+                R.drawable.ic_nav_bodega,
+                "Aún no hay insumos",
+                if (puedeCrear) "Registra tu primer insumo para comenzar a gestionar el inventario." else "Los insumos de tu granja aparecerán aquí.",
+                if (puedeCrear) "+ Nuevo insumo" else null,
+                if (puedeCrear) ({ activity.mostrarDialogNuevoInsumo() }) else null
+            )
+            tarjeta.tag = "insumos:vacio"
+            binding.contenedorInsumos.addView(tarjeta)
             return
         }
 

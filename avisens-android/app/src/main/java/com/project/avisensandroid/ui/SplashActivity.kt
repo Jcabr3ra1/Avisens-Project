@@ -12,7 +12,6 @@ import android.view.Surface
 import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.project.avisensandroid.R
@@ -22,6 +21,23 @@ import kotlin.math.roundToInt
 
 class SplashActivity : AppCompatActivity() {
 
+    companion object {
+
+        private const val TAG = "AvisensSplash"
+
+        private const val TIEMPO_MAXIMO = 4500L
+
+        // Solo se activa cuando el video comienza a reproducirse.
+        private var aperturaIniciada = false
+
+        // Compartido con las actividades que Android restaura directamente.
+        internal fun yaInicioApertura(): Boolean = aperturaIniciada
+
+        internal fun marcarAperturaIniciada() {
+            aperturaIniciada = true
+        }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
 
     private var textureView: TextureView? = null
@@ -30,32 +46,43 @@ class SplashActivity : AppCompatActivity() {
 
     private var prepared = false
     private var resumed = false
-    private var systemSplashExited = false
     private var navigating = false
     private var pendingNavigation = false
 
     private val fallback = Runnable {
+
+        Log.w(TAG, "Tiempo máximo de apertura alcanzado")
+
         abrirLogin()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
 
-        val launchScreen = installSplashScreen()
-
-        delegate.localNightMode =
-            AppCompatDelegate.MODE_NIGHT_NO
+        // Android gestiona automáticamente la Splash nativa.
+        // No utilizar setOnExitAnimationListener.
+        installSplashScreen()
 
         super.onCreate(savedInstanceState)
 
-        if (!isTaskRoot &&
+        Log.d(
+            TAG,
+            "onCreate - PID: ${android.os.Process.myPid()}"
+        )
+
+        // Evitar actividades duplicadas desde el launcher.
+        if (
+            !isTaskRoot &&
             intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_LAUNCHER)
         ) {
+
             finish()
+
             return
         }
 
         val root = FrameLayout(this).apply {
+
             setBackgroundColor(
                 ContextCompat.getColor(
                     context,
@@ -64,8 +91,29 @@ class SplashActivity : AppCompatActivity() {
             )
         }
 
+        // Omitir la animación únicamente si ya comenzó
+        // a reproducirse dentro del mismo proceso.
+        if (aperturaIniciada) {
+
+            pendingNavigation = true
+
+            setContentView(root)
+
+            Log.d(
+                TAG,
+                "Animación omitida: ya fue iniciada"
+            )
+
+            return
+        }
+
+        // No marcar aperturaIniciada aquí.
+        // Una recreación antes del video debe permitir reproducirlo.
+
         val texture = TextureView(this).apply {
+
             alpha = 0f
+
             isOpaque = true
         }
 
@@ -80,9 +128,10 @@ class SplashActivity : AppCompatActivity() {
             )
         )
 
-        // Conserva las proporciones originales de la animación.
-        root.addOnLayoutChangeListener { _, left, top, right, bottom,
-                                         _, _, _, _ ->
+        // Conservar las dimensiones originales del video.
+        root.addOnLayoutChangeListener {
+                _, left, top, right, bottom,
+                _, _, _, _ ->
 
             val width = right - left
             val height = bottom - top
@@ -116,8 +165,11 @@ class SplashActivity : AppCompatActivity() {
                     params.width != videoWidth ||
                     params.height != videoHeight
                 ) {
+
                     params.width = videoWidth
+
                     params.height = videoHeight
+
                     texture.layoutParams = params
                 }
             }
@@ -131,6 +183,9 @@ class SplashActivity : AppCompatActivity() {
                     width: Int,
                     height: Int
                 ) {
+
+                    Log.d(TAG, "Superficie disponible")
+
                     prepararVideo(surface)
                 }
 
@@ -139,7 +194,8 @@ class SplashActivity : AppCompatActivity() {
                     width: Int,
                     height: Int
                 ) {
-                    // No requiere modificaciones.
+
+                    // Mantener la reproducción existente.
                 }
 
                 override fun onSurfaceTextureDestroyed(
@@ -154,10 +210,17 @@ class SplashActivity : AppCompatActivity() {
                 override fun onSurfaceTextureUpdated(
                     surface: SurfaceTexture
                 ) {
+
+                    // Mostrar el video cuando exista
+                    // un fotograma disponible.
                     if (
                         prepared &&
+                        resumed &&
+                        !navigating &&
+                        !pendingNavigation &&
                         texture.alpha == 0f
                     ) {
+
                         texture.alpha = 1f
                     }
                 }
@@ -165,18 +228,10 @@ class SplashActivity : AppCompatActivity() {
 
         setContentView(root)
 
-        // Esperar a que termine la pantalla nativa de Android.
-        launchScreen.setOnExitAnimationListener { provider ->
-
-            provider.remove()
-
-            systemSplashExited = true
-
-            iniciarVideo()
-        }
-
-        // Evita bloquear el inicio si falla el reproductor.
-        handler.postDelayed(fallback, 8000L)
+        handler.postDelayed(
+            fallback,
+            TIEMPO_MAXIMO
+        )
     }
 
     private fun prepararVideo(
@@ -185,9 +240,11 @@ class SplashActivity : AppCompatActivity() {
 
         if (
             navigating ||
+            pendingNavigation ||
             isFinishing ||
             isDestroyed
         ) {
+
             return
         }
 
@@ -207,7 +264,7 @@ class SplashActivity : AppCompatActivity() {
 
             player.setSurface(surface)
 
-            // Cargar el video HD desde res/raw.
+            // Video HD almacenado localmente.
             resources.openRawResourceFd(
                 R.raw.avisens_splash_hd
             ).use { descriptor ->
@@ -221,50 +278,79 @@ class SplashActivity : AppCompatActivity() {
 
             player.isLooping = false
 
-            // Splash sin sonido.
             player.setVolume(0f, 0f)
 
             player.setOnPreparedListener {
 
-                if (mediaPlayer !== it) {
+                if (
+                    mediaPlayer !== it ||
+                    navigating ||
+                    pendingNavigation ||
+                    isFinishing ||
+                    isDestroyed
+                ) {
+
                     return@setOnPreparedListener
                 }
 
                 prepared = true
 
+                Log.d(TAG, "Video preparado")
+
                 iniciarVideo()
             }
 
-            player.setOnInfoListener { _, what, _ ->
+            player.setOnInfoListener {
+                    currentPlayer, what, _ ->
 
                 if (
-                    what ==
-                    MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
+                    mediaPlayer === currentPlayer &&
+                    !navigating &&
+                    !pendingNavigation &&
+                    resumed &&
+                    what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
                 ) {
 
                     textureView?.alpha = 1f
 
+                    Log.d(
+                        TAG,
+                        "Primer fotograma disponible"
+                    )
+
                     true
 
                 } else {
+
                     false
                 }
             }
 
-            // Abrir el login al finalizar el video.
             player.setOnCompletionListener {
 
-                abrirLogin()
+                if (mediaPlayer === it) {
+
+                    Log.d(
+                        TAG,
+                        "Animación finalizada"
+                    )
+
+                    abrirLogin()
+                }
             }
 
-            player.setOnErrorListener { _, what, extra ->
+            player.setOnErrorListener {
+                    currentPlayer, what, extra ->
 
-                Log.e(
-                    "AvisensSplash",
-                    "Error reproduciendo video: $what, $extra"
-                )
+                if (mediaPlayer === currentPlayer) {
 
-                abrirLogin()
+                    Log.e(
+                        TAG,
+                        "Error de reproducción: $what, $extra"
+                    )
+
+                    abrirLogin()
+                }
 
                 true
             }
@@ -274,8 +360,8 @@ class SplashActivity : AppCompatActivity() {
         } catch (exception: Exception) {
 
             Log.e(
-                "AvisensSplash",
-                "Error preparando la Splash Screen",
+                TAG,
+                "Error preparando el video",
                 exception
             )
 
@@ -290,12 +376,13 @@ class SplashActivity : AppCompatActivity() {
         if (
             !prepared ||
             !resumed ||
-            !systemSplashExited ||
+            !hasWindowFocus() ||
             navigating ||
             pendingNavigation ||
             isFinishing ||
             isDestroyed
         ) {
+
             return
         }
 
@@ -306,12 +393,21 @@ class SplashActivity : AppCompatActivity() {
             if (!player.isPlaying) {
 
                 player.start()
+
+                // Marcar la animación únicamente después
+                // de iniciar correctamente la reproducción.
+                aperturaIniciada = true
+
+                Log.d(
+                    TAG,
+                    "Reproducción iniciada"
+                )
             }
 
         } catch (exception: Exception) {
 
             Log.e(
-                "AvisensSplash",
+                TAG,
                 "Error iniciando la reproducción",
                 exception
             )
@@ -320,11 +416,32 @@ class SplashActivity : AppCompatActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(
+        hasFocus: Boolean
+    ) {
+
+        super.onWindowFocusChanged(hasFocus)
+
+        if (hasFocus && resumed) {
+
+            if (pendingNavigation) {
+
+                abrirLogin()
+
+            } else {
+
+                iniciarVideo()
+            }
+        }
+    }
+
     override fun onResume() {
 
         super.onResume()
 
         resumed = true
+
+        Log.d(TAG, "onResume")
 
         if (pendingNavigation) {
 
@@ -340,6 +457,8 @@ class SplashActivity : AppCompatActivity() {
 
         resumed = false
 
+        Log.d(TAG, "onPause")
+
         try {
 
             if (
@@ -353,13 +472,38 @@ class SplashActivity : AppCompatActivity() {
         } catch (exception: Exception) {
 
             Log.w(
-                "AvisensSplash",
+                TAG,
                 "Error pausando el video",
                 exception
             )
         }
 
         super.onPause()
+    }
+
+    override fun onStop() {
+
+        if (
+            !navigating &&
+            !isFinishing &&
+            !isChangingConfigurations
+        ) {
+
+            // Si pasa a segundo plano, liberar el reproductor
+            // y continuar directamente al regresar.
+            pendingNavigation = true
+
+            handler.removeCallbacks(fallback)
+
+            liberarReproductor()
+
+            Log.d(
+                TAG,
+                "Splash interrumpida por segundo plano"
+            )
+        }
+
+        super.onStop()
     }
 
     private fun abrirLogin() {
@@ -369,10 +513,14 @@ class SplashActivity : AppCompatActivity() {
             isFinishing ||
             isDestroyed
         ) {
+
             return
         }
 
-        if (!resumed) {
+        if (
+            !resumed ||
+            !hasWindowFocus()
+        ) {
 
             pendingNavigation = true
 
@@ -381,21 +529,29 @@ class SplashActivity : AppCompatActivity() {
 
         navigating = true
 
+        // También evita una segunda reproducción si el video falló o se omitió.
+        marcarAperturaIniciada()
+
+        pendingNavigation = false
+
         handler.removeCallbacks(fallback)
 
-        // Conservar la transición sin liberar la
-        // superficie antes de abrir el login.
         val loginIntent = Intent(
             this,
             LoginActivity::class.java
         ).apply {
 
-            // Mantener la integración de Firebase Push.
+            // Conservar la navegación desde notificaciones push.
             PushAvisens.copiarAviso(
                 this@SplashActivity.intent,
                 this
             )
         }
+
+        Log.d(
+            TAG,
+            "Abriendo LoginActivity"
+        )
 
         startActivity(loginIntent)
 
@@ -419,8 +575,11 @@ class SplashActivity : AppCompatActivity() {
         try {
 
             player?.setOnPreparedListener(null)
+
             player?.setOnCompletionListener(null)
+
             player?.setOnErrorListener(null)
+
             player?.setOnInfoListener(null)
 
             player?.release()
@@ -428,18 +587,31 @@ class SplashActivity : AppCompatActivity() {
         } catch (exception: Exception) {
 
             Log.w(
-                "AvisensSplash",
-                "Error liberando el reproductor",
+                TAG,
+                "Error liberando MediaPlayer",
                 exception
             )
         }
 
-        videoSurface?.release()
+        try {
+
+            videoSurface?.release()
+
+        } catch (exception: Exception) {
+
+            Log.w(
+                TAG,
+                "Error liberando Surface",
+                exception
+            )
+        }
 
         videoSurface = null
     }
 
     override fun onDestroy() {
+
+        Log.d(TAG, "onDestroy")
 
         handler.removeCallbacksAndMessages(null)
 

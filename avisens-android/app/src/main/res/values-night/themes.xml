@@ -1,10 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.Avisensandroid" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
+
+    <style name="Base.Theme.Avisensandroid"
+        parent="Theme.Material3.DayNight.NoActionBar">
+
         <item name="android:fontFamily">sans-serif</item>
+
         <item name="fontFamily">sans-serif</item>
-        <item name="colorSecondaryContainer">@color/nav_indicator_bg</item>
+
+        <item name="colorSecondaryContainer">
+            @color/nav_indicator_bg
+        </item>
+
+        <item name="android:windowSplashScreenBackground">
+            @color/adaptive_splash_bg
+        </item>
+
+        <item name="android:windowSplashScreenAnimatedIcon">
+            @drawable/ic_splash_transparent
+        </item>
+
     </style>
+
+    <style name="Theme.Avisensandroid"
+        parent="Base.Theme.Avisensandroid" />
+
 </resources>

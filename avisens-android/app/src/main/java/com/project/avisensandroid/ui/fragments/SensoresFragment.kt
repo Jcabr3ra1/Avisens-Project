@@ -92,7 +92,8 @@ class SensoresFragment : BaseBottomNavFragment() {
         super.onViewCreated(view, savedInstanceState)
         configurarBottomNav(R.id.nav_sensores)
         binding.txtEstadoConexion.text = "Conectando con los sensores..."
-        tarjetasSensores = TarjetasSensores(indicadores().map { it.variable to DetalleSensorModal.tarjeta(it.arco) })
+        tarjetasSensores =
+            TarjetasSensores(indicadores().map { it.variable to DetalleSensorModal.tarjeta(it.arco) })
         tarjetasSensores?.mostrar(emptySet())
         reiniciarIndicadores()
         entradaSensores = AnimacionesTarjetas()
@@ -405,6 +406,15 @@ class SensoresFragment : BaseBottomNavFragment() {
             val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
             if (!soloCache) {
                 try {
+                    EstadoVacio.juntoA(
+                        binding.txtEstadoConexion,
+                        "sensores:vacio",
+                        false,
+                        R.drawable.ic_nav_sensores,
+                        "",
+                        ""
+                    )
+                    binding.txtEstadoConexion.visibility = View.VISIBLE
                     cargarCatalogos()
                     if (_binding == null) return@withLock
                     prepararSeleccionInicial()
@@ -415,17 +425,31 @@ class SensoresFragment : BaseBottomNavFragment() {
                     if (_binding == null) return@withLock
                     if (OfflineCache.hayInternet(requireContext())) {
                         tarjetasSensores?.mostrar(emptySet())
-                        binding.txtEstadoConexion.text = "No se pudo actualizar el catálogo de sensores."
+                        binding.txtEstadoConexion.text =
+                            "No se pudo actualizar el catálogo de sensores."
                         return@withLock
                     }
                 }
             }
             val galponId = galponSeleccionadoId ?: return@withLock
+            EstadoVacio.juntoA(
+                binding.txtEstadoConexion,
+                "sensores:vacio",
+                false,
+                R.drawable.ic_nav_sensores,
+                "",
+                ""
+            )
+            binding.txtEstadoConexion.visibility = View.VISIBLE
             val sensoresDelGalpon = sensoresMedidosDelGalpon(galponId).sortedBy { it.id }
-            val variables = sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }.toSet()
+            val variables =
+                sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }.toSet()
             tarjetasSensores?.mostrar(variables)
             indicadores().filter { it.variable in variables }.forEach {
-                entradaSensores.mostrar(DetalleSensorModal.tarjeta(it.arco), "sensor:${it.variable}")
+                entradaSensores.mostrar(
+                    DetalleSensorModal.tarjeta(it.arco),
+                    "sensor:${it.variable}"
+                )
             }
             val sinIdentificar = sensoresSinIdentificarDelGalpon(galponId)
             val actuadoresDelGalpon =
@@ -585,6 +609,14 @@ class SensoresFragment : BaseBottomNavFragment() {
                 EstadoLectura.SIN_DATOS
             )
         }
+        EstadoVacio.juntoA(
+            binding.txtEstadoConexion,
+            "sensores:vacio",
+            sinIdentificar.isEmpty(),
+            R.drawable.ic_nav_sensores,
+            "No hay sensores disponibles",
+            "Los sensores registrados para este galpón aparecerán aquí."
+        )
         binding.txtEstadoConexion.text = if (sinIdentificar.isEmpty()) {
             "No hay sensores activos en el galpón seleccionado."
         } else {

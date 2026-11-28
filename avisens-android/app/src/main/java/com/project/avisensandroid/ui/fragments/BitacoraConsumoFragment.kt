@@ -34,7 +34,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
     private val binding get() = _binding!!
 
     private var cargaJob: Job? = null
-    private var primeraCarga = true
+    private var datosCargados = false
     private var firmaRegistros: String? = null
     private var consulta = ""
     private var fechaFiltro = 0
@@ -69,7 +69,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
 
             override fun afterTextChanged(s: android.text.Editable?) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                consulta = s.toString().trim(); mostrarRegistros(ultimos, lotesUltimos)
+                consulta = s.toString().trim(); if (datosCargados) mostrarRegistros(
+                    ultimos,
+                    lotesUltimos
+                )
             }
         })
         binding.aplicarConsumo.setOnClickListener {
@@ -77,12 +80,12 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             binding.panelConsumo.visibility = View.GONE
             binding.quitarConsumo.text = "Filtro de fecha ×"
             binding.quitarConsumo.visibility = if (fechaFiltro == 0) View.GONE else View.VISIBLE
-            mostrarRegistros(ultimos, lotesUltimos)
+            if (datosCargados) mostrarRegistros(ultimos, lotesUltimos)
         }
         binding.quitarConsumo.setOnClickListener {
             fechaFiltro =
                 0; binding.fechaConsumo.setSelection(0); binding.quitarConsumo.visibility =
-            View.GONE; mostrarRegistros(ultimos, lotesUltimos)
+            View.GONE; if (datosCargados) mostrarRegistros(ultimos, lotesUltimos)
         }
     }
 
@@ -98,8 +101,9 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         entradaTarjetas.reiniciar()
-        primeraCarga = true
         firmaRegistros = null
+        datosCargados = false
+        (binding.btnRegistrarConsumo.parent as View).visibility = View.GONE
         configurarFiltros()
         animarBuscadorBitacora(binding.buscarConsumo.parent as View)
 
@@ -285,10 +289,6 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
     private fun cargarConsumos() {
         if (cargaJob?.isActive == true) return
         cargaJob = viewLifecycleOwner.lifecycleScope.launch {
-            // Evita reconstruir las tarjetas durante la transición del selector.
-            if (primeraCarga) {
-                primeraCarga = false; kotlinx.coroutines.delay(950L)
-            }
             try {
                 val activity = requireActivity() as MainActivity
                 val galponId = activity.obtenerGalponSeleccionadoId()
@@ -352,6 +352,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         datosOriginales: List<ConsumoDiarioResponse>,
         ids: Set<Int> = emptySet()
     ) {
+        datosCargados = true
         ultimos = datosOriginales; lotesUltimos = ids
         val registros = datosOriginales.filter {
             coincideFecha(it.fecha) && listOf(
@@ -376,7 +377,8 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     ) && datos.toString().contains(consulta, true)
                 ) item to datos else null
             }
-        val firmaNueva = registros.toString() + pendientes.toString() + ids.toString()
+        val firmaNueva =
+            registros.toString() + pendientes.toString() + ids.toString() + consulta + fechaFiltro
         if (firmaRegistros == firmaNueva) return
         firmaRegistros = firmaNueva
         entradaTarjetas.comenzar()
@@ -384,14 +386,20 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         val dias = (registros.map { it.fecha.take(10) } + pendientes.map {
             it.second.optString("fecha").take(10)
         }).distinct().sortedDescending()
+        val filtrado = consulta.isNotBlank() || fechaFiltro != 0
+        val puedeCrear = !filtrado && ids.isNotEmpty()
+        (binding.btnRegistrarConsumo.parent as View).visibility =
+            if (ids.isNotEmpty() && (dias.isNotEmpty() || filtrado)) View.VISIBLE else View.GONE
         if (dias.isEmpty()) {
-            contenedor.addView(TextView(c).apply {
-                text = "No hay registros de consumo para el galpón seleccionado"
-                setTextColor(resources.getColor(R.color.text_secondary, c.theme))
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setPadding(dp(20), dp(40), dp(20), dp(40))
-            })
+            contenedor.addView(
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_bodega,
+                if (filtrado) "No hay coincidencias" else if (ids.isEmpty()) "No hay lotes disponibles" else "Aún no hay consumos",
+                if (filtrado) "Prueba con otros filtros." else if (ids.isEmpty()) "Selecciona un galpón con un lote disponible." else "Registra el consumo de alimento y agua del lote.",
+                if (puedeCrear) "+ Registrar consumo" else null,
+                if (puedeCrear) ({ registrarConsumo(requireActivity() as MainActivity); Unit }) else null
+            )
+            )
         }
         dias.forEach { dia ->
             contenedor.addView(TextView(c).apply {

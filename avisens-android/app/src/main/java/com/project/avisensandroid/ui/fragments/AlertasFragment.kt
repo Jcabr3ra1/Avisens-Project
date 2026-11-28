@@ -227,8 +227,8 @@ class AlertasFragment : BaseBottomNavFragment() {
                 lotesActivos = datos.third
                 actualizarResumen()
                 pintarTabs()
-                mostrarLista()
                 listaPintada = true
+                mostrarLista()
                 ultimaPintura = android.os.SystemClock.elapsedRealtime()
             }
 
@@ -331,8 +331,14 @@ class AlertasFragment : BaseBottomNavFragment() {
             }
         )
         // El color del texto debe seguir la pestaña seleccionada, no quedar fijo en XML.
-        val colorSeleccionado = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.tab_text_selected)
-        val colorNoSeleccionado = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.tab_text_unselected)
+        val colorSeleccionado = androidx.core.content.ContextCompat.getColor(
+            requireContext(),
+            R.color.tab_text_selected
+        )
+        val colorNoSeleccionado = androidx.core.content.ContextCompat.getColor(
+            requireContext(),
+            R.color.tab_text_unselected
+        )
         listOf(
             binding.tabActivas to (pestanaActual == Pestana.ACTIVAS),
             binding.tabHistorial to (pestanaActual == Pestana.HISTORIAL),
@@ -369,12 +375,20 @@ class AlertasFragment : BaseBottomNavFragment() {
         }
         val mostrarStock = pestanaActual == Pestana.ACTIVAS && alertasStock.isNotEmpty()
         if (filtradas.isEmpty() && !mostrarStock) {
-            val mensaje = when (pestanaActual) {
-                Pestana.ACTIVAS -> "No hay alertas activas para este galpón."
-                Pestana.HISTORIAL -> "No hay alertas cerradas para este galpón."
-                Pestana.ESCALADAS -> "No hay alertas escaladas registradas para este galpón."
+            if (!listaPintada) return
+            val (titulo, descripcion) = when (pestanaActual) {
+                Pestana.ACTIVAS -> "No hay alertas activas" to "Las alertas pendientes de atención aparecerán aquí."
+                Pestana.HISTORIAL -> "Aún no hay alertas cerradas" to "Aquí podrás consultar las alertas que se hayan resuelto."
+                Pestana.ESCALADAS -> "Aún no hay alertas escaladas" to "Las alertas escaladas para seguimiento aparecerán aquí."
             }
-            binding.containerAlertas.addView(texto(mensaje, 13f, "#111111", false))
+            binding.containerAlertas.addView(
+                EstadoVacio.crear(
+                    binding.containerAlertas,
+                    R.drawable.ic_nav_alertas,
+                    titulo,
+                    descripcion
+                )
+            )
             return
         }
         if (mostrarStock) {
@@ -767,7 +781,10 @@ class AlertasFragment : BaseBottomNavFragment() {
         return try {
             val dia = java.time.Instant.parse(fecha)
                 .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            java.time.format.DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "CO"))
+            java.time.format.DateTimeFormatter.ofPattern(
+                "EEEE, d 'de' MMMM 'de' yyyy",
+                Locale("es", "CO")
+            )
                 .format(dia).replaceFirstChar { it.uppercase() }
         } catch (_: Exception) {
             fecha.take(10)

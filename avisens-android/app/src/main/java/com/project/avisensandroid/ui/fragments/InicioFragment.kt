@@ -72,6 +72,7 @@ class InicioFragment : BaseBottomNavFragment() {
     private var errorCargaSensores = false
     private var tarjetasSensores: TarjetasSensores? = null
     private var galponTarjetas: Int? = null
+    private var loteSaludVerificadoId: Int? = null
 
     private var granjaSeleccionada: GranjaResponse? = null
     private var galponSeleccionadoId: Int? = null
@@ -175,24 +176,21 @@ class InicioFragment : BaseBottomNavFragment() {
         }
 
         if (esPropietario()) {
-            conectarDetalleInicio(binding.arcCo2Inicio, binding.txtCo2Inicio,
-                binding.txtEstadoCo2Inicio, "CO₂", null, "ppm")
-            conectarDetalleInicio(binding.arcAmoniacoInicio, binding.txtAmoniacoInicio,
-                binding.txtEstadoAmoniacoInicio, "NH₃", null, "ppm")
+            conectarDetalleInicio(
+                binding.arcCo2Inicio, binding.txtCo2Inicio,
+                binding.txtEstadoCo2Inicio, "CO₂", null, "ppm"
+            )
+            conectarDetalleInicio(
+                binding.arcAmoniacoInicio, binding.txtAmoniacoInicio,
+                binding.txtEstadoAmoniacoInicio, "NH₃", null, "ppm"
+            )
         }
 
         // Inicio es compartido entre Propietario y Operario, pero la sección
         // de sensores solo pertenece al Propietario porque el Operario ya
         // tiene su apartado propio de Sensores.
         binding.operatorStatsContainer.visibility = View.VISIBLE
-        binding.sectionSensoresInicio.visibility =
-            if (esPropietario()) View.VISIBLE else View.GONE
-        if (esPropietario()) {
-            // Mostrar la sección de actuadores para todos los propietarios,
-            // incluso antes de recibir datos del galpón seleccionado.
-            binding.txtSinActuadoresInicio.text = "Cargando actuadores del galpón..."
-            binding.txtSinActuadoresInicio.visibility = View.VISIBLE
-        }
+        ocultarDispositivosInicio()
 
         activity.actualizarAvatarInicio(binding.btnPerfil)
         binding.btnPerfil.setOnClickListener {
@@ -208,18 +206,21 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.btnGuiaPeso.setOnClickListener { activity.mostrarGuiaPeso() }
 
         entradaAnimada = false
-        tarjetasSensores = TarjetasSensores(listOf(
-            VariableSensor.TEMPERATURA to DetalleSensorModal.tarjeta(binding.arcTemperaturaInicio),
-            VariableSensor.HUMEDAD to DetalleSensorModal.tarjeta(binding.arcHumedadInicio),
-            VariableSensor.CALIDAD_AIRE to DetalleSensorModal.tarjeta(binding.arcCalidadAireInicio),
-            VariableSensor.LUMINOSIDAD to DetalleSensorModal.tarjeta(binding.arcLuminosidadInicio),
-            VariableSensor.PESO to DetalleSensorModal.tarjeta(binding.arcPesoInicio),
-            VariableSensor.NIVEL_AGUA to DetalleSensorModal.tarjeta(binding.arcNivelAguaInicio),
-            VariableSensor.CO2 to DetalleSensorModal.tarjeta(binding.arcCo2Inicio),
-            VariableSensor.AMONIACO to DetalleSensorModal.tarjeta(binding.arcAmoniacoInicio)
-        ))
+        tarjetasSensores = TarjetasSensores(
+            listOf(
+                VariableSensor.TEMPERATURA to DetalleSensorModal.tarjeta(binding.arcTemperaturaInicio),
+                VariableSensor.HUMEDAD to DetalleSensorModal.tarjeta(binding.arcHumedadInicio),
+                VariableSensor.CALIDAD_AIRE to DetalleSensorModal.tarjeta(binding.arcCalidadAireInicio),
+                VariableSensor.LUMINOSIDAD to DetalleSensorModal.tarjeta(binding.arcLuminosidadInicio),
+                VariableSensor.PESO to DetalleSensorModal.tarjeta(binding.arcPesoInicio),
+                VariableSensor.NIVEL_AGUA to DetalleSensorModal.tarjeta(binding.arcNivelAguaInicio),
+                VariableSensor.CO2 to DetalleSensorModal.tarjeta(binding.arcCo2Inicio),
+                VariableSensor.AMONIACO to DetalleSensorModal.tarjeta(binding.arcAmoniacoInicio)
+            )
+        )
         tarjetasSensores?.mostrar(emptySet())
         galponTarjetas = null
+        loteSaludVerificadoId = null
         tarjetasIniciadas.clear()
         valoresYaAnimados.clear()
         valoresPendientes.clear()
@@ -385,7 +386,6 @@ class InicioFragment : BaseBottomNavFragment() {
                 }
             }
         }
-        recorrer(binding.sectionSensoresInicio)
         recorrer(binding.operatorStatsContainer)
         return tarjetas
     }
@@ -464,7 +464,8 @@ class InicioFragment : BaseBottomNavFragment() {
                             sensores
                         }
                         if (_binding == null) return@supervisorScope
-                        val estructuraCambio = granjas != nuevasGranjas || galpones != nuevosGalpones
+                        val estructuraCambio =
+                            granjas != nuevasGranjas || galpones != nuevosGalpones
                         granjas = nuevasGranjas
                         galpones = nuevosGalpones
                         sensores = nuevosSensores
@@ -761,8 +762,10 @@ class InicioFragment : BaseBottomNavFragment() {
         cargaDashboardJob?.cancel()
         if (galponTarjetas != galponId) {
             tarjetasSensores?.mostrar(emptySet())
-            binding.txtSensoresActivos.text = "Cargando sensores..."
+            ocultarDispositivosInicio()
             galponTarjetas = galponId
+            loteSaludVerificadoId = null
+            mostrarSaludSinVerificar("Consultando salud del lote")
         }
         val solicitudId = ++cargaDashboardId
         cargaDashboardJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -773,7 +776,7 @@ class InicioFragment : BaseBottomNavFragment() {
                     if (esPropietario()) {
                         umbralesInicio = emptyList()
                         val cache = cargarUltimasMediciones(galponId, true)
-                        if (cache.sensores.isNotEmpty()) {
+                        if (cache.sensores.isNotEmpty() || cache.actuadores.isNotEmpty()) {
                             actualizarSensores(cache, emptyList())
                             mostrarValoresIniciales()
                         }
@@ -787,7 +790,8 @@ class InicioFragment : BaseBottomNavFragment() {
                         actualizarSensores(mediciones, emptyList())
                         mostrarValoresIniciales()
                     }
-                    lotes = lotesDef.safeAwait(lotes)
+                    val lotesConsultados = lotesDef.safeAwait(null)
+                    lotes = lotesConsultados ?: lotes
                     val loteActivo = lotes.filter {
                         it.galpon.id == galponId && it.estado.equals(
                             "activo",
@@ -805,12 +809,15 @@ class InicioFragment : BaseBottomNavFragment() {
                     val pesajesDef = async { cargarTodosPesajes() }
                     val consumosDef = async { cargarTodosConsumos() }
                     val rangos = umbralesDef.safeAwait(emptyList())
-                    val alertas = alertasDef.safeAwait(emptyList())
+                    val alertasConsultadas = alertasDef.safeAwait(null)
+                    val alertas = alertasConsultadas.orEmpty()
                     if (solicitudId != cargaDashboardId || _binding == null) return@supervisorScope
                     umbralesInicio = rangos
                     if (esPropietario()) actualizarSensores(mediciones, alertas)
-                    mortalidades = mortalidadesDef.safeAwait(mortalidades)
-                    eventosSanitarios = eventosDef.safeAwait(eventosSanitarios)
+                    val mortalidadesConsultadas = mortalidadesDef.safeAwait(null)
+                    val eventosConsultados = eventosDef.safeAwait(null)
+                    mortalidades = mortalidadesConsultadas ?: mortalidades
+                    eventosSanitarios = eventosConsultados ?: eventosSanitarios
                     pesajes = pesajesDef.safeAwait(pesajes)
                     consumos = consumosDef.safeAwait(consumos)
                     val indicador = indicadorDef.safeAwait(null)
@@ -822,7 +829,10 @@ class InicioFragment : BaseBottomNavFragment() {
                         eventosSanitarios.filter { it.lote_id == loteActivo?.id },
                         pesajes.filter { it.lote_id == loteActivo?.id },
                         consumos.filter { it.lote_id == loteActivo?.id },
-                        alertas, indicador, comparacion, mediciones
+                        alertas, indicador, comparacion, mediciones,
+                        saludConsultada = lotesConsultados != null &&
+                                alertasConsultadas != null && mortalidadesConsultadas != null &&
+                                eventosConsultados != null
                     )
                 }
             } catch (e: CancellationException) {
@@ -918,7 +928,8 @@ class InicioFragment : BaseBottomNavFragment() {
         alertas: List<AlertaResponse>,
         indicador: IndicadorLoteResponse?,
         comparacion: com.project.avisensandroid.model.ComparacionIndicadorResponse?,
-        mediciones: LecturasGalpon
+        mediciones: LecturasGalpon,
+        saludConsultada: Boolean
     ) {
         val primeraCarga = !datosInicialesRecibidos
         // No interrumpir animaciones de entrada por una actualización de datos.
@@ -944,12 +955,15 @@ class InicioFragment : BaseBottomNavFragment() {
             "${formatearNumero(it, 1)} L"
         } ?: "—"
 
-        actualizarSalud(
-            alertas = alertas,
-            eventosSanitarios = eventosLote,
-            mortalidadPct = indicador?.mortalidad_acumulada_pct,
-            epef = indicador?.epef
-        )
+        if (saludConsultada) {
+            actualizarSalud(lote, muertes, alertas, eventosLote)
+            loteSaludVerificadoId = lote?.takeIf { it.cantidad_inicial > 0 }?.id
+        } else if (lote == null || loteSaludVerificadoId != lote.id) {
+            loteSaludVerificadoId = null
+            mostrarSaludSinVerificar("No se pudo consultar la salud del lote")
+        }
+        // Si falla una consulta, conservar el último indicador del mismo lote.
+
 
         if (esPropietario()) {
             actualizarSensores(mediciones, alertas)
@@ -957,25 +971,22 @@ class InicioFragment : BaseBottomNavFragment() {
         if (primeraCarga) {
             mostrarValoresIniciales()
             datosInicialesRecibidos = true
-            val actuadores = (0 until binding.contenedorActuadoresInicio.childCount)
-                .map { binding.contenedorActuadoresInicio.getChildAt(it) }
-                .filter { it.visibility == View.VISIBLE && it !in tarjetasIniciadas }
-            actuadores.forEachIndexed { indice, tarjeta ->
-                tarjeta.alpha = 0f
-                tarjeta.translationY = 60f * resources.displayMetrics.density
-                tarjeta.animate().alpha(1f).translationY(0f)
-                    .setStartDelay(indice * 320L).setDuration(1000L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            }
+
         }
     }
 
     private fun actualizarSalud(
+        lote: LoteResponse?,
+        muertes: Int,
         alertas: List<AlertaResponse>,
-        eventosSanitarios: List<EventoSanitarioResponse>,
-        mortalidadPct: Double?,
-        epef: Double?
+        eventosSanitarios: List<EventoSanitarioResponse>
     ) {
+        if (lote == null || lote.cantidad_inicial <= 0) {
+            mostrarSaludSinVerificar("Sin lote activo con aves")
+            return
+        }
+        val supervivencia = ((lote.cantidad_inicial - muertes.coerceAtLeast(0))
+            .coerceAtLeast(0) * 100.0 / lote.cantidad_inicial).toInt()
         val alertasActivas = alertas.filter { it.estado.esActiva() }
         val alertaCritica = alertasActivas.any {
             it.criticidad.equals("alta", true) ||
@@ -987,9 +998,6 @@ class InicioFragment : BaseBottomNavFragment() {
         }
 
         val (texto, drawable, colorTexto, progreso) = when {
-            loteSinDatos(mortalidadPct, epef, alertas, eventosSanitarios) ->
-                HealthState("Sin datos", R.drawable.bg_badge_regular, R.color.orange_badge_text, 0)
-
             alertaCritica ->
                 HealthState("Crítico", R.drawable.bg_badge_red, R.color.badge_red_text, 25)
 
@@ -1004,10 +1012,37 @@ class InicioFragment : BaseBottomNavFragment() {
                     72
                 )
 
+            muertes > 0 ->
+                HealthState(
+                    "Seguimiento",
+                    R.drawable.bg_badge_orange,
+                    R.color.orange_badge_text,
+                    100
+                )
+
             else ->
                 HealthState("Estable", R.drawable.bg_badge_green, R.color.badge_green_text, 100)
         }
+        val estado = HealthState(texto, drawable, colorTexto, minOf(progreso, supervivencia))
+        val eventosAves = eventosSanitarios.sumOf { it.cantidad_aves ?: 0 }
+        val detalle = if (muertes == 0 && alertasActivas.isEmpty() && eventosSanitarios.isEmpty()) {
+            "Sin incidencias registradas"
+        } else {
+            "Mortalidad: $muertes aves · Eventos sanitarios: $eventosAves aves · Alertas: ${alertasActivas.size}"
+        }
+        mostrarEstadoSalud(estado, detalle, "${estado.progreso}%")
+    }
 
+    private fun mostrarSaludSinVerificar(detalle: String) {
+        mostrarEstadoSalud(
+            HealthState("Sin datos", R.drawable.bg_badge_regular, R.color.orange_badge_text, 0),
+            detalle,
+            "—"
+        )
+    }
+
+    private fun mostrarEstadoSalud(estado: HealthState, detalle: String, score: String) {
+        val (texto, drawable, colorTexto, progreso) = estado
         binding.txtEstadoSalud.text = texto
         binding.txtEstadoSalud.setBackgroundResource(drawable)
         binding.txtEstadoSalud.setTextColor(resources.getColor(colorTexto, null))
@@ -1023,46 +1058,41 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.progressSaludFill.requestLayout()
         binding.progressSaludRest.requestLayout()
 
-        val eventosAves = eventosSanitarios.sumOf { it.cantidad_aves ?: 0 }
-        val detalle = buildString {
-            append("Eventos sanitarios: $eventosAves aves")
-            append(" · Alertas activas: ${alertasActivas.size}")
-        }
         binding.txtSaludDetalle.text = detalle
-        binding.txtSaludScore.text = epef?.let { "EPEF ${formatearNumero(it, 0)}" } ?: "—"
+        binding.txtSaludScore.text = score
     }
-
-    private fun loteSinDatos(
-        mortalidadPct: Double?,
-        epef: Double?,
-        alertas: List<AlertaResponse>,
-        eventos: List<EventoSanitarioResponse>
-    ): Boolean = mortalidadPct == null && epef == null && alertas.isEmpty() && eventos.isEmpty()
 
     private fun actualizarSensores(
         lecturasGalpon: LecturasGalpon,
         alertas: List<AlertaResponse>
     ) {
         val mediciones = lecturasGalpon.sensores
-        binding.txtSinActuadoresInicio.text = when {
-            errorCargaSensores -> "No se pudieron consultar los actuadores. Intenta nuevamente."
-            else -> "No hay actuadores registrados en este galpón."
+        val vistasActuadores = lecturasGalpon.actuadores.map { Actuadores.vista(it) }
+        val hayActuadores = vistasActuadores.isNotEmpty()
+        binding.tituloActuadoresInicio.visibility = if (hayActuadores) View.VISIBLE else View.GONE
+        binding.contenedorActuadoresInicio.visibility =
+            if (hayActuadores) View.VISIBLE else View.GONE
+        if (hayActuadores) {
+            ListaActuadores.pintar(
+                binding.contenedorActuadoresInicio,
+                binding.txtSinActuadoresInicio, vistasActuadores
+            )
+        } else {
+            binding.contenedorActuadoresInicio.removeAllViews()
         }
-        ListaActuadores.pintar(
-            binding.contenedorActuadoresInicio,
-            binding.txtSinActuadoresInicio,
-            lecturasGalpon.actuadores.map { Actuadores.vista(it) }
-        )
-
+        binding.txtSinActuadoresInicio.visibility = View.GONE
 
         val sensoresDelGalpon = sensoresFisicosDelGalpon(galponSeleccionadoId)
-        tarjetasSensores?.mostrar(sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }.toSet())
+        tarjetasSensores?.mostrar(sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }
+            .toSet())
         // Las tarjetas que aparecen después de consultar el catálogo no estaban
         // en la animación inicial. Habilitar sus valores y arcos desde ahora.
-        listOf(binding.arcTemperaturaInicio, binding.arcHumedadInicio,
+        listOf(
+            binding.arcTemperaturaInicio, binding.arcHumedadInicio,
             binding.arcCalidadAireInicio, binding.arcLuminosidadInicio,
             binding.arcPesoInicio, binding.arcNivelAguaInicio,
-            binding.arcCo2Inicio, binding.arcAmoniacoInicio).forEach { arco ->
+            binding.arcCo2Inicio, binding.arcAmoniacoInicio
+        ).forEach { arco ->
             val tarjeta = DetalleSensorModal.tarjeta(arco)
             if (tarjeta.parent != null) tarjetasIniciadas.add(tarjeta)
         }
@@ -1087,6 +1117,11 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtSensoresSinIdentificarInicio.text = aviso.orEmpty()
         binding.txtSensoresSinIdentificarInicio.visibility =
             if (aviso == null) View.GONE else View.VISIBLE
+
+        binding.cabeceraSensoresInicio.visibility =
+            if (configuradas > 0) View.VISIBLE else View.GONE
+        binding.sectionSensoresInicio.visibility =
+            if (configuradas > 0 || hayActuadores || aviso != null) View.VISIBLE else View.GONE
 
         pintarSensorInicio(
             VariableSensor.TEMPERATURA,
@@ -1132,10 +1167,24 @@ class InicioFragment : BaseBottomNavFragment() {
             binding.txtEstadoNivelAguaInicio,
             binding.txtLabelNivelAguaInicio
         )
-        pintarSensorInicio(VariableSensor.CO2, mediciones, alertas,
-            binding.arcCo2Inicio, binding.txtCo2Inicio, binding.txtEstadoCo2Inicio, binding.txtLabelCo2Inicio)
-        pintarSensorInicio(VariableSensor.AMONIACO, mediciones, alertas,
-            binding.arcAmoniacoInicio, binding.txtAmoniacoInicio, binding.txtEstadoAmoniacoInicio, binding.txtLabelAmoniacoInicio)
+        pintarSensorInicio(
+            VariableSensor.CO2,
+            mediciones,
+            alertas,
+            binding.arcCo2Inicio,
+            binding.txtCo2Inicio,
+            binding.txtEstadoCo2Inicio,
+            binding.txtLabelCo2Inicio
+        )
+        pintarSensorInicio(
+            VariableSensor.AMONIACO,
+            mediciones,
+            alertas,
+            binding.arcAmoniacoInicio,
+            binding.txtAmoniacoInicio,
+            binding.txtEstadoAmoniacoInicio,
+            binding.txtLabelAmoniacoInicio
+        )
     }
 
     /**
@@ -1644,7 +1693,19 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
+    private fun ocultarDispositivosInicio() {
+        binding.sectionSensoresInicio.visibility = View.GONE
+        binding.cabeceraSensoresInicio.visibility = View.GONE
+        binding.tituloActuadoresInicio.visibility = View.GONE
+        binding.contenedorActuadoresInicio.removeAllViews()
+        binding.contenedorActuadoresInicio.visibility = View.GONE
+        binding.txtSinActuadoresInicio.visibility = View.GONE
+        binding.txtSensoresSinIdentificarInicio.visibility = View.GONE
+    }
+
     private fun limpiarDashboard(mensaje: String) {
+        ocultarDispositivosInicio()
+        loteSaludVerificadoId = null
         if (datosInicialesRecibidos) terminarEntradaPendiente()
         valoresPendientes.clear()
         arcosPendientes.clear()
@@ -1702,13 +1763,6 @@ class InicioFragment : BaseBottomNavFragment() {
         tarjetasSensores?.mostrar(emptySet())
         galponTarjetas = null
         binding.txtSensoresSinIdentificarInicio.visibility = View.GONE
-        binding.contenedorActuadoresInicio.removeAllViews()
-        binding.txtSinActuadoresInicio.text = when (mensaje) {
-            "Sin galpones activos" -> "No hay galpones activos para consultar actuadores."
-            else -> "Selecciona un galpón para consultar sus actuadores."
-        }
-        binding.txtSinActuadoresInicio.visibility =
-            if (esPropietario()) View.VISIBLE else View.GONE
         val colorValor = resources.getColor(R.color.text_primary, null)
         listOf(
             binding.txtTemperaturaInicio,

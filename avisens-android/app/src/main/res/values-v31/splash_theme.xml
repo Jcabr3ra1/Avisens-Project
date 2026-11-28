@@ -2,15 +2,39 @@
 <resources>
 
     <style name="Theme.Avisens.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/adaptive_splash_bg</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_fondo_uniforme</item>
-        <item name="postSplashScreenTheme">@style/Theme.Avisens.Landing</item>
-        <item name="android:windowSplashScreenBackground">@color/adaptive_splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_fondo_uniforme</item>
-        <item name="android:statusBarColor">@color/adaptive_splash_bg</item>
-        <item name="android:navigationBarColor">@color/adaptive_splash_bg</item>
+
+        <item name="windowSplashScreenBackground">
+            @color/adaptive_splash_bg
+        </item>
+
+        <item name="windowSplashScreenAnimatedIcon">
+            @drawable/ic_splash_transparent
+        </item>
+
+        <item name="postSplashScreenTheme">
+            @style/Theme.Avisens.Landing
+        </item>
+
+        <item name="android:windowSplashScreenBackground">
+            @color/adaptive_splash_bg
+        </item>
+
+        <item name="android:windowSplashScreenAnimatedIcon">
+            @drawable/ic_splash_transparent
+        </item>
+
+        <item name="android:statusBarColor">
+            @color/adaptive_splash_bg
+        </item>
+
+        <item name="android:navigationBarColor">
+            @color/adaptive_splash_bg
+        </item>
+
         <item name="android:windowLightStatusBar">true</item>
+
         <item name="android:windowLightNavigationBar">true</item>
+
     </style>
 
 </resources>
