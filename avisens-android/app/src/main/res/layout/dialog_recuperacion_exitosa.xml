@@ -22,8 +22,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="18dp"
+        android:fontFamily="sans-serif"
         android:gravity="center"
-        android:text="¡Solicitud enviada!"
+        android:text="Solicitud recibida"
         android:textColor="@color/adaptive_text_00695c"
         android:textSize="22sp"
         android:textStyle="bold" />
@@ -33,8 +34,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
+        android:fontFamily="sans-serif"
         android:gravity="center"
-        android:text="Si la cuenta existe, el administrador revisará tu solicitud de recuperación de contraseña."
+        android:text="Si la cuenta existe, tu solicitud será revisada por un administrador o por el propietario correspondiente."
         android:textColor="@color/adaptive_text_426058"
         android:textSize="15sp" />
 
@@ -44,6 +46,7 @@
         android:layout_height="52dp"
         android:layout_marginTop="24dp"
         android:background="@drawable/bg_button_gradient_green"
+        android:fontFamily="sans-serif"
         android:text="Volver al inicio"
         android:textAllCaps="false"
         android:textColor="@android:color/white"

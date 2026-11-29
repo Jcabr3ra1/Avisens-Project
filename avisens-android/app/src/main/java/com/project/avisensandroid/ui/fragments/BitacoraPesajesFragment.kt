@@ -77,6 +77,10 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     override fun onViewCreated(view: View, state: Bundle?) {
         aplicarFuente(view)
         configurarBottomNav(R.id.nav_bitacora)
+        // Animar el título solo al crear la vista, nunca durante el refresco.
+        (b.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
+            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
+        }
         anim.reiniciar(); firma = ""
         animarBuscadorBitacora(b.edtBuscarPeso.parent as View)
         animarPestanaBitacora(b.tabsBitacora, 2)
@@ -97,9 +101,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             b.panelFiltrosPeso.visibility =
                 if (b.panelFiltrosPeso.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        b.spinnerFechaPeso.adapter = ArrayAdapter(
+        b.spinnerFechaPeso.adapter = FiltroSpinnerAdapter(
             requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
             listOf(
                 "Todas las fechas",
                 "Hoy",
@@ -109,9 +112,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 "Personalizado"
             )
         )
-        b.spinnerDesvioPeso.adapter = ArrayAdapter(
+        b.spinnerDesvioPeso.adapter = FiltroSpinnerAdapter(
             requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
             listOf("Todos", "Fuera de rango", "En rango")
         )
         b.btnAplicarPeso.setOnClickListener {
@@ -180,8 +182,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         carga = viewLifecycleOwner.lifecycleScope.launch {
             val galpon = activityMain.obtenerGalponSeleccionadoId()
             if (galpon == null) {
-                b.lotePesaje.visibility = View.VISIBLE; b.lotePesaje.text =
-                    "Selecciona primero un galpón"; b.registrarPeso.isEnabled = false; return@launch
+                lote = null; curva = emptyList(); pesajes = emptyList(); pintar(); return@launch
             }
             suspend fun cargar(cache: Boolean) {
                 val api = if (cache) RetrofitClient.apiCache else RetrofitClient.api
@@ -262,6 +263,25 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     }
 
     private fun pintar() {
+        if (activityMain.obtenerGalponSeleccionadoId() == null) {
+            firma = ""
+            b.registrarPeso.visibility = View.GONE
+            b.registrarPeso.isEnabled = false
+            b.lotePesaje.visibility = View.GONE
+            b.estadoPesaje.visibility = View.GONE
+            if (b.listaPeso.findViewWithTag<View>("pesajes:sinGalpon") == null) {
+                b.listaPeso.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    b.listaPeso, R.drawable.ic_sensor_balanza,
+                    "No hay galpón seleccionado",
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                ).apply { tag = "pesajes:sinGalpon" }
+                b.listaPeso.addView(tarjeta)
+                anim.comenzar()
+                anim.mostrar(tarjeta, "pesajes:sinGalpon")
+            }
+            return
+        }
         val l = lote
         b.registrarPeso.isEnabled = l != null
         b.lotePesaje.visibility = if (l == null) View.VISIBLE else View.GONE
@@ -346,6 +366,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     if (puedeCrear) ({ formulario(null) }) else null
                 )
             )
+            anim.mostrar(b.listaPeso.getChildAt(b.listaPeso.childCount - 1), "pesajes:vacio")
         }
         filas.groupBy { it.first }.toSortedMap(compareByDescending<String> { it })
             .forEach { (fecha, registros) ->

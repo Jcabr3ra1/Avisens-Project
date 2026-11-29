@@ -37,6 +37,7 @@
                 android:id="@+id/txtTitulo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:text="Recuperar contraseña"
                 android:textColor="@color/adaptive_text_00695c"
@@ -49,9 +50,11 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:gravity="center"
-                android:text="Envía una solicitud al administrador para recuperar el acceso a tu cuenta."
+                android:text="Envía una solicitud para recuperar el acceso a tu cuenta."
                 android:textColor="@color/adaptive_text_426058"
                 android:textSize="14sp" />
+
+            <!-- USUARIO -->
 
             <TextView
                 android:id="@+id/txtCampoUno"
@@ -69,22 +72,39 @@
                 android:layout_height="52dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_input_lavender"
+                android:fontFamily="sans-serif"
                 android:hint="Ingresa tu usuario"
                 android:inputType="textNoSuggestions"
                 android:maxLength="30"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:saveEnabled="false"
+                android:singleLine="true"
                 android:textColor="@color/adaptive_text_17211d"
                 android:textColorHint="@color/adaptive_text_4a5d55"
                 android:textSize="15sp" />
+
+            <!-- ERROR USUARIO -->
+
+            <TextView
+                android:id="@+id/txtErrorUsuario"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:accessibilityLiveRegion="polite"
+                android:fontFamily="sans-serif"
+                android:textColor="@color/adaptive_text_d32f2f"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <!-- MOTIVO -->
 
             <TextView
                 android:id="@+id/txtCampoDos"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Motivo de la solicitud"
+                android:text="Motivo de la solicitud (opcional)"
                 android:textColor="@color/adaptive_text_17211d"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -95,6 +115,7 @@
                 android:layout_height="112dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_input_lavender"
+                android:fontFamily="sans-serif"
                 android:gravity="top|start"
                 android:hint="Describe el motivo de tu solicitud..."
                 android:inputType="textMultiLine|textCapSentences"
@@ -105,12 +126,28 @@
                 android:textColorHint="@color/adaptive_text_4a5d55"
                 android:textSize="15sp" />
 
+            <!-- ERROR MOTIVO -->
+
+            <TextView
+                android:id="@+id/txtErrorMotivo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:accessibilityLiveRegion="polite"
+                android:fontFamily="sans-serif"
+                android:textColor="@color/adaptive_text_d32f2f"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <!-- ENVIAR SOLICITUD -->
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnEnviarSolicitud"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="24dp"
                 android:background="@drawable/bg_button_gradient_green"
+                android:fontFamily="sans-serif"
                 android:text="Enviar solicitud"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
@@ -127,13 +164,20 @@
                 android:layout_marginTop="8dp"
                 android:visibility="gone" />
 
+            <!-- ERROR GENERAL -->
+
             <TextView
                 android:id="@+id/txtError"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
                 android:gravity="center"
                 android:textColor="@color/adaptive_text_d32f2f"
-                android:textSize="14sp" />
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <!-- VOLVER -->
 
             <TextView
                 android:id="@+id/txtVolver"

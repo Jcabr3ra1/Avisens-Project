@@ -134,42 +134,21 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
         textoFiltro = ""; estadoFiltro = 0; granjasFiltro = emptySet(); granjasPorUsuario.clear()
         val panel = v.findViewById<View>(R.id.panelOperarios)
         val estado = v.findViewById<Spinner>(R.id.estadoOperarios)
-        estado.adapter = crearAdapterGranjas(listOf("Todos", "Activos", "Inactivos"))
-        val selectorGranjas = v.findViewById<TextView>(R.id.selectorGranjasFiltro)
-        val panelGranjas = v.findViewById<View>(R.id.panelGranjasFiltro)
-        val containerGranjas = v.findViewById<LinearLayout>(R.id.containerGranjasFiltro)
+        estado.adapter = FiltroSpinnerAdapter(requireContext(), listOf("Todos", "Activos", "Inactivos"))
+        val selectorGranjas = v.findViewById<Spinner>(R.id.selectorGranjasFiltro)
         val quitar =
             v.findViewById<com.google.android.material.chip.ChipGroup>(R.id.quitarOperarios)
         val opcionesGranjas = linkedMapOf(-1 to "Sin granja asignada")
-        val granjasPendientes = linkedSetOf<Int>()
         var granjasCargadas = false
-        fun mostrarGranjas(visible: Boolean) {
-            panelGranjas.visibility = if (visible) View.VISIBLE else View.GONE
-            selectorGranjas.text = if (visible) "Granjas asignadas ▴" else "Granjas asignadas ▾"
+        var idsGranjas = emptyList<Int>()
+        fun actualizarSelector(seleccion: Int? = idsGranjas.getOrNull(selectorGranjas.selectedItemPosition - 1)) {
+            idsGranjas = opcionesGranjas.keys.toList()
+            selectorGranjas.adapter = FiltroSpinnerAdapter(
+                requireContext(), listOf("Todas") + opcionesGranjas.values.toList()
+            )
+            selectorGranjas.setSelection(seleccion?.let { idsGranjas.indexOf(it) + 1 } ?: 0)
         }
-
-        fun actualizarSelector() {
-            containerGranjas.removeAllViews()
-            opcionesGranjas.forEach { (id, nombre) ->
-                containerGranjas.addView(android.widget.CheckBox(requireContext()).apply {
-                    text = nombre
-                    setTextColor(
-                        androidx.core.content.ContextCompat.getColor(
-                            requireContext(),
-                            R.color.text_primary
-                        )
-                    )
-                    isChecked = id in granjasPendientes
-                    setOnCheckedChangeListener { _, marcado ->
-                        if (marcado) granjasPendientes.add(id) else granjasPendientes.remove(id)
-                    }
-                })
-            }
-        }
-        selectorGranjas.setOnClickListener {
-            mostrarGranjas(panelGranjas.visibility != View.VISIBLE)
-        }
-        actualizarSelector()
+        actualizarSelector(null)
         fun pintarChips() {
             quitar.removeAllViews()
             fun chip(nombre: String, eliminar: () -> Unit) {
@@ -187,21 +166,17 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                 val nombre = opcionesGranjas[id]
                 chip(nombre ?: "Granja $id") {
                     granjasFiltro = granjasFiltro - id
-                    granjasPendientes.remove(id)
+                    actualizarSelector(null)
                 }
             }
-            actualizarSelector()
             quitar.visibility = if (quitar.childCount == 0) View.GONE else View.VISIBLE
         }
 
         v.findViewById<View>(R.id.filtrosOperarios).setOnClickListener {
             panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             if (panel.visibility == View.VISIBLE) {
-                granjasPendientes.clear()
-                granjasPendientes.addAll(granjasFiltro)
                 estado.setSelection(estadoFiltro)
-                actualizarSelector()
-                mostrarGranjas(false)
+                actualizarSelector(granjasFiltro.firstOrNull())
             }
             if (panel.visibility == View.VISIBLE && !granjasCargadas) viewLifecycleOwner.lifecycleScope.launch {
                 try {
@@ -238,8 +213,7 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
             })
         v.findViewById<View>(R.id.aplicarOperarios).setOnClickListener {
             estadoFiltro = estado.selectedItemPosition
-            granjasFiltro = granjasPendientes.toSet()
-            mostrarGranjas(false)
+            granjasFiltro = idsGranjas.getOrNull(selectorGranjas.selectedItemPosition - 1)?.let { setOf(it) } ?: emptySet()
             pintarChips()
             panel.visibility = View.GONE; granjasPorUsuario.clear(); filtrarOperarios()
         }
@@ -601,6 +575,31 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
             card.addView(deleteButton, LinearLayout.LayoutParams(-1, dp(40)).apply {
                 topMargin = dp(8)
             })
+
+            // Unificar las dimensiones visibles de los cuatro botones de la tarjeta.
+            for (indice in 0 until card.childCount) {
+                val boton = card.getChildAt(indice)
+                        as? com.google.android.material.button.MaterialButton ?: continue
+                boton.apply {
+                    insetTop = 0
+                    insetBottom = 0
+                    minHeight = 0
+                    minimumHeight = 0
+                    minWidth = 0
+                    minimumWidth = 0
+                    setPadding(dp(10), 0, dp(10), 0)
+                    gravity = android.view.Gravity.CENTER
+                    textSize = 13f
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    cornerRadius = dp(9)
+                    layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+                        width = LinearLayout.LayoutParams.MATCH_PARENT
+                        height = dp(42)
+                        topMargin = dp(if (boton === editButton) 12 else 8)
+                        bottomMargin = 0
+                    }
+                }
+            }
 
             val params = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(14)

@@ -88,6 +88,34 @@ class BodegaFragment : BaseBottomNavFragment() {
 
         configurarBottomNav(R.id.nav_bodega)
 
+        if (activity.obtenerRolActual() == UserRole.OPERARIO && activity.obtenerGranjaSeleccionadaId() == null) {
+            datosMostrados = false
+            ultimosInsumos = emptyList()
+            ultimaGranja = null
+            animacionesStock.values.forEach { it.cancel() }
+            animacionesStock.clear()
+            barrasStock.clear()
+            textosAutonomia.clear()
+            binding.btnNuevoInsumo.visibility = View.GONE
+            binding.progressInsumos.visibility = View.GONE
+            binding.txtSinInsumos.visibility = View.GONE
+            binding.txtCriticos.text = "● 0 críticos"
+            (binding.txtCriticos.parent as View).visibility = View.GONE
+            val contenedor = binding.contenedorInsumos
+            if (contenedor.findViewWithTag<View>("insumos:sinGranja") == null) {
+                contenedor.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bodega,
+                    "No hay granja seleccionada",
+                    "Selecciona una granja en Inicio. Si no tienes una asignada, contacta con el propietario."
+                ).apply { tag = "insumos:sinGranja" }
+                contenedor.addView(tarjeta)
+                entradaTarjetas.comenzar()
+                entradaTarjetas.mostrar(tarjeta, "insumos:sinGranja")
+            }
+            return
+        }
+
         binding.btnNuevoInsumo.visibility =
             if (activity.obtenerRolActual() == UserRole.PROPIETARIO) {
                 View.VISIBLE
@@ -321,6 +349,34 @@ class BodegaFragment : BaseBottomNavFragment() {
 
         val activity = requireActivity() as MainActivity
 
+        if (activity.obtenerRolActual() == UserRole.OPERARIO && activity.obtenerGranjaSeleccionadaId() == null) {
+            datosMostrados = false
+            ultimosInsumos = emptyList()
+            ultimaGranja = null
+            animacionesStock.values.forEach { it.cancel() }
+            animacionesStock.clear()
+            barrasStock.clear()
+            textosAutonomia.clear()
+            binding.btnNuevoInsumo.visibility = View.GONE
+            binding.progressInsumos.visibility = View.GONE
+            binding.txtSinInsumos.visibility = View.GONE
+            binding.txtCriticos.text = "● 0 críticos"
+            (binding.txtCriticos.parent as View).visibility = View.GONE
+            val contenedor = binding.contenedorInsumos
+            if (contenedor.findViewWithTag<View>("insumos:sinGranja") == null) {
+                contenedor.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bodega,
+                    "No hay granja seleccionada",
+                    "Selecciona una granja en Inicio. Si no tienes una asignada, contacta con el propietario."
+                ).apply { tag = "insumos:sinGranja" }
+                contenedor.addView(tarjeta)
+                entradaTarjetas.comenzar()
+                entradaTarjetas.mostrar(tarjeta, "insumos:sinGranja")
+            }
+            return
+        }
+
         val granjaIdSeleccionada =
             activity.obtenerGranjaSeleccionadaId()
 
@@ -381,6 +437,7 @@ class BodegaFragment : BaseBottomNavFragment() {
         if (activos.isEmpty()) {
             binding.txtSinInsumos.visibility = View.GONE
             binding.txtCriticos.text = "● 0 críticos"
+            (binding.txtCriticos.parent as View).visibility = View.GONE
             val tarjeta = EstadoVacio.crear(
                 binding.contenedorInsumos,
                 R.drawable.ic_nav_bodega,
@@ -391,6 +448,7 @@ class BodegaFragment : BaseBottomNavFragment() {
             )
             tarjeta.tag = "insumos:vacio"
             binding.contenedorInsumos.addView(tarjeta)
+            entradaTarjetas.mostrar(tarjeta, "insumos:vacio")
             return
         }
 
@@ -404,6 +462,7 @@ class BodegaFragment : BaseBottomNavFragment() {
             minimo > 0.0 && stock <= minimo
         }
 
+        (binding.txtCriticos.parent as View).visibility = View.VISIBLE
         binding.txtCriticos.text =
             "● $cantidadCriticos críticos"
 

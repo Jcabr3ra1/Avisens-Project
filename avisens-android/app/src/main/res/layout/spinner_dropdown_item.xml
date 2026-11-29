@@ -1,13 +1,2 @@
-<?xml version="1.0" encoding="utf-8"?>
-
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="44dp"
-    android:background="@android:color/black"
-    android:fontFamily="sans-serif-medium"
-    android:gravity="center_vertical"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:singleLine="true"
-    android:textColor="@android:color/white"
-    android:textSize="13sp" />
+<?xml version='1.0' encoding='UTF-8'?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="44dp" android:background="@color/adaptive_surface_ffffff" android:fontFamily="sans-serif-medium" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="12dp" android:singleLine="true" android:textColor="@color/adaptive_text_000000" android:textSize="13sp"/>

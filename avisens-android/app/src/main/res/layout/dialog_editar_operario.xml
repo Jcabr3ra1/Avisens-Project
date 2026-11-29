@@ -1,235 +1,55 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/bg_dialog_gestion_operario"
-    android:orientation="vertical"
-    android:padding="20dp">
+<?xml version='1.0' encoding='UTF-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_dialog_white" android:orientation="vertical" android:padding="18dp">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Editar operario"
-        android:textColor="@color/adaptive_text_183c2e"
-        android:textSize="20sp"
-        android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Editar operario" android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold" android:fontFamily="sans-serif"/>
 
-    <TextView
-        android:id="@+id/tvNombreEditarOperario"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textColor="@color/adaptive_text_2f8b5e"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+    <TextView android:id="@+id/tvNombreEditarOperario" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="@color/adaptive_text_2f8b5e" android:textSize="13sp" android:textStyle="bold" android:fontFamily="sans-serif"/>
 
-    <TextView
-        android:id="@+id/tvDatosEditarOperario"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:fontFamily="sans-serif-medium"
-        android:textColor="@color/adaptive_text_78847e"
-        android:textSize="13sp" />
+    <TextView android:id="@+id/tvDatosEditarOperario" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="sans-serif" android:textColor="@color/adaptive_text_78847e" android:textSize="13sp"/>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:fontFamily="sans-serif-medium"
-        android:text="Nombre completo"
-        android:textColor="@color/adaptive_text_183c2e"
-        android:textSize="13sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:fontFamily="sans-serif" android:text="Nombre completo" android:textColor="@color/adaptive_text_183c2e" android:textSize="13sp"/>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="4dp"
-        android:background="@drawable/bg_input_verde"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="4dp" android:background="@drawable/bg_input_event" android:gravity="center_vertical" android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/etNombreEditarOperario"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@android:color/transparent"
-            android:cursorVisible="false"
-            android:focusable="false"
-            android:inputType="textPersonName"
-            android:paddingStart="12dp"
-            android:paddingEnd="8dp"
-            android:singleLine="true"
-            android:textColor="@color/adaptive_text_183c2e"
-            android:textSize="15sp" />
+        <EditText android:id="@+id/etNombreEditarOperario" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:cursorVisible="false" android:focusable="false" android:inputType="textPersonName" android:paddingStart="12dp" android:paddingEnd="8dp" android:singleLine="true" android:textColor="@color/adaptive_text_000000" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:textColorHint="@color/adaptive_text_68736e"/>
 
-        <ImageButton
-            android:id="@+id/btnHabilitarNombreOperario"
-            android:layout_width="48dp"
-            android:layout_height="match_parent"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Editar nombre completo"
-            android:padding="14dp"
-            android:src="@drawable/ic_edit"
-            app:tint="@color/adaptive_text_2f8b5e" />
+        <ImageButton android:id="@+id/btnHabilitarNombreOperario" android:layout_width="48dp" android:layout_height="match_parent" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Editar nombre completo" android:padding="14dp" android:src="@drawable/ic_edit" app:tint="@color/adaptive_text_2f8b5e"/>
 
     </LinearLayout>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:fontFamily="sans-serif-medium"
-        android:text="Teléfono"
-        android:textColor="@color/adaptive_text_183c2e"
-        android:textSize="13sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:fontFamily="sans-serif" android:text="Teléfono" android:textColor="@color/adaptive_text_183c2e" android:textSize="13sp"/>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="4dp"
-        android:background="@drawable/bg_input_verde"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="4dp" android:background="@drawable/bg_input_event" android:gravity="center_vertical" android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/etTelefonoEditarOperario"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@android:color/transparent"
-            android:cursorVisible="false"
-            android:focusable="false"
-            android:inputType="phone"
-            android:paddingStart="12dp"
-            android:paddingEnd="8dp"
-            android:singleLine="true"
-            android:textColor="@color/adaptive_text_183c2e"
-            android:textSize="15sp" />
+        <EditText android:id="@+id/etTelefonoEditarOperario" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:cursorVisible="false" android:focusable="false" android:inputType="phone" android:paddingStart="12dp" android:paddingEnd="8dp" android:singleLine="true" android:textColor="@color/adaptive_text_000000" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:textColorHint="@color/adaptive_text_68736e"/>
 
-        <ImageButton
-            android:id="@+id/btnHabilitarTelefonoOperario"
-            android:layout_width="48dp"
-            android:layout_height="match_parent"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Editar teléfono"
-            android:padding="14dp"
-            android:src="@drawable/ic_edit"
-            app:tint="@color/adaptive_text_2f8b5e" />
+        <ImageButton android:id="@+id/btnHabilitarTelefonoOperario" android:layout_width="48dp" android:layout_height="match_parent" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Editar teléfono" android:padding="14dp" android:src="@drawable/ic_edit" app:tint="@color/adaptive_text_2f8b5e"/>
 
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="8dp"
-        android:background="@color/adaptive_surface_e7eee9" />
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="16dp" android:layout_marginBottom="8dp" android:background="@color/adaptive_surface_e7eee9"/>
 
-    <com.google.android.material.switchmaterial.SwitchMaterial
-        android:id="@+id/switchUsuarioActivo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Usuario activo"
-        android:textColor="@color/adaptive_text_183c2e"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        app:useMaterialThemeColors="true" />
+    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchUsuarioActivo" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Usuario activo" android:textColor="@color/adaptive_text_183c2e" android:textSize="15sp" android:textStyle="bold" app:useMaterialThemeColors="true"/>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:text="Granjas asignadas"
-        android:textColor="@color/adaptive_text_1f5c42"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Granjas asignadas" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" android:fontFamily="sans-serif"/>
 
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="6dp" android:layout_weight="1" android:fillViewport="true">
 
-        <LinearLayout
-            android:id="@+id/containerGranjasEditar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
+        <LinearLayout android:id="@+id/containerGranjasEditar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
     </ScrollView>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="Asignar nueva granja"
-        android:textColor="@color/adaptive_text_1f5c42"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Asignar nueva granja" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" android:fontFamily="sans-serif"/>
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginTop="7dp"
-        android:background="@drawable/bg_input_verde"
-        android:padding="0dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="7dp" android:background="@drawable/bg_input_event" android:padding="0dp">
 
-        <Spinner
-            android:id="@+id/spinnerGranjasEditar"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@android:color/transparent"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:popupBackground="@drawable/bg_spinner_dropdown"
-            android:spinnerMode="dropdown" />
+        <Spinner android:id="@+id/spinnerGranjasEditar" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/transparent" android:paddingStart="8dp" android:paddingEnd="8dp" android:popupBackground="@drawable/bg_spinner_dropdown" android:spinnerMode="dropdown" android:dropDownWidth="match_parent"/>
     </FrameLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="end|center_vertical"
-        android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCancelarEditarOperario"
-            android:layout_width="100dp"
-            android:layout_height="40dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="Cancelar"
-            android:textAllCaps="false"
-            android:textColor="@color/cancel_text"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/cancel_background"
-            app:cornerRadius="9dp"
-            app:strokeColor="@color/cancel_stroke"
-            app:strokeWidth="1dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnCancelarEditarOperario" android:layout_width="0dp" android:layout_height="42dp" android:insetTop="0dp" android:insetBottom="0dp" android:minWidth="0dp" android:minHeight="0dp" android:text="Cancelar" android:textAllCaps="false" android:textColor="@color/cancel_text" android:textSize="13sp" android:textStyle="bold" app:backgroundTint="@color/cancel_background" app:cornerRadius="9dp" app:strokeColor="@color/cancel_stroke" app:strokeWidth="1dp" android:layout_weight="1" android:fontFamily="sans-serif" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp" android:layout_marginStart="0dp" android:layout_marginEnd="3dp"/>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnGuardarEditarOperario"
-            android:layout_width="100dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="6dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="Guardar"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            app:backgroundTint="#2F8B5E"
-            app:cornerRadius="9dp"
-            app:rippleColor="#245F42" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnGuardarEditarOperario" android:layout_width="0dp" android:layout_height="42dp" android:layout_marginStart="3dp" android:insetTop="0dp" android:insetBottom="0dp" android:minWidth="0dp" android:minHeight="0dp" android:text="Guardar" android:textAllCaps="false" android:textColor="@android:color/white" android:textSize="13sp" android:textStyle="bold" app:backgroundTint="#2E8B57" app:cornerRadius="9dp" app:rippleColor="#245F42" android:layout_weight="1" android:fontFamily="sans-serif" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp" android:layout_marginEnd="0dp" app:strokeWidth="0dp"/>
     </LinearLayout>
 
 </LinearLayout>

@@ -91,6 +91,11 @@ class SensoresFragment : BaseBottomNavFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         configurarBottomNav(R.id.nav_sensores)
+        // Animar el título solo al crear la vista, nunca durante el refresco.
+        (binding.tituloVariablesAmbientales.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
+            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
+        }
+        binding.tituloVariablesAmbientales.visibility = View.GONE
         binding.txtEstadoConexion.text = "Conectando con los sensores..."
         tarjetasSensores =
             TarjetasSensores(indicadores().map { it.variable to DetalleSensorModal.tarjeta(it.arco) })
@@ -136,6 +141,10 @@ class SensoresFragment : BaseBottomNavFragment() {
                 throw cancelacion
             } catch (e: Exception) {
                 if (_binding != null) {
+                    if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
+                        prepararSeleccionInicial()
+                        return@launch
+                    }
                     binding.txtEstadoConexion.text =
                         "Sin conexión. Abre Sensores con internet una vez para guardar los datos."
 
@@ -304,8 +313,12 @@ class SensoresFragment : BaseBottomNavFragment() {
             alertasActivasGalpon = emptyList()
             reiniciarIndicadores()
             actualizarEntradasConfiguradas(emptyList())
-            binding.txtEstadoConexion.text =
-                "Ve a Inicio y selecciona el galpón para consultar sus sensores."
+            mostrarSinIdentificar(emptyList())
+            pintarActuadores(emptyList())
+            mostrarEstadoVacioSensores(
+                "No hay galpón seleccionado",
+                "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+            )
             return
         }
 
@@ -403,18 +416,10 @@ class SensoresFragment : BaseBottomNavFragment() {
 
     private suspend fun actualizarLecturasDelGalpon(soloCache: Boolean = false) =
         mutexLecturas.withLock {
+            if (_binding == null) return@withLock
             val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
             if (!soloCache) {
                 try {
-                    EstadoVacio.juntoA(
-                        binding.txtEstadoConexion,
-                        "sensores:vacio",
-                        false,
-                        R.drawable.ic_nav_sensores,
-                        "",
-                        ""
-                    )
-                    binding.txtEstadoConexion.visibility = View.VISIBLE
                     cargarCatalogos()
                     if (_binding == null) return@withLock
                     prepararSeleccionInicial()
@@ -424,7 +429,6 @@ class SensoresFragment : BaseBottomNavFragment() {
                     // Mantener el último catálogo válido cuando no hay conexión.
                     if (_binding == null) return@withLock
                     if (OfflineCache.hayInternet(requireContext())) {
-                        tarjetasSensores?.mostrar(emptySet())
                         binding.txtEstadoConexion.text =
                             "No se pudo actualizar el catálogo de sensores."
                         return@withLock
@@ -432,15 +436,6 @@ class SensoresFragment : BaseBottomNavFragment() {
                 }
             }
             val galponId = galponSeleccionadoId ?: return@withLock
-            EstadoVacio.juntoA(
-                binding.txtEstadoConexion,
-                "sensores:vacio",
-                false,
-                R.drawable.ic_nav_sensores,
-                "",
-                ""
-            )
-            binding.txtEstadoConexion.visibility = View.VISIBLE
             val sensoresDelGalpon = sensoresMedidosDelGalpon(galponId).sortedBy { it.id }
             val variables =
                 sensoresDelGalpon.mapNotNull { ClasificadorSensores.variableDe(it) }.toSet()
@@ -463,6 +458,7 @@ class SensoresFragment : BaseBottomNavFragment() {
                 return@withLock
             }
 
+            mostrarContenidoSensores()
             try {
                 // Una sola petición para el galpón: trae sensores y actuadores.
                 // La antigüedad la calcula el servidor; se cruza por sensor_id.
@@ -488,7 +484,7 @@ class SensoresFragment : BaseBottomNavFragment() {
                     .map { Actuadores.vista(it) })
 
                 if (sensoresDelGalpon.isEmpty()) {
-                    pintarSinSensoresIdentificados(sinIdentificar)
+                    pintarSinSensoresIdentificados(sinIdentificar, actuadoresDelGalpon.isEmpty())
                     return@withLock
                 }
 
@@ -597,7 +593,7 @@ class SensoresFragment : BaseBottomNavFragment() {
     }
 
     /** El galpón no tiene sensores físicos identificados (puede tener actuadores). */
-    private fun pintarSinSensoresIdentificados(sinIdentificar: List<SensorResponse>) {
+    private fun pintarSinSensoresIdentificados(sinIdentificar: List<SensorResponse>, sinActuadores: Boolean = true) {
         reiniciarIndicadores()
         actualizarEntradasConfiguradas(emptyList())
 
@@ -609,14 +605,14 @@ class SensoresFragment : BaseBottomNavFragment() {
                 EstadoLectura.SIN_DATOS
             )
         }
-        EstadoVacio.juntoA(
-            binding.txtEstadoConexion,
-            "sensores:vacio",
-            sinIdentificar.isEmpty(),
-            R.drawable.ic_nav_sensores,
-            "No hay sensores disponibles",
-            "Los sensores registrados para este galpón aparecerán aquí."
-        )
+        if (sinIdentificar.isEmpty() && sinActuadores) {
+            mostrarEstadoVacioSensores(
+                "No hay dispositivos disponibles",
+                "Los sensores y actuadores registrados para este galpón aparecerán aquí."
+            )
+        } else {
+            mostrarContenidoSensores()
+        }
         binding.txtEstadoConexion.text = if (sinIdentificar.isEmpty()) {
             "No hay sensores activos en el galpón seleccionado."
         } else {
@@ -624,9 +620,43 @@ class SensoresFragment : BaseBottomNavFragment() {
         }
     }
 
+    private fun mostrarEstadoVacioSensores(titulo: String, descripcion: String) {
+        binding.tituloVariablesAmbientales.visibility = View.GONE
+        binding.txtEstadoConexion.visibility = View.GONE
+        val padre = binding.txtEstadoConexion.parent as? ViewGroup ?: return
+        val existente = padre.findViewWithTag<View>("sensores:vacio")
+        EstadoVacio.juntoA(
+            binding.txtEstadoConexion, "sensores:vacio", true,
+            R.drawable.ic_nav_sensores, titulo, descripcion
+        )
+        // Actualizar el mensaje de la tarjeta existente sin recrearla.
+        padre.findViewWithTag<View>("sensores:vacio")?.let { tarjeta ->
+            if (existente == null) {
+                entradaSensores.comenzar()
+                entradaSensores.mostrar(tarjeta, "sensores:vacio")
+            }
+            tarjeta.findViewById<TextView>(R.id.estadoVacioTitulo).text = titulo
+            tarjeta.findViewById<TextView>(R.id.estadoVacioDescripcion).text = descripcion
+        }
+    }
+
+    private fun mostrarContenidoSensores() {
+        EstadoVacio.juntoA(
+            binding.txtEstadoConexion, "sensores:vacio", false,
+            R.drawable.ic_nav_sensores, "", ""
+        )
+        binding.tituloVariablesAmbientales.visibility = View.VISIBLE
+        binding.txtEstadoConexion.visibility = View.VISIBLE
+    }
+
     private fun pintarActuadores(vistas: List<ActuadorVista>) {
         if (_binding == null) return
         ListaActuadores.pintar(binding.contenedorActuadores, binding.txtSinActuadores, vistas)
+        binding.txtSinActuadores.visibility = View.GONE
+        binding.contenedorActuadores.visibility = if (vistas.isEmpty()) View.GONE else View.VISIBLE
+        val padre = binding.contenedorActuadores.parent as? android.view.ViewGroup
+        padre?.findViewById<View>(R.id.tituloActuadores)?.visibility =
+            if (vistas.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun pintarIndicador(indicador: Indicador, lectura: LecturaDeSensor?) {

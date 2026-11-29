@@ -54,7 +54,7 @@ class AlertasFragment : BaseBottomNavFragment() {
     private var alertas: List<AlertaResponse> = emptyList()
     private var alertasStock: List<InsumoResponse> = emptyList()
 
-    private enum class Pestana { ACTIVAS, HISTORIAL, ESCALADAS }
+    private enum class Pestana { ACTIVAS, ESCALADAS, HISTORIAL }
 
     private var pestanaActual = Pestana.ACTIVAS
     private var lotesActivos: List<LoteResponse> = emptyList()
@@ -75,6 +75,8 @@ class AlertasFragment : BaseBottomNavFragment() {
         entradaTarjetas.reiniciar()
         alcanceCarga = null
         configurarBottomNav(R.id.nav_alertas)
+        // Animar el título solo al crear la vista, nunca durante el refresco.
+        AnimacionesTarjetas().mostrar(binding.tvTituloAlertas, "titulo_apartado", true)
         binding.tabActivas.setOnClickListener {
             cambiarPestana(Pestana.ACTIVAS)
         }
@@ -248,7 +250,11 @@ class AlertasFragment : BaseBottomNavFragment() {
                 throw e
             } catch (e: Exception) {
                 if (!silenciosa && !cacheMostrada && _binding != null) {
-                    binding.tvResumenAlertas.text = "No se pudieron cargar las alertas"
+                    Toast.makeText(
+                        requireContext(),
+                        "No se pudieron cargar las alertas",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -274,7 +280,17 @@ class AlertasFragment : BaseBottomNavFragment() {
             View.GONE // Historial disponible, sin indicador de no leído
         binding.tvCriticas.text = "●  $criticas críticas"
         binding.tvAdvertencias.text = "●  $advertencias advertencias"
-        actualizarTextoResumen()
+        actualizarVisibilidadContadores()
+    }
+
+    private fun actualizarVisibilidadContadores() {
+        if (_binding == null) return
+        val mostrar = pestanaActual == Pestana.ACTIVAS &&
+                (alertas.any { !estaCerrada(it) } || alertasStock.isNotEmpty())
+        val visibilidad = if (mostrar) View.VISIBLE else View.GONE
+        (binding.tvCriticas.parent as View).visibility = visibilidad
+        binding.tvCriticas.visibility = visibilidad
+        binding.tvAdvertencias.visibility = visibilidad
     }
 
     private fun estaCerrada(alerta: AlertaResponse): Boolean =
@@ -282,19 +298,6 @@ class AlertasFragment : BaseBottomNavFragment() {
 
     private fun esPropietario(): Boolean =
         (activity as? MainActivity)?.obtenerRolActual() == UserRole.PROPIETARIO
-
-    private fun actualizarTextoResumen() {
-        if (_binding == null) return
-        val activas = alertas.count { !estaCerrada(it) } + alertasStock.size
-        binding.tvResumenAlertas.text = when (pestanaActual) {
-            Pestana.ACTIVAS -> if (activas == 1)
-                "1 alerta activa en el galpón o la granja seleccionada"
-            else "$activas alertas activas en el galpón o la granja seleccionada"
-
-            Pestana.HISTORIAL -> "Alertas cerradas del galpón seleccionado"
-            Pestana.ESCALADAS -> "Alertas escaladas del galpón seleccionado"
-        }
-    }
 
     private fun cambiarPestana(nueva: Pestana) {
         if (nueva == pestanaActual) return
@@ -320,9 +323,7 @@ class AlertasFragment : BaseBottomNavFragment() {
             pestanaActual = Pestana.ACTIVAS
         }
         binding.tabEscaladas.visibility = if (esPropietario()) View.VISIBLE else View.GONE
-        val mostrarContadores = pestanaActual == Pestana.ACTIVAS
-        binding.tvCriticas.visibility = if (mostrarContadores) View.VISIBLE else View.GONE
-        binding.tvAdvertencias.visibility = if (mostrarContadores) View.VISIBLE else View.GONE
+        actualizarVisibilidadContadores()
         selectorAnimado?.seleccionar(
             when (pestanaActual) {
                 Pestana.ACTIVAS -> binding.tabActivas
@@ -360,7 +361,6 @@ class AlertasFragment : BaseBottomNavFragment() {
             Pestana.HISTORIAL -> "Historial de alertas"
             Pestana.ESCALADAS -> "Historial de escaladas"
         }
-        actualizarTextoResumen()
     }
 
     private fun mostrarLista() {
@@ -388,6 +388,10 @@ class AlertasFragment : BaseBottomNavFragment() {
                     titulo,
                     descripcion
                 )
+            )
+            entradaTarjetas.mostrar(
+                binding.containerAlertas.getChildAt(binding.containerAlertas.childCount - 1),
+                "alertas:vacio:$pestanaActual"
             )
             return
         }
@@ -1124,13 +1128,17 @@ class AlertasFragment : BaseBottomNavFragment() {
             if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
             adapter.notifyDataSetChanged()
         }
+
         val carga = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 try {
                     val r = RetrofitClient.apiCache.listarUsuarios(page = 1, limit = 100)
-                    if (r.isSuccessful && dialog.isShowing) pintar(r.body()?.data.orEmpty().filter { it.activo })
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { }
+                    if (r.isSuccessful && dialog.isShowing) pintar(
+                        r.body()?.data.orEmpty().filter { it.activo })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
                 val r = RetrofitClient.api.listarUsuarios(page = 1, limit = 100)
                 check(r.isSuccessful) { "Código ${r.code()}" }
                 if (dialog.isShowing) {

@@ -137,6 +137,10 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         super.onViewCreated(view, savedInstanceState)
         anim.reiniciar(); ultima = ""
         configurarBottomNav(R.id.nav_bitacora)
+        // Animar el título solo al crear la vista, nunca durante el refresco.
+        (b.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
+            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
+        }
         animarPestanaBitacora(b.tabsBitacora, 1)
         b.tbnEnfermo.setOnClickListener { abrirPestanaBitacora(BitacoraFragment(), 1) }
         b.tabPesajes.setOnClickListener { abrirPestanaBitacora(BitacoraPesajesFragment(), 1) }
@@ -148,9 +152,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             else actualizarSilenciosamente()
         }
         b.spinnerFiltroFecha.adapter =
-            MainActivity.SpinnerAdapterEstilizado(requireContext(), fechas.toMutableList())
+            FiltroSpinnerAdapter(requireContext(), fechas)
         b.spinnerEstado.adapter =
-            MainActivity.SpinnerAdapterEstilizado(requireContext(), estados.toMutableList())
+            FiltroSpinnerAdapter(requireContext(), estados)
         checks.clear(); b.containerCausas.removeAllViews()
         nombres.forEach { n ->
             val c = CheckBox(requireContext()).apply {
@@ -168,8 +172,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 if (b.panelFiltros.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         b.btnDesplegarCausas.setOnClickListener {
-            b.panelCausas.visibility =
-                if (b.panelCausas.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            val visible = b.panelCausas.visibility != View.VISIBLE
+            b.panelCausas.visibility = if (visible) View.VISIBLE else View.GONE
+            b.btnDesplegarCausas.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                0, 0,
+                if (visible) R.drawable.ic_filtro_spinner_flecha_arriba else R.drawable.ic_filtro_spinner_flecha,
+                0
+            )
         }
         b.btnAplicarFiltros.setOnClickListener {
             val aplicar = {
@@ -196,8 +205,12 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         }
     }
 
-    private fun elegirFecha(accion: (String) -> Unit) {
+    private fun elegirFecha(seleccion: String? = null, accion: (String) -> Unit) {
         val c = Calendar.getInstance()
+        seleccion?.let { valor ->
+            runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(valor) }
+                .getOrNull()?.let { c.time = it }
+        }
         DatePickerDialog(
             requireContext(),
             { _, y, m, d -> accion(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)) },
@@ -329,6 +342,23 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
 
     private fun pintar() {
         if (_binding == null) return
+        if (main.obtenerGalponSeleccionadoId() == null) {
+            ultima = ""
+            b.btnRegistrarEvento.visibility = View.GONE
+            b.btnRegistrarEvento.isEnabled = false
+            if (b.containerRegistros.findViewWithTag<View>("sanidad:sinGalpon") == null) {
+                b.containerRegistros.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    b.containerRegistros, R.drawable.ic_nav_moderno_bitacora,
+                    "No hay galpón seleccionado",
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                ).apply { tag = "sanidad:sinGalpon" }
+                b.containerRegistros.addView(tarjeta)
+                anim.comenzar()
+                anim.mostrar(tarjeta, "sanidad:sinGalpon")
+            }
+            return
+        }
         b.btnRegistrarEvento.isEnabled = true
         val q = b.edtBuscarSanidad.text.toString().trim()
         val lista = casos.filter { c ->
@@ -396,6 +426,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                         if (puedeCrear) ({ b.btnRegistrarEvento.performClick(); Unit }) else null
                     )
                 )
+                anim.mostrar(b.containerRegistros.getChildAt(b.containerRegistros.childCount - 1), "sanidad:vacio")
             }
         }
         var dia = ""
@@ -648,10 +679,11 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             return
         }
         val v = columna()
-        etiqueta(v, "Tipo de evento")
-        val tipo = spinner(if (padre == null) nombres.dropLast(1) else nombres)
+        etiqueta(v, if (padre == null) "Diagnóstico" else "Tipo de evento")
+        val opcionesTipo = if (padre == null) listOf("Seleccionar") + nombres.dropLast(1) else nombres
+        val tipo = spinner(opcionesTipo)
         v.addView(tipo)
-        tipo.setSelection(if (padre == null) 3 else 5)
+        tipo.setSelection(if (padre == null) 0 else 5)
         etiqueta(v, "Fecha")
         var dia = fecha()
         fun fechaVisible() = dia.split("-").reversed().joinToString("/")
@@ -665,9 +697,8 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             setPadding(dp(10), 0, dp(10), 0)
             layoutParams = LinearLayout.LayoutParams(-1, dp(42))
         }
-        fechaBoton.setOnClickListener { elegirFecha { dia = it; fechaBoton.text = fechaVisible() } }
+        fechaBoton.setOnClickListener { elegirFecha(dia) { dia = it; fechaBoton.text = fechaVisible() } }
         v.addView(fechaBoton)
-        val diagnostico = if (padre == null) campo(v, "Diagnóstico (opcional)", 150) else null
         val aves = campo(v, "Cantidad de aves afectadas (opcional)", 8, 2)
         val disponibles = insumos.filter { it.granja_id == l.galpon.granja.id && it.activo }
             .sortedBy { it.nombre.lowercase(Locale.ROOT) }
@@ -745,12 +776,18 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 cantidad?.error =
                     "Revisa cantidad y stock disponible (máximo 3 decimales)"; return@setOnClickListener
             }
+            val indiceTipo = tipo.selectedItemPosition - if (padre == null) 1 else 0
+            val tipoSeleccionado = tipos.getOrNull(indiceTipo)
+            if (tipoSeleccionado == null) {
+                aviso("Selecciona un diagnóstico")
+                return@setOnClickListener
+            }
             val req = EventoSanitarioRequest(
                 lote_id = l.id,
-                tipo = tipos[tipo.selectedItemPosition],
+                tipo = tipoSeleccionado,
                 fecha = dia,
                 insumo_id = i?.id,
-                diagnostico = valor(diagnostico),
+                diagnostico = null,
                 producto = valor(producto),
                 dosis = valor(dosis),
                 via_aplicacion = vias.getOrNull(via?.selectedItemPosition ?: 0)

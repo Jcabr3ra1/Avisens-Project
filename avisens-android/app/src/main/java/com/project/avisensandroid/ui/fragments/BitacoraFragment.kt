@@ -97,6 +97,10 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
 
         configurarBottomNav(R.id.nav_bitacora)
+        // Animar el título solo al crear la vista, nunca durante el refresco.
+        (binding.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
+            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
+        }
         animarPestanaBitacora(binding.tabsBitacora, 0)
         binding.tabPesajes.setOnClickListener { abrirPestanaBitacora(BitacoraPesajesFragment(), 0) }
 
@@ -159,6 +163,9 @@ class BitacoraFragment : BaseBottomNavFragment() {
                     aplicarFiltros()
                 }
                 if (galponId == null) {
+                    if (binding.containerRegistros.findViewWithTag<View>("mortalidad:sinGalpon") == null) {
+                        mostrarRegistros(emptyList(), emptyMap())
+                    }
                     return@launch
                 }
                 for (soloCache in listOf(true, false)) {
@@ -254,7 +261,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
     private fun configurarFiltros() {
         binding.spinnerFiltroFecha.adapter =
-            MainActivity.SpinnerAdapterEstilizado(requireContext(), fechasFiltro.toMutableList())
+            FiltroSpinnerAdapter(requireContext(), fechasFiltro)
         binding.spinnerFiltroFecha.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(
@@ -393,8 +400,11 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
     private fun mostrarCausas(visible: Boolean) {
         binding.panelCausas.visibility = if (visible) View.VISIBLE else View.GONE
-        binding.btnDesplegarCausas.text =
-            if (visible) "Causa presuntiva ▴" else "Causa presuntiva ▾"
+        binding.btnDesplegarCausas.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            0, 0,
+            if (visible) R.drawable.ic_filtro_spinner_flecha_arriba else R.drawable.ic_filtro_spinner_flecha,
+            0
+        )
     }
 
     private fun actualizarCausas() {
@@ -469,6 +479,14 @@ class BitacoraFragment : BaseBottomNavFragment() {
         entradaTarjetas.comenzar()
         contenedor.removeAllViews()
 
+        if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
+            binding.btnRegistrarEvento.visibility = View.GONE
+            contenedor.addView(EstadoVacio.crear(contenedor, R.drawable.ic_nav_moderno_bitacora,
+                    "No hay galpón seleccionado",
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario.").apply { tag = "mortalidad:sinGalpon" })
+            entradaTarjetas.mostrar(contenedor.getChildAt(contenedor.childCount - 1), "mortalidad:sinGalpon")
+            return
+        }
         val sinFiltros =
             registrosBase.isEmpty() && binding.edtBuscarMortalidad.text.isNullOrBlank() && fechaAplicada == 0 && causasAplicadas.isEmpty()
         val puedeCrear =
@@ -485,6 +503,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
                 if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
             )
             )
+            entradaTarjetas.mostrar(contenedor.getChildAt(contenedor.childCount - 1), "mortalidad:vacio")
             return
         }
 

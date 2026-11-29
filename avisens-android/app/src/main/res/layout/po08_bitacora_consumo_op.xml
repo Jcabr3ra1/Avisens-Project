@@ -146,8 +146,11 @@
                 <Spinner
                     android:id="@+id/fechaConsumo"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_spinner_bitacora" />
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_spinner_avisens"
+                    android:popupBackground="@drawable/bg_spinner_dropdown"
+                    android:dropDownWidth="match_parent"
+                    android:spinnerMode="dropdown" />
                 <TextView
                     android:id="@+id/aplicarConsumo"
                     android:layout_width="180dp"

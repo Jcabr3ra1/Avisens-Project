@@ -189,7 +189,7 @@ class InicioFragment : BaseBottomNavFragment() {
         // Inicio es compartido entre Propietario y Operario, pero la sección
         // de sensores solo pertenece al Propietario porque el Operario ya
         // tiene su apartado propio de Sensores.
-        binding.operatorStatsContainer.visibility = View.VISIBLE
+        binding.operatorStatsContainer.visibility = View.GONE
         ocultarDispositivosInicio()
 
         activity.actualizarAvatarInicio(binding.btnPerfil)
@@ -206,6 +206,7 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.btnGuiaPeso.setOnClickListener { activity.mostrarGuiaPeso() }
 
         entradaAnimada = false
+        entradaEstadoVacio.reiniciar()
         tarjetasSensores = TarjetasSensores(
             listOf(
                 VariableSensor.TEMPERATURA to DetalleSensorModal.tarjeta(binding.arcTemperaturaInicio),
@@ -226,10 +227,10 @@ class InicioFragment : BaseBottomNavFragment() {
         valoresPendientes.clear()
         datosInicialesRecibidos = false
         valoresEntrada().forEach { it.text = "—" }
-        animarEntradaInicio()
         cargarDatosIniciales()
     }
 
+    private val entradaEstadoVacio = AnimacionesTarjetas()
     private var entradaAnimada = false
     private var datosInicialesRecibidos = false
     private val tarjetasIniciadas = mutableSetOf<View>()
@@ -635,7 +636,6 @@ class InicioFragment : BaseBottomNavFragment() {
             cargaDashboardId++
             activity.limpiarGalponSeleccionado()
             limpiarDashboard("Sin galpones activos")
-            animarEntradaInicio()
             return
         }
 
@@ -759,6 +759,7 @@ class InicioFragment : BaseBottomNavFragment() {
     }
 
     private fun cargarDashboardDelGalpon(galponId: Int, soloCache: Boolean = false) {
+        mostrarEstadoGalponInicio(true)
         cargaDashboardJob?.cancel()
         if (galponTarjetas != galponId) {
             tarjetasSensores?.mostrar(emptySet())
@@ -767,6 +768,7 @@ class InicioFragment : BaseBottomNavFragment() {
             loteSaludVerificadoId = null
             mostrarSaludSinVerificar("Consultando salud del lote")
         }
+        animarEntradaInicio()
         val solicitudId = ++cargaDashboardId
         cargaDashboardJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -1705,12 +1707,44 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtSensoresSinIdentificarInicio.visibility = View.GONE
     }
 
+    private fun mostrarEstadoGalponInicio(hayGalpon: Boolean) {
+        val resumen = binding.operatorStatsContainer
+        val padre = resumen.parent as? ViewGroup ?: return
+        val clave = "inicio:sinGalpon"
+        val anterior = padre.findViewWithTag<View>(clave)
+        resumen.visibility = if (hayGalpon) View.VISIBLE else View.GONE
+        if (hayGalpon) {
+            anterior?.let { padre.removeView(it) }
+            return
+        }
+        ocultarDispositivosInicio()
+        if (anterior != null) return
+        val propietario = esPropietario()
+        val tarjeta = EstadoVacio.crear(
+            padre,
+            R.drawable.ic_nav_moderno_home,
+            if (propietario) "No hay galpones disponibles" else "No tienes galpones asignados",
+            if (propietario) "Todavía no hay galpones disponibles en esta granja."
+            else "Contacta con el propietario para que te asigne un galpón."
+        ).apply { tag = clave }
+        padre.addView(tarjeta, padre.indexOfChild(resumen) + 1)
+        entradaEstadoVacio.comenzar()
+        entradaEstadoVacio.mostrar(tarjeta, clave)
+    }
+
     private fun limpiarDashboard(mensaje: String) {
         ocultarDispositivosInicio()
         loteSaludVerificadoId = null
-        if (datosInicialesRecibidos) terminarEntradaPendiente()
+        if (entradaAnimada && binding.operatorStatsContainer.visibility == View.VISIBLE) {
+            terminarEntradaPendiente()
+            entradaAnimada = false
+            datosInicialesRecibidos = false
+            tarjetasIniciadas.clear()
+            valoresYaAnimados.clear()
+        }
         valoresPendientes.clear()
         arcosPendientes.clear()
+        mostrarEstadoGalponInicio(false)
         binding.txtAves.text = "—"
         binding.txtDiaLote.text = "—"
         binding.txtAvesMuertas.text = "—"

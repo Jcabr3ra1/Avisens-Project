@@ -54,9 +54,8 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
 
     private fun configurarFiltros() {
         consulta = ""; fechaFiltro = 0; ultimos = emptyList(); lotesUltimos = emptySet()
-        binding.fechaConsumo.adapter = android.widget.ArrayAdapter(
+        binding.fechaConsumo.adapter = FiltroSpinnerAdapter(
             requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
             listOf("Todas las fechas", "Hoy", "Ayer", "Últimos 7 días", "Últimos 30 días")
         )
         binding.filtrosConsumo.setOnClickListener {
@@ -109,6 +108,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
 
         val activity = requireActivity() as MainActivity
         configurarBottomNav(R.id.nav_bitacora)
+        // Animar el título solo al crear la vista, nunca durante el refresco.
+        (binding.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
+            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
+        }
         animarPestanaBitacora(binding.tabsBitacora, 3)
         binding.tabPesajes.setOnClickListener { abrirPestanaBitacora(BitacoraPesajesFragment(), 3) }
 
@@ -403,6 +406,22 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         }
         val c = requireContext()
         val contenedor = binding.containerRegistros
+        if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
+            firmaRegistros = null
+            (binding.btnRegistrarConsumo.parent as View).visibility = View.GONE
+            if (contenedor.findViewWithTag<View>("consumo:sinGalpon") == null) {
+                contenedor.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bodega,
+                    "No hay galpón seleccionado",
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                ).apply { tag = "consumo:sinGalpon" }
+                contenedor.addView(tarjeta)
+                entradaTarjetas.comenzar()
+                entradaTarjetas.mostrar(tarjeta, "consumo:sinGalpon")
+            }
+            return
+        }
         val pendientes = com.project.avisensandroid.controller.Hu56OfflineQueue.registros(c)
             .filter { it.optString("tipo") == "consumo" && it.optString("estado") != "SINCRONIZADO" }
             .mapNotNull { item ->
@@ -438,6 +457,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     if (puedeCrear) ({ registrarConsumo(requireActivity() as MainActivity); Unit }) else null
                 )
             )
+            entradaTarjetas.mostrar(contenedor.getChildAt(contenedor.childCount - 1), "consumo:vacio")
         }
         dias.forEach { dia ->
             contenedor.addView(TextView(c).apply {

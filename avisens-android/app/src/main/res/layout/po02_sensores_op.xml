@@ -34,6 +34,8 @@
 
             <!-- Variables ambientales -->
             <TextView
+                android:id="@+id/tituloVariablesAmbientales"
+                android:visibility="gone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
@@ -655,6 +657,8 @@
             <!-- Actuadores (relés K1-K4 y motores): salida que reportó el ESP32, en
                  solo lectura. El backend actual no informa el modo ni admite órdenes. -->
             <TextView
+                android:id="@+id/tituloActuadores"
+                android:visibility="gone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
