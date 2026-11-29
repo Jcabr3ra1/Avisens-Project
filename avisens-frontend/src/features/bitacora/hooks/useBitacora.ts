@@ -3,7 +3,7 @@ import { listarLotes, type Lote } from '@features/lotes/api/lotes'
 import { listarConsumosDiarios, type ConsumoDiario } from '@features/consumos-diarios/api/consumosDiarios'
 import { calcularIndicadores } from '@features/indicadores/api/indicadores'
 import { mensajeDeError } from '@shared/utils/errores'
-import { actualizarEventoSanitario, actualizarMortalidad, actualizarPesaje, crearEventoSanitario, crearMortalidad, crearPesaje, eliminarEventoSanitario, eliminarMortalidad, eliminarPesaje, listarEventosSanitarios, listarMortalidad, listarPesajes } from '../api/bitacora'
+import { actualizarEventoSanitario, actualizarMortalidad, actualizarPesaje, crearEventoSanitario, crearMortalidad, crearPesaje, eliminarEventoSanitario, eliminarMortalidad, eliminarPesaje, finalizarCasoSanitario, listarEventosSanitarios, listarMortalidad, listarPesajes } from '../api/bitacora'
 import type { EventoSanitario, Mortalidad, Pesaje, TipoRegistro } from '../model/bitacora'
 
 export function useBitacora() {
@@ -60,13 +60,16 @@ export function useBitacora() {
       const registro = await crearPesaje(datos)
       setPesajes((actuales) => [registro, ...actuales])
       if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      return registro
     } else if (tipo === 'mortalidad') {
       const registro = await crearMortalidad(datos)
       setMortalidad((actuales) => [registro, ...actuales])
       if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      return registro
     } else {
       const registro = await crearEventoSanitario(datos)
       setSanitarios((actuales) => [registro, ...actuales])
+      return registro
     }
   }
 
@@ -75,15 +78,24 @@ export function useBitacora() {
       const registro = await actualizarPesaje(id, datos)
       setPesajes((actuales) => actuales.map((item) => (item.id === id ? registro : item)))
       if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      return registro
     } else if (tipo === 'mortalidad') {
       const registro = await actualizarMortalidad(id, datos)
       setMortalidad((actuales) => actuales.map((item) => (item.id === id ? registro : item)))
       if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      return registro
     } else {
       const registro = await actualizarEventoSanitario(id, datos)
       setSanitarios((actuales) => actuales.map((item) => (item.id === id ? registro : item)))
+      return registro
     }
   }
+
+  const marcarFotoMortalidad = useCallback((id: number, mimeType: string | null) => {
+    setMortalidad((actuales) =>
+      actuales.map((item) => (item.id === id ? { ...item, foto_mime_type: mimeType } : item)),
+    )
+  }, [])
 
   const eliminar = async (tipo: TipoRegistro, id: number) => {
     if (tipo === 'peso') {
@@ -102,5 +114,16 @@ export function useBitacora() {
     }
   }
 
-  return { lotes, pesajes, mortalidad, sanitarios, consumos, cargando, error, recargar, crear, actualizar, eliminar }
+  const finalizarSanitario = useCallback(async (id: number, observaciones_cierre?: string) => {
+    const actualizado = await finalizarCasoSanitario(
+      id,
+      observaciones_cierre ? { observaciones_cierre } : {},
+    )
+    setSanitarios((actuales) =>
+      actuales.map((item) => (item.id === id ? actualizado : item)),
+    )
+    return actualizado
+  }, [])
+
+  return { lotes, pesajes, mortalidad, sanitarios, consumos, cargando, error, recargar, crear, actualizar, eliminar, marcarFotoMortalidad, finalizarSanitario }
 }
