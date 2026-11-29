@@ -15,6 +15,7 @@ import { mensajeDeError } from '@shared/utils/errores'
 import { hace } from '@shared/utils/fechas'
 import { listarDispositivos, type Dispositivo } from './api/dispositivos'
 import { filasFlota, type EstadoGalponFlota } from './model/flota'
+import { nombreControlador } from './model/nombreControlador'
 import '@shared/ui/admin/AdminKit.css'
 import './DispositivosPage.css'
 
@@ -227,7 +228,7 @@ function DispositivoDetallePage() {
               {fila.controladores.length === 0
                 ? 'Sin controlador'
                 : fila.controladores
-                  .map((d) => `${d.codigo_topic.replace(/^.*-ESP32-/, 'ESP32 ')} · v${d.version_firmware ?? '?'}`)
+                  .map((d) => `${nombreControlador(d)}${d.version_firmware ? ` · v${d.version_firmware}` : ''}`)
                   .join(' · ')}
             </span>
             <span className="flota-detalle-chip">
