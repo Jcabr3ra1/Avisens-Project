@@ -252,9 +252,8 @@ class LoginActivity : AperturaReanudableActivity() {
                 binding.txtContrasena, binding.etContrasena,
                 binding.iconContrasena, binding.btnTogglePassword
             ),
-            listOf(binding.checkRecordarme),
-            listOf(binding.btnEntrar),
-            listOf(binding.txtRecuperar)
+            listOf(binding.txtRecuperar),
+            listOf(binding.btnEntrar)
         )
 
         grupos.forEachIndexed { indice, vistas ->
@@ -771,11 +770,15 @@ class LoginActivity : AperturaReanudableActivity() {
 
             } finally {
 
-                progreso.visibility = View.GONE
-                progreso.translationX = 0f
-                boton.setPaddingRelative(inicio, arriba, fin, abajo)
-                boton.text = textoFinal
-                boton.isEnabled = true
+                // Si el login termina con éxito, finish() ya fue llamado.
+                // Mantener el indicador durante la transición a MainActivity.
+                if (!isFinishing && !isDestroyed) {
+                    progreso.visibility = View.GONE
+                    progreso.translationX = 0f
+                    boton.setPaddingRelative(inicio, arriba, fin, abajo)
+                    boton.text = textoFinal
+                    boton.isEnabled = true
+                }
             }
         }
     }

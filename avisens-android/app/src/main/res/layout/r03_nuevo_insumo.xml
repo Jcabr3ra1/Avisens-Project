@@ -1,224 +1,257 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_dialog_redondeado"
-    android:orientation="vertical"
-    android:padding="18dp">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
-        android:text="Nuevo alimento"
-        android:textColor="@color/adaptive_text_171d1a"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="5dp"
-        android:text="Tipo de alimento"
-        android:textColor="@color/adaptive_text_171d1a"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginBottom="11dp"
-        android:background="@drawable/bg_input_verde">
-
-        <Spinner
-            android:id="@+id/spinnerTipoAlimento"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@android:color/transparent"
-            android:dropDownWidth="match_parent"
-            android:dropDownHorizontalOffset="0dp"
-            android:paddingStart="0dp"
-            android:paddingEnd="0dp"
-            android:popupBackground="@drawable/bg_spinner_dropdown" />
-    </FrameLayout>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="5dp"
-        android:text="Unidad de medida"
-        android:textColor="@color/adaptive_text_171d1a"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginBottom="11dp"
-        android:background="@drawable/bg_input_verde">
-
-        <Spinner
-            android:id="@+id/spinnerUnidadInsumo"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@android:color/transparent"
-            android:dropDownWidth="match_parent"
-            android:dropDownHorizontalOffset="0dp"
-            android:paddingStart="0dp"
-            android:paddingEnd="0dp"
-            android:popupBackground="@drawable/bg_spinner_dropdown"
-            android:spinnerMode="dropdown" />
-
-    </FrameLayout>
+    android:fillViewport="true"
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="11dp"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/txtCantidadInsumo"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="5dp"
-                android:text="Cantidad a ingresar"
-                android:textColor="@color/adaptive_text_171d1a"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtCantidadInsumo"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_input_verde"
-                android:fontFamily="sans-serif-medium"
-                android:hint="Ej. 100"
-                android:inputType="numberDecimal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:singleLine="true"
-                android:textColor="@color/adaptive_text_000000"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/contenedorNumeroBultos"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="11dp"
         android:orientation="vertical"
-        android:visibility="gone">
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="Nuevo alimento"
+            android:textColor="@color/adaptive_text_171d1a"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <!-- TIPO DE ALIMENTO -->
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="5dp"
-            android:text="Número de bultos"
+            android:text="Tipo de alimento"
+            android:textColor="@color/adaptive_text_171d1a"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="11dp"
+            android:background="@drawable/bg_input_verde">
+
+            <Spinner
+                android:id="@+id/spinnerTipoAlimento"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:dropDownWidth="match_parent"
+                android:dropDownHorizontalOffset="0dp"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:popupBackground="@drawable/bg_spinner_dropdown" />
+
+        </FrameLayout>
+
+        <!-- UNIDAD DE MEDIDA -->
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="5dp"
+            android:text="Unidad de medida"
+            android:textColor="@color/adaptive_text_171d1a"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="11dp"
+            android:background="@drawable/bg_input_verde">
+
+            <Spinner
+                android:id="@+id/spinnerUnidadInsumo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:dropDownWidth="match_parent"
+                android:dropDownHorizontalOffset="0dp"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:popupBackground="@drawable/bg_spinner_dropdown"
+                android:spinnerMode="dropdown" />
+
+        </FrameLayout>
+
+        <!-- CANTIDAD -->
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="11dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/txtCantidadInsumo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="5dp"
+                    android:text="Cantidad a ingresar"
+                    android:textColor="@color/adaptive_text_171d1a"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/edtCantidadInsumo"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_input_verde"
+                    android:fontFamily="sans-serif-medium"
+                    android:hint="Ej. 100"
+                    android:inputType="numberDecimal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:singleLine="true"
+                    android:textColor="@color/adaptive_text_000000"
+                    android:textSize="13sp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- NÚMERO DE BULTOS -->
+
+        <LinearLayout
+            android:id="@+id/contenedorNumeroBultos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="11dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="5dp"
+                android:text="Número de bultos"
+                android:textColor="@color/adaptive_text_171d1a"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/edtNumeroBultos"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_input_verde"
+                android:fontFamily="sans-serif-medium"
+                android:hint="Ej. 5"
+                android:inputType="number"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:textColor="@color/adaptive_text_000000"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="El total se guardará en kilogramos."
+                android:textColor="@color/adaptive_text_171d1a"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+        <!-- STOCK MÍNIMO -->
+
+        <TextView
+            android:id="@+id/txtStockMinimoInsumo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="5dp"
+            android:text="Stock mínimo para alerta"
             android:textColor="@color/adaptive_text_171d1a"
             android:textSize="13sp"
             android:textStyle="bold" />
 
         <EditText
-            android:id="@+id/edtNumeroBultos"
+            android:id="@+id/edtStockMinimoInsumo"
             android:layout_width="match_parent"
             android:layout_height="40dp"
+            android:layout_marginBottom="6dp"
             android:background="@drawable/bg_input_verde"
             android:fontFamily="sans-serif-medium"
-            android:hint="Ej. 5"
-            android:inputType="number"
+            android:hint="Ej. 100 (opcional)"
+            android:inputType="numberDecimal"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:singleLine="true"
             android:textColor="@color/adaptive_text_000000"
             android:textSize="13sp" />
 
-        <TextView
+        <!-- BOTONES UNIFICADOS -->
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:text="El total se guardará en kilogramos."
-            android:textColor="@color/adaptive_text_171d1a"
-            android:textSize="13sp" />
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCancelarInsumo"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="Cancelar"
+                android:textAllCaps="false"
+                android:textColor="@color/cancel_text"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/cancel_background"
+                app:cornerRadius="9dp"
+                app:strokeColor="@color/cancel_stroke"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAgregarInsumo"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="3dp"
+                android:layout_weight="1"
+                android:backgroundTint="#2E8B57"
+                android:gravity="center"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="Agregar alimento"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:cornerRadius="9dp" />
+
+        </LinearLayout>
+
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/txtStockMinimoInsumo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="5dp"
-        android:text="Stock mínimo para alerta"
-        android:textColor="@color/adaptive_text_171d1a"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-
-    <EditText
-        android:id="@+id/edtStockMinimoInsumo"
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginBottom="6dp"
-        android:background="@drawable/bg_input_verde"
-        android:fontFamily="sans-serif-medium"
-        android:hint="Ej. 100 (opcional)"
-        android:inputType="numberDecimal"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:singleLine="true"
-        android:textColor="@color/adaptive_text_000000"
-        android:textSize="13sp" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginTop="4dp"
-        android:gravity="end"
-        android:orientation="horizontal">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCancelarInsumo"
-            android:layout_width="100dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="Cancelar"
-            android:textAllCaps="false"
-            android:textColor="@color/cancel_text"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/cancel_background"
-            app:cornerRadius="9dp"
-            app:strokeColor="@color/cancel_stroke"
-            app:strokeWidth="1dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAgregarInsumo"
-            android:layout_width="135dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_boton_verde"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:text="Agregar alimento"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            app:backgroundTint="@null"
-            app:cornerRadius="9dp" />
-    </LinearLayout>
-</LinearLayout>
+</ScrollView>

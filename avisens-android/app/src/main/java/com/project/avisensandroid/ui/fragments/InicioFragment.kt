@@ -490,9 +490,9 @@ class InicioFragment : BaseBottomNavFragment() {
                         }
                         if (!silenciosa || estructuraCambio || granjaSeleccionada?.id != inicial.id || !galponValido) {
                             configurarSpinnerGranjas()
-                            seleccionarGranjaEnInicio(inicial)
+                            seleccionarGranjaEnInicio(inicial, soloCache)
                         } else {
-                            galponSeleccionadoId?.let { cargarDashboardDelGalpon(it) }
+                            galponSeleccionadoId?.let { cargarDashboardDelGalpon(it, soloCache) }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -506,29 +506,29 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
-    private suspend fun cargarTodosLotes(): List<LoteResponse> =
+    private suspend fun cargarTodosLotes(soloCache: Boolean = false): List<LoteResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarLotesCompletos(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarLotesCompletos(page = page, limit = 100)
         }
 
-    private suspend fun cargarTodasMortalidades(): List<RegistroMortalidadResponse> =
+    private suspend fun cargarTodasMortalidades(soloCache: Boolean = false): List<RegistroMortalidadResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarRegistrosMortalidad(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarRegistrosMortalidad(page = page, limit = 100)
         }
 
-    private suspend fun cargarTodosEventosSanitarios(): List<EventoSanitarioResponse> =
+    private suspend fun cargarTodosEventosSanitarios(soloCache: Boolean = false): List<EventoSanitarioResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarEventosSanitarios(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarEventosSanitarios(page = page, limit = 100)
         }
 
-    private suspend fun cargarTodosPesajes(): List<PesajeResponse> =
+    private suspend fun cargarTodosPesajes(soloCache: Boolean = false): List<PesajeResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarPesajes(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarPesajes(page = page, limit = 100)
         }
 
-    private suspend fun cargarTodosConsumos(): List<ConsumoDiarioResponse> =
+    private suspend fun cargarTodosConsumos(soloCache: Boolean = false): List<ConsumoDiarioResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarConsumosDiarios(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarConsumosDiarios(page = page, limit = 100)
         }
 
     private suspend fun cargarTodosSensores(soloCache: Boolean = false): List<SensorResponse> =
@@ -611,7 +611,7 @@ class InicioFragment : BaseBottomNavFragment() {
             }
     }
 
-    private fun seleccionarGranjaEnInicio(granja: GranjaResponse) {
+    private fun seleccionarGranjaEnInicio(granja: GranjaResponse, soloCache: Boolean = false) {
         granjaSeleccionada = granja
 
         val activity = requireActivity() as MainActivity
@@ -641,7 +641,7 @@ class InicioFragment : BaseBottomNavFragment() {
 
         activity.seleccionarGalpon(galponSeleccionadoId!!)
         marcarGalponSeleccionado(galponSeleccionadoId!!)
-        cargarDashboardDelGalpon(galponSeleccionadoId!!)
+        cargarDashboardDelGalpon(galponSeleccionadoId!!, soloCache)
     }
 
     private fun mostrarGalponesDeGranja(
@@ -758,7 +758,7 @@ class InicioFragment : BaseBottomNavFragment() {
         )
     }
 
-    private fun cargarDashboardDelGalpon(galponId: Int) {
+    private fun cargarDashboardDelGalpon(galponId: Int, soloCache: Boolean = false) {
         cargaDashboardJob?.cancel()
         if (galponTarjetas != galponId) {
             tarjetasSensores?.mostrar(emptySet())
@@ -773,7 +773,7 @@ class InicioFragment : BaseBottomNavFragment() {
                 if (galpones.none { it.id == galponId }) return@launch
                 supervisorScope {
                     // La medición se pinta antes de iniciar los historiales.
-                    if (esPropietario()) {
+                    if (esPropietario() && !soloCache) {
                         umbralesInicio = emptyList()
                         val cache = cargarUltimasMediciones(galponId, true)
                         if (cache.sensores.isNotEmpty() || cache.actuadores.isNotEmpty()) {
@@ -782,8 +782,8 @@ class InicioFragment : BaseBottomNavFragment() {
                         }
                     }
                     val medicionesDef =
-                        async { if (esPropietario()) cargarUltimasMediciones(galponId) else LecturasGalpon.VACIAS }
-                    val lotesDef = async { cargarTodosLotes() }
+                        async { if (esPropietario()) cargarUltimasMediciones(galponId, soloCache) else LecturasGalpon.VACIAS }
+                    val lotesDef = async { cargarTodosLotes(soloCache) }
                     val mediciones = medicionesDef.await()
                     if (solicitudId != cargaDashboardId || _binding == null) return@supervisorScope
                     if (esPropietario()) {
@@ -791,6 +791,7 @@ class InicioFragment : BaseBottomNavFragment() {
                         mostrarValoresIniciales()
                     }
                     val lotesConsultados = lotesDef.safeAwait(null)
+                    if (soloCache && lotesConsultados == null) return@supervisorScope
                     lotes = lotesConsultados ?: lotes
                     val loteActivo = lotes.filter {
                         it.galpon.id == galponId && it.estado.equals(
@@ -799,15 +800,15 @@ class InicioFragment : BaseBottomNavFragment() {
                         )
                     }
                         .maxByOrNull { parseDate(it.fecha_ingreso)?.time ?: 0L }
-                    val alertasDef = async { cargarAlertasGalpon(galponId) }
+                    val alertasDef = async { cargarAlertasGalpon(galponId, soloCache) }
                     val umbralesDef =
-                        async { if (esPropietario()) cargarUmbralesInicio(galponId) else emptyList() }
-                    val indicadorDef = async { loteActivo?.let { cargarUltimoIndicador(it.id) } }
-                    val comparacionDef = async { loteActivo?.let { cargarComparacion(it.id) } }
-                    val mortalidadesDef = async { cargarTodasMortalidades() }
-                    val eventosDef = async { cargarTodosEventosSanitarios() }
-                    val pesajesDef = async { cargarTodosPesajes() }
-                    val consumosDef = async { cargarTodosConsumos() }
+                        async { if (esPropietario()) cargarUmbralesInicio(galponId, soloCache) else emptyList() }
+                    val indicadorDef = async { loteActivo?.let { cargarUltimoIndicador(it.id, soloCache) } }
+                    val comparacionDef = async { loteActivo?.let { cargarComparacion(it.id, soloCache) } }
+                    val mortalidadesDef = async { cargarTodasMortalidades(soloCache) }
+                    val eventosDef = async { cargarTodosEventosSanitarios(soloCache) }
+                    val pesajesDef = async { cargarTodosPesajes(soloCache) }
+                    val consumosDef = async { cargarTodosConsumos(soloCache) }
                     val rangos = umbralesDef.safeAwait(emptyList())
                     val alertasConsultadas = alertasDef.safeAwait(null)
                     val alertas = alertasConsultadas.orEmpty()
@@ -816,6 +817,7 @@ class InicioFragment : BaseBottomNavFragment() {
                     if (esPropietario()) actualizarSensores(mediciones, alertas)
                     val mortalidadesConsultadas = mortalidadesDef.safeAwait(null)
                     val eventosConsultados = eventosDef.safeAwait(null)
+                    if (soloCache && (mortalidadesConsultadas == null || eventosConsultados == null || alertasConsultadas == null)) return@supervisorScope
                     mortalidades = mortalidadesConsultadas ?: mortalidades
                     eventosSanitarios = eventosConsultados ?: eventosSanitarios
                     pesajes = pesajesDef.safeAwait(pesajes)
@@ -830,7 +832,7 @@ class InicioFragment : BaseBottomNavFragment() {
                         pesajes.filter { it.lote_id == loteActivo?.id },
                         consumos.filter { it.lote_id == loteActivo?.id },
                         alertas, indicador, comparacion, mediciones,
-                        saludConsultada = lotesConsultados != null &&
+                        saludConsultada = !soloCache && lotesConsultados != null &&
                                 alertasConsultadas != null && mortalidadesConsultadas != null &&
                                 eventosConsultados != null
                     )
@@ -838,14 +840,14 @@ class InicioFragment : BaseBottomNavFragment() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (solicitudId == cargaDashboardId && _binding != null) mostrarMensaje("No se pudo actualizar Inicio")
+                if (!soloCache && solicitudId == cargaDashboardId && _binding != null) mostrarMensaje("No se pudo actualizar Inicio")
             }
         }
     }
 
-    private suspend fun cargarAlertasGalpon(galponId: Int): List<AlertaResponse> {
+    private suspend fun cargarAlertasGalpon(galponId: Int, soloCache: Boolean = false): List<AlertaResponse> {
         return cargarPaginas { page ->
-            RetrofitClient.api.listarAlertasDeGalpon(
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarAlertasDeGalpon(
                 galponId = galponId,
                 page = page,
                 limit = 100
@@ -853,15 +855,15 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
-    private suspend fun cargarUltimoIndicador(loteId: Int): IndicadorLoteResponse? {
-        val response = RetrofitClient.api.listarIndicadoresLote(loteId)
+    private suspend fun cargarUltimoIndicador(loteId: Int, soloCache: Boolean = false): IndicadorLoteResponse? {
+        val response = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarIndicadoresLote(loteId)
         if (!response.isSuccessful) return null
         return response.body()
             ?.maxByOrNull { parseDate(it.fecha)?.time ?: 0L }
     }
 
-    private suspend fun cargarComparacion(loteId: Int): com.project.avisensandroid.model.ComparacionIndicadorResponse? {
-        val response = RetrofitClient.api.compararIndicadorLote(loteId)
+    private suspend fun cargarComparacion(loteId: Int, soloCache: Boolean = false): com.project.avisensandroid.model.ComparacionIndicadorResponse? {
+        val response = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).compararIndicadorLote(loteId)
         if (!response.isSuccessful) return null
         return response.body()
     }
@@ -1421,13 +1423,13 @@ class InicioFragment : BaseBottomNavFragment() {
         )
     }
 
-    private suspend fun cargarUmbralesInicio(galponId: Int): List<com.project.avisensandroid.model.UmbralAmbientalResponse> {
+    private suspend fun cargarUmbralesInicio(galponId: Int, soloCache: Boolean = false): List<com.project.avisensandroid.model.UmbralAmbientalResponse> {
         val lote = lotes.filter { it.galpon.id == galponId && it.estado.equals("activo", true) }
             .maxByOrNull { it.fecha_ingreso }
         val semana = ((lote?.let { calcularDiaVida(it.fecha_ingreso) } ?: 1) - 1) / 7
         return try {
             cargarPaginas { pagina ->
-                RetrofitClient.api.listarUmbralesAmbientales(
+                (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarUmbralesAmbientales(
                     galponId,
                     page = pagina,
                     limit = 100

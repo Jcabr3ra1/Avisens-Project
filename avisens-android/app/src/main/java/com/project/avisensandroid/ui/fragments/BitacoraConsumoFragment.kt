@@ -146,143 +146,181 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         if (_binding != null && isAdded) cargarConsumos()
     }
 
+    private var dialogConsumo: android.app.Dialog? = null
+
     private fun registrarConsumo(activity: MainActivity) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val ids = activity.obtenerIdsLotesDeGalponSeleccionado().toList()
-                if (ids.isEmpty()) {
-                    Toast.makeText(
-                        requireContext(),
-                        "Selecciona un galpón con lote disponible",
-                        Toast.LENGTH_LONG
-                    ).show(); return@launch
-                }
-                val c = requireContext()
-                val granja = activity.obtenerGranjaSeleccionadaId()
+        if (dialogConsumo?.isShowing == true) return
+        val c = requireContext()
+        val granja = activity.obtenerGranjaSeleccionadaId()
+        val galpon = activity.obtenerGalponSeleccionadoId()
+        if (galpon == null) {
+            Toast.makeText(c, "Selecciona un galpón con lote disponible", Toast.LENGTH_LONG).show()
+            return
+        }
+        val dialog = android.app.Dialog(c)
+        val formulario = android.view.LayoutInflater.from(c)
+            .inflate(R.layout.r07_registrar_consumo, null)
+        dialog.setContentView(formulario)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        val selector =
+            formulario.findViewById<android.widget.Spinner>(R.id.spinnerAlimentoConsumo)
+        val lotes = formulario.findViewById<android.widget.Spinner>(R.id.spinnerLoteConsumo)
+        fun adapter(items: List<String>) =
+            MainActivity.SpinnerAdapterEstilizado(c, items.toMutableList())
+        selector.adapter = adapter(listOf("Cargando alimentos..."))
+        lotes.adapter = adapter(listOf("Cargando lotes..."))
+        var ids = emptyList<Int>()
+        var alimentos = emptyList<com.project.avisensandroid.model.InsumoResponse>()
+        val fecha = formulario.findViewById<android.widget.EditText>(R.id.edtFechaConsumo)
+        val alimento =
+            formulario.findViewById<android.widget.EditText>(R.id.edtAlimentoConsumo)
+        val agua = formulario.findViewById<android.widget.EditText>(R.id.edtAguaConsumo)
+        val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        listOf(fecha, alimento, agua).forEach { campo ->
+            campo.setTextColor(ColoresAdaptativos.texto(c, "#000000"))
+            campo.setHintTextColor(
+                androidx.core.content.ContextCompat.getColor(
+                    c,
+                    R.color.text_secondary
+                )
+            )
+        }
+        fecha.setText(formatoFecha.format(java.util.Date()))
+        fecha.setOnClickListener {
+            val cal = java.util.Calendar.getInstance()
+            android.app.DatePickerDialog(
+                c,
+                { _, y, m, d ->
+                    fecha.setText(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
+                },
+                cal.get(java.util.Calendar.YEAR),
+                cal.get(java.util.Calendar.MONTH),
+                cal.get(java.util.Calendar.DAY_OF_MONTH)
+            ).show()
+        }
+        formulario.findViewById<View>(R.id.btnCancelarEvento)
+            .setOnClickListener { dialog.dismiss() }
+        val guardar = formulario.findViewById<View>(R.id.btnGuardarEvento)
+        guardar.isEnabled = false
+        guardar.setOnClickListener {
+            if (lotes.selectedItemPosition !in ids.indices ||
+                activity.obtenerGalponSeleccionadoId() != galpon ||
+                activity.obtenerGranjaSeleccionadaId() != granja) {
+                Toast.makeText(c, "Revisa el galpón y el lote seleccionado", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val a = alimento.text.toString().replace(',', '.').toDoubleOrNull()
+            val w = agua.text.toString().replace(',', '.').toDoubleOrNull()
+            val dia = fecha.text.toString().trim()
+            val formato =
+                SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            val fechaValida =
+                runCatching { formato.format(formato.parse(dia)!!) == dia }.getOrDefault(
+                    false
+                )
+            if (!fechaValida || (a == null && w == null) || (a != null && (!a.isFinite() || a < 0)) || (w != null && (!w.isFinite() || w < 0)) || (alimento.text.isNotBlank() && a == null) || (agua.text.isNotBlank() && w == null)) {
+                Toast.makeText(c, "Revisa la fecha y las cantidades", Toast.LENGTH_LONG)
+                    .show(); return@setOnClickListener
+            }
+            val request = com.project.avisensandroid.model.CreateConsumoDiarioRequest(
+                ids[lotes.selectedItemPosition],
+                dia,
+                alimento_kg = a,
+                agua_litros = w
+            )
+            val insumo = alimentos.getOrNull(selector.selectedItemPosition - 1)
+            if (a != null && a > 0 && (insumo == null || a > (insumo.stock_actual
+                    ?: 0.0) || java.math.BigDecimal.valueOf(a).stripTrailingZeros()
+                    .scale() > 3)
+            ) {
+                Toast.makeText(
+                    c,
+                    "Selecciona alimento en kg con stock suficiente (máximo 3 decimales)",
+                    Toast.LENGTH_LONG
+                ).show(); return@setOnClickListener
+            }
+            val ok = com.project.avisensandroid.controller.Hu56OfflineQueue.guardar(
+                c,
+                "consumo",
+                request,
+                insumoId = if ((a ?: 0.0) > 0) insumo?.id else null
+            )
+            Toast.makeText(
+                c,
+                if (!ok) "No se pudo guardar" else if (com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                        c
+                    )
+                ) "Enviando registro automáticamente" else "Registro guardado sin conexión",
+                Toast.LENGTH_LONG
+            ).show()
+            if (ok) {
+                dialog.dismiss(); cargarConsumos()
+            }
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialogConsumo = dialog
+        val carga = viewLifecycleOwner.lifecycleScope.launch {
+            suspend fun consultarInsumos(api: com.project.avisensandroid.controller.ApiService): List<com.project.avisensandroid.model.InsumoResponse> {
                 val insumos = mutableListOf<com.project.avisensandroid.model.InsumoResponse>()
                 var pagina = 1
                 do {
-                    val r = RetrofitClient.api.listarInsumos(pagina, 100)
-                    val body = r.body() ?: break
+                    val r = api.listarInsumos(pagina, 100)
+                    check(r.isSuccessful) { "Código ${r.code()}" }
+                    val body = checkNotNull(r.body())
                     insumos.addAll(body.data)
                     pagina++
                 } while (pagina <= body.meta.totalPages)
-                val alimentos = insumos.filter {
-                    it.activo && granja != null && it.granja_id == granja && it.tipo?.contains(
-                        "alimento",
-                        true
-                    ) == true && it.unidad_medida.lowercase(Locale.ROOT) in listOf(
-                        "kg",
-                        "kilogramo",
-                        "kilogramos"
-                    )
+                return insumos.filter {
+                    it.activo && granja != null && it.granja_id == granja &&
+                        it.tipo?.contains("alimento", true) == true &&
+                        it.unidad_medida.lowercase(Locale.ROOT) in listOf("kg", "kilogramo", "kilogramos")
                 }
-                val dialog = android.app.Dialog(c)
-                val formulario = android.view.LayoutInflater.from(c)
-                    .inflate(R.layout.r07_registrar_consumo, null)
-                dialog.setContentView(formulario)
-                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-                val selector =
-                    formulario.findViewById<android.widget.Spinner>(R.id.spinnerAlimentoConsumo)
-                val lotes = formulario.findViewById<android.widget.Spinner>(R.id.spinnerLoteConsumo)
-                fun adapter(items: List<String>) =
-                    MainActivity.SpinnerAdapterEstilizado(c, items.toMutableList())
-                selector.adapter =
-                    adapter(listOf("Seleccionar alimento") + alimentos.map { "${it.nombre} (${it.stock_actual ?: 0.0} kg)" })
-                lotes.adapter = adapter(ids.map { "Lote $it" })
-                val fecha = formulario.findViewById<android.widget.EditText>(R.id.edtFechaConsumo)
-                val alimento =
-                    formulario.findViewById<android.widget.EditText>(R.id.edtAlimentoConsumo)
-                val agua = formulario.findViewById<android.widget.EditText>(R.id.edtAguaConsumo)
-                val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                listOf(fecha, alimento, agua).forEach { campo ->
-                    campo.setTextColor(ColoresAdaptativos.texto(c, "#000000"))
-                    campo.setHintTextColor(
-                        androidx.core.content.ContextCompat.getColor(
-                            c,
-                            R.color.text_secondary
-                        )
-                    )
-                }
-                fecha.setText(formatoFecha.format(java.util.Date()))
-                fecha.setOnClickListener {
-                    val cal = java.util.Calendar.getInstance()
-                    android.app.DatePickerDialog(
-                        c,
-                        { _, y, m, d ->
-                            fecha.setText(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
-                        },
-                        cal.get(java.util.Calendar.YEAR),
-                        cal.get(java.util.Calendar.MONTH),
-                        cal.get(java.util.Calendar.DAY_OF_MONTH)
-                    ).show()
-                }
-                formulario.findViewById<View>(R.id.btnCancelarEvento)
-                    .setOnClickListener { dialog.dismiss() }
-                val guardar = formulario.findViewById<View>(R.id.btnGuardarEvento)
-                guardar.setOnClickListener {
-                    val a = alimento.text.toString().replace(',', '.').toDoubleOrNull()
-                    val w = agua.text.toString().replace(',', '.').toDoubleOrNull()
-                    val dia = fecha.text.toString().trim()
-                    val formato =
-                        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
-                    val fechaValida =
-                        runCatching { formato.format(formato.parse(dia)!!) == dia }.getOrDefault(
-                            false
-                        )
-                    if (!fechaValida || (a == null && w == null) || (a != null && (!a.isFinite() || a < 0)) || (w != null && (!w.isFinite() || w < 0)) || (alimento.text.isNotBlank() && a == null) || (agua.text.isNotBlank() && w == null)) {
-                        Toast.makeText(c, "Revisa la fecha y las cantidades", Toast.LENGTH_LONG)
-                            .show(); return@setOnClickListener
-                    }
-                    val request = com.project.avisensandroid.model.CreateConsumoDiarioRequest(
-                        ids[lotes.selectedItemPosition],
-                        dia,
-                        alimento_kg = a,
-                        agua_litros = w
-                    )
-                    val insumo = alimentos.getOrNull(selector.selectedItemPosition - 1)
-                    if (a != null && a > 0 && (insumo == null || a > (insumo.stock_actual
-                            ?: 0.0) || java.math.BigDecimal.valueOf(a).stripTrailingZeros()
-                            .scale() > 3)
-                    ) {
-                        Toast.makeText(
-                            c,
-                            "Selecciona alimento en kg con stock suficiente (máximo 3 decimales)",
-                            Toast.LENGTH_LONG
-                        ).show(); return@setOnClickListener
-                    }
-                    val ok = com.project.avisensandroid.controller.Hu56OfflineQueue.guardar(
-                        c,
-                        "consumo",
-                        request,
-                        insumoId = if ((a ?: 0.0) > 0) insumo?.id else null
-                    )
-                    Toast.makeText(
-                        c,
-                        if (!ok) "No se pudo guardar" else if (com.project.avisensandroid.controller.OfflineCache.hayInternet(
-                                c
-                            )
-                        ) "Enviando registro automáticamente" else "Registro guardado sin conexión",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    if (ok) {
-                        dialog.dismiss(); cargarConsumos()
-                    }
-                }
-                dialog.show()
-                dialog.window?.setLayout(
-                    (resources.displayMetrics.widthPixels * 0.92f).toInt(),
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                Toast.makeText(
-                    requireContext(),
-                    "No hay lotes disponibles en la copia local",
-                    Toast.LENGTH_LONG
-                ).show()
             }
+            fun pintar(nuevosIds: List<Int>, nuevosAlimentos: List<com.project.avisensandroid.model.InsumoResponse>) {
+                val lotePrevio = ids.getOrNull(lotes.selectedItemPosition)
+                val alimentoPrevio = alimentos.getOrNull(selector.selectedItemPosition - 1)?.id
+                ids = nuevosIds
+                alimentos = nuevosAlimentos
+                lotes.adapter = adapter(if (ids.isEmpty()) listOf("Sin lotes disponibles") else ids.map { "Lote $it" })
+                selector.adapter = adapter(listOf("Seleccionar alimento") + alimentos.map { "${it.nombre} (${it.stock_actual ?: 0.0} kg)" })
+                lotes.setSelection(ids.indexOfFirst { it == lotePrevio }.coerceAtLeast(0))
+                selector.setSelection(alimentos.indexOfFirst { it.id == alimentoPrevio } + 1)
+            }
+            suspend fun cargar(local: Boolean) = coroutineScope {
+                val lotesDef = async { activity.obtenerIdsLotesDeGalponSeleccionado(local).toList() }
+                val alimentosDef = async { consultarInsumos(if (local) RetrofitClient.apiCache else RetrofitClient.api) }
+                val nuevosIds = lotesDef.await()
+                val nuevosAlimentos = alimentosDef.await()
+                if (dialog.isShowing && activity.obtenerGalponSeleccionadoId() == galpon && activity.obtenerGranjaSeleccionadaId() == granja) {
+                    pintar(nuevosIds, nuevosAlimentos)
+                }
+            }
+            var confirmado = false
+            try {
+                try { cargar(true) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Sin copia completa. */ }
+                try { cargar(false); confirmado = true }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) {
+                    if (dialog.isShowing) {
+                        if (ids.isEmpty()) lotes.adapter = adapter(listOf("No se pudieron cargar los lotes"))
+                        if (alimentos.isEmpty()) selector.adapter = adapter(listOf("No se pudieron cargar los alimentos"))
+                        Toast.makeText(c, "No se pudieron cargar los datos del formulario", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } finally {
+                if (dialog.isShowing) guardar.isEnabled = confirmado && ids.isNotEmpty() &&
+                    activity.obtenerGalponSeleccionadoId() == galpon && activity.obtenerGranjaSeleccionadaId() == granja
+            }
+        }
+        dialog.setOnDismissListener {
+            carga.cancel()
+            if (dialogConsumo === dialog) dialogConsumo = null
         }
     }
 
@@ -394,11 +432,11 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             contenedor.addView(
                 EstadoVacio.crear(
                     contenedor, R.drawable.ic_nav_bodega,
-                if (filtrado) "No hay coincidencias" else if (ids.isEmpty()) "No hay lotes disponibles" else "Aún no hay consumos",
-                if (filtrado) "Prueba con otros filtros." else if (ids.isEmpty()) "Selecciona un galpón con un lote disponible." else "Registra el consumo de alimento y agua del lote.",
-                if (puedeCrear) "+ Registrar consumo" else null,
-                if (puedeCrear) ({ registrarConsumo(requireActivity() as MainActivity); Unit }) else null
-            )
+                    if (filtrado) "No hay coincidencias" else if (ids.isEmpty()) "No hay lotes disponibles" else "Aún no hay consumos",
+                    if (filtrado) "Prueba con otros filtros." else if (ids.isEmpty()) "Selecciona un galpón con un lote disponible." else "Registra el consumo de alimento y agua del lote.",
+                    if (puedeCrear) "+ Registrar consumo" else null,
+                    if (puedeCrear) ({ registrarConsumo(requireActivity() as MainActivity); Unit }) else null
+                )
             )
         }
         dias.forEach { dia ->
@@ -561,6 +599,8 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         (valor * resources.displayMetrics.density).toInt()
 
     override fun onDestroyView() {
+        dialogConsumo?.dismiss()
+        dialogConsumo = null
         cargaJob?.cancel()
         cargaJob = null
         super.onDestroyView()

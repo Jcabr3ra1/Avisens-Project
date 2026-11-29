@@ -358,7 +358,7 @@ class MainActivity : AperturaReanudableActivity() {
         }
         when (visible) {
             is InicioFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
-            is SensoresFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
+            is SensoresFragment -> if (!silenciosa) visible.actualizarAlRecuperarInternet()
             // Bodega ya tiene su propio progressInsumos para la carga inicial.
             // En reconexión se usa únicamente el indicador superior común.
             is BodegaFragment -> visible.actualizarSilenciosamente()
@@ -378,6 +378,7 @@ class MainActivity : AperturaReanudableActivity() {
     fun obtenerGranjaSeleccionadaId(): Int? = granjaSeleccionadaId
 
     fun seleccionarGranja(granjaId: Int) {
+        if (granjaSeleccionadaId == granjaId) return
         granjaSeleccionadaId = granjaId
         preferenciasSeleccion().edit().putInt(claveSeleccion("granja"), granjaId).apply()
     }
@@ -385,6 +386,7 @@ class MainActivity : AperturaReanudableActivity() {
     fun obtenerGalponSeleccionadoId(): Int? = galponSeleccionadoId
 
     fun seleccionarGalpon(galponId: Int) {
+        if (galponSeleccionadoId == galponId) return
         galponSeleccionadoId = galponId
         preferenciasSeleccion().edit().putInt(claveSeleccion("galpon"), galponId).apply()
     }
@@ -1103,6 +1105,19 @@ class MainActivity : AperturaReanudableActivity() {
     // PERFIL
     // =========================================================
 
+    // La foto de perfil no necesita decodificarse a resolución de cámara.
+    private fun decodificarFotoPerfil(body: okhttp3.ResponseBody): android.graphics.Bitmap? {
+        val bytes = body.bytes()
+        val opciones = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)
+        if (opciones.outWidth <= 0 || opciones.outHeight <= 0) return null
+        var muestra = 1
+        while (maxOf(opciones.outWidth, opciones.outHeight) / muestra > 512) muestra *= 2
+        opciones.inJustDecodeBounds = false
+        opciones.inSampleSize = muestra
+        return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)
+    }
+
     private var fotoInicio: android.graphics.Bitmap? = null
     private var fotoInicioUsuario: Int? = null
     private var versionFotoInicio = 0
@@ -1141,7 +1156,7 @@ class MainActivity : AperturaReanudableActivity() {
                     val imagen =
                         if (r.isSuccessful) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             r.body()
-                                ?.use { android.graphics.BitmapFactory.decodeStream(it.byteStream()) }
+                                ?.use { decodificarFotoPerfil(it) }
                         } else {
                             r.errorBody()?.close()
                             if (r.code() != 404) return@launch
@@ -1236,7 +1251,7 @@ class MainActivity : AperturaReanudableActivity() {
         }
         check(respuesta.isSuccessful) { "No se pudo consultar la foto" }
         val imagen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            respuesta.body()?.use { android.graphics.BitmapFactory.decodeStream(it.byteStream()) }
+            respuesta.body()?.use { decodificarFotoPerfil(it) }
         }
         if (imagen != null && b.root.isAttachedToWindow) {
             fotoInicio = imagen
@@ -1536,12 +1551,10 @@ class MainActivity : AperturaReanudableActivity() {
                 }
             }
 
-        cargarTiposAlimentoParaInsumo(
-            tiposAlimento,
-            nombresTipos,
-            adapterTipos,
-            binding
+        val cargaTipos = cargarTiposAlimentoParaInsumo(
+            tiposAlimento, nombresTipos, adapterTipos, binding
         )
+        dialog.setOnDismissListener { cargaTipos.cancel() }
 
 
         binding.btnCancelarInsumo.setOnClickListener {
@@ -1616,68 +1629,56 @@ class MainActivity : AperturaReanudableActivity() {
         nombres: MutableList<String>,
         adapter: ArrayAdapter<String>,
         binding: R03NuevoInsumoBinding
-    ) {
-        lifecycleScope.launch {
-            try {
-                val todos = mutableListOf<TipoAlimentoResponse>()
-                var page = 1
-                var totalPages = 1
-
-                do {
-                    val response = RetrofitClient.api.listarTiposAlimento(
-                        page = page,
-                        limit = 100
-                    )
-
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException(
-                            "No se pudieron cargar los tipos de alimento. Código: ${response.code()}"
-                        )
-                    }
-
-                    val body = response.body()
-                        ?: throw IllegalStateException("La API no devolvió tipos de alimento")
-
-                    todos += body.data.filter { it.activo }
-                    totalPages = body.meta.totalPages
-                    page++
-                } while (page <= totalPages)
-
-                tiposAlimento.clear()
-                tiposAlimento.addAll(todos.distinctBy { it.id })
-
-                nombres.clear()
-                if (tiposAlimento.isEmpty()) {
-                    nombres.add("No hay tipos de alimento disponibles")
-                    binding.btnAgregarInsumo.isEnabled = false
-                } else {
-                    nombres.addAll(tiposAlimento.map { tipo ->
-                        buildString {
-                            append(tipo.nombre)
-                            tipo.marca?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                append(" — ").append(it)
-                            }
-                            tipo.etapa?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                append(" · ").append(it)
-                            }
-                        }
-                    })
+    ): kotlinx.coroutines.Job = lifecycleScope.launch {
+        binding.btnAgregarInsumo.isEnabled = false
+        suspend fun consultar(api: com.project.avisensandroid.controller.ApiService): List<TipoAlimentoResponse> {
+            val todos = mutableListOf<TipoAlimentoResponse>()
+            var page = 1
+            do {
+                val response = api.listarTiposAlimento(page = page, limit = 100)
+                check(response.isSuccessful) { "Código ${response.code()}" }
+                val body = checkNotNull(response.body())
+                todos += body.data.filter { it.activo }
+                page++
+            } while (page <= body.meta.totalPages)
+            return todos.distinctBy { it.id }
+        }
+        fun pintar(datos: List<TipoAlimentoResponse>) {
+            val seleccionado = tiposAlimento.getOrNull(binding.spinnerTipoAlimento.selectedItemPosition)?.id
+            tiposAlimento.clear()
+            tiposAlimento.addAll(datos)
+            nombres.clear()
+            nombres.addAll(datos.map { tipo ->
+                buildString {
+                    append(tipo.nombre)
+                    tipo.marca?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" — ").append(it) }
+                    tipo.etapa?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" · ").append(it) }
                 }
-
-                adapter.notifyDataSetChanged()
-
-            } catch (e: Exception) {
-                nombres.clear()
-                nombres.add("No se pudieron cargar los alimentos")
-                adapter.notifyDataSetChanged()
-                binding.btnAgregarInsumo.isEnabled = false
-
-                Toast.makeText(
-                    this@MainActivity,
-                    "Error al cargar tipos de alimento: ${e.message ?: "error desconocido"}",
-                    Toast.LENGTH_LONG
-                ).show()
+            })
+            if (nombres.isEmpty()) nombres.add("No hay tipos de alimento disponibles")
+            adapter.notifyDataSetChanged()
+            val posicion = datos.indexOfFirst { it.id == seleccionado }
+            binding.spinnerTipoAlimento.setSelection(posicion.coerceAtLeast(0))
+        }
+        var confirmado = false
+        try {
+            try {
+                pintar(consultar(RetrofitClient.apiCache))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* Primera consulta sin copia local. */ }
+            try {
+                pintar(consultar(RetrofitClient.api))
+                confirmado = true
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                if (tiposAlimento.isEmpty()) {
+                    nombres.clear()
+                    nombres.add("No se pudieron cargar los alimentos")
+                    adapter.notifyDataSetChanged()
+                }
             }
+        } finally {
+            binding.btnAgregarInsumo.isEnabled = confirmado && tiposAlimento.isNotEmpty()
         }
     }
 

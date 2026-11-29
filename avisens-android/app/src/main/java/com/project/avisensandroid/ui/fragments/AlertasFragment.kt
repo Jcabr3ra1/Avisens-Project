@@ -1098,40 +1098,58 @@ class AlertasFragment : BaseBottomNavFragment() {
     }
 
     private fun mostrarDialogEscalar(alerta: AlertaResponse) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val response = RetrofitClient.api.listarUsuarios(page = 1, limit = 100)
-                if (!response.isSuccessful) throw IllegalStateException("Código ${response.code()}")
-                val usuarios = response.body()?.data.orEmpty().filter { it.activo }
-
-                if (usuarios.isEmpty()) {
-                    Toast.makeText(
-                        requireContext(),
-                        "No hay usuarios disponibles para escalar",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@launch
-                }
-
-                val nombres =
-                    usuarios.map { "${it.nombre_completo} · ${it.rol.nombre}" }.toTypedArray()
-                AlertDialog.Builder(requireContext())
-                    .setTitle("Escalar alerta")
-                    .setItems(nombres) { _, which ->
-                        ejecutarEscalar(alerta.id, usuarios[which].id)
-                    }
-                    .setNegativeButton("Cancelar", null)
-                    .show().estiloCancelar()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Toast.makeText(
-                    requireContext(),
-                    "No se pudo cargar los usuarios: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+        val opciones = mutableListOf("Cargando...")
+        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, opciones)
+        var datos = emptyList<com.project.avisensandroid.model.UsuarioGestionResponse>()
+        var confirmados = false
+        val dialog = AlertDialog.Builder(requireContext())
+            .setTitle("Escalar alerta")
+            .setAdapter(adapter, null)
+            .setNegativeButton("Cancelar", null)
+            .create()
+        dialog.show()
+        dialog.estiloCancelar()
+        val lista = dialog.listView
+        lista.isEnabled = false
+        lista.setOnItemClickListener { _, _, posicion, _ ->
+            if (confirmados) datos.getOrNull(posicion)?.let { item ->
+                dialog.dismiss()
+                ejecutarEscalar(alerta.id, item.id)
             }
         }
+        fun pintar(items: List<com.project.avisensandroid.model.UsuarioGestionResponse>) {
+            datos = items
+            opciones.clear()
+            opciones.addAll(items.map { "${it.nombre_completo} · ${it.rol.nombre}" })
+            if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
+            adapter.notifyDataSetChanged()
+        }
+        val carga = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                try {
+                    val r = RetrofitClient.apiCache.listarUsuarios(page = 1, limit = 100)
+                    if (r.isSuccessful && dialog.isShowing) pintar(r.body()?.data.orEmpty().filter { it.activo })
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { }
+                val r = RetrofitClient.api.listarUsuarios(page = 1, limit = 100)
+                check(r.isSuccessful) { "Código ${r.code()}" }
+                if (dialog.isShowing) {
+                    pintar(r.body()?.data.orEmpty().filter { it.activo })
+                    confirmados = datos.isNotEmpty()
+                    lista.isEnabled = confirmados
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                dialog.dismiss()
+                throw e
+            } catch (_: Exception) {
+                if (dialog.isShowing) {
+                    opciones.clear()
+                    opciones.add("No se pudo cargar los usuarios")
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        }
+        dialog.setOnDismissListener { carga.cancel() }
     }
 
     private fun ejecutarEscalar(alertaId: Int, usuarioId: Int) {

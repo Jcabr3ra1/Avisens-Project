@@ -195,7 +195,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
-                    android:text="Nombre de usuario"
+                    android:text="Usuario"
                     android:textColor="@color/adaptive_text_17211d"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -210,9 +210,9 @@
                     android:autofillHints="username"
                     android:background="@drawable/bg_input_lavender"
                     android:contentDescription="Campo de nombre de usuario"
-                    android:hint="username"
+                    android:hint="Ingresa tu usuario"
                     android:imeOptions="actionNext"
-                    android:inputType="textEmailAddress"
+                    android:inputType="textNoSuggestions"
                     android:paddingStart="44dp"
                     android:paddingEnd="12dp"
                     android:textColor="@color/adaptive_text_17211d"
@@ -230,7 +230,7 @@
                     android:layout_height="18dp"
                     android:layout_marginStart="14dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_email"
+                    android:src="@drawable/ic_person_outline"
                     app:layout_constraintBottom_toBottomOf="@id/etCorreo"
                     app:layout_constraintStart_toStartOf="@id/etCorreo"
                     app:layout_constraintTop_toTopOf="@id/etCorreo"
@@ -301,21 +301,20 @@
                     app:layout_constraintTop_toTopOf="@id/etContrasena"
                     app:tint="@color/adaptive_text_00695c" />
 
-                <!-- ===================================================== -->
-                <!-- RECORDARME                                              -->
-                <!-- ===================================================== -->
-
-                <CheckBox
-                    android:id="@+id/checkRecordarme"
+                <TextView
+                    android:id="@+id/txtRecuperar"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:buttonTint="@color/adaptive_text_00695c"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="40dp"
-                    android:text="Recordarme"
-                    android:textColor="@color/adaptive_text_4a5d55"
-                    android:textSize="13sp"
+                    android:layout_marginTop="2dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:fontFamily="sans-serif"
+                    android:gravity="end|center_vertical"
+                    android:minHeight="44dp"
+                    android:text="¿Olvidaste tu contraseña?"
+                    android:textColor="@color/adaptive_text_00695c"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/etContrasena" />
 
@@ -327,7 +326,7 @@
                     android:id="@+id/btnEntrar"
                     android:layout_width="0dp"
                     android:layout_height="52dp"
-                    android:layout_marginTop="20dp"
+                    android:layout_marginTop="8dp"
                     android:background="@drawable/bg_button_gradient_green"
                     android:stateListAnimator="@null"
                     android:text="Entrar a mi granja"
@@ -339,7 +338,7 @@
                     app:cornerRadius="12dp"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/checkRecordarme"
+                    app:layout_constraintTop_toBottomOf="@id/txtRecuperar"
                     app:rippleColor="#33FFFFFF" />
 
                 <!-- ===================================================== -->
@@ -374,22 +373,6 @@
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/btnEntrar" />
 
-                <TextView
-                    android:id="@+id/txtRecuperar"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:fontFamily="sans-serif"
-                    android:gravity="center"
-                    android:minHeight="44dp"
-                    android:text="¿Olvidaste tu contraseña?"
-                    android:textColor="@color/adaptive_text_00695c"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    app:layout_constraintEnd_toEndOf="parent"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/txtError" />
 
             </androidx.constraintlayout.widget.ConstraintLayout>
 

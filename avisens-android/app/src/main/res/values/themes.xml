@@ -12,12 +12,19 @@
             @color/nav_indicator_bg
         </item>
 
+        <!-- Fondo de la pantalla nativa -->
         <item name="android:windowSplashScreenBackground">
             @color/adaptive_splash_bg
         </item>
 
+        <!-- Icono transparente de la pantalla nativa -->
         <item name="android:windowSplashScreenAnimatedIcon">
             @drawable/ic_splash_transparent
+        </item>
+
+        <!-- Eliminar resaltado amarillo del autocompletado -->
+        <item name="android:autofilledHighlight">
+            @android:color/transparent
         </item>
 
     </style>

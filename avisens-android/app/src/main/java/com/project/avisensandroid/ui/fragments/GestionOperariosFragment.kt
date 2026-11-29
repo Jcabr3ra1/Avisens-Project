@@ -993,85 +993,59 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
     // DIALOG PARA ASIGNAR GRANJA
     // ============================================================
 
-    private fun mostrarDialogAsignarGranja(
-        usuarioId: Int
-    ) {
-
-        viewLifecycleOwner.lifecycleScope.launch {
-
-            try {
-
-                val response =
-                    RetrofitClient.api.listarGranjas(
-                        page = 1,
-                        limit = 100
-                    )
-
-                if (!response.isSuccessful) {
-
-                    mostrarError(
-                        "No se pudieron cargar las granjas. " +
-                                "Código: ${response.code()}"
-                    )
-
-                    return@launch
-                }
-
-                val granjas =
-                    response.body()
-                        ?.data
-                        .orEmpty()
-                        .filter {
-                            it.activa
-                        }
-
-                if (granjas.isEmpty()) {
-
-                    mostrarError(
-                        "No hay granjas disponibles para asignar."
-                    )
-
-                    return@launch
-                }
-
-                val nombres =
-                    granjas
-                        .map { it.nombre }
-                        .toTypedArray()
-
-                AlertDialog.Builder(
-                    requireContext()
-                )
-                    .setTitle(
-                        "Asignar granja"
-                    )
-                    .setSingleChoiceItems(
-                        nombres,
-                        -1
-                    ) { dialog, which ->
-
-                        asignarGranja(
-                            usuarioId,
-                            granjas[which]
-                        )
-
-                        dialog.dismiss()
-                    }
-                    .setNegativeButton(
-                        "Cancelar",
-                        null
-                    )
-                    .show().estiloCancelar()
-
-            } catch (e: Exception) {
-
-                mostrarError(
-                    "Error al cargar granjas: " +
-                            (e.message
-                                ?: "sin detalle")
-                )
+    private fun mostrarDialogAsignarGranja(usuarioId: Int) {
+        val opciones = mutableListOf("Cargando...")
+        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, opciones)
+        var datos = emptyList<GranjaResponse>()
+        var confirmados = false
+        val dialog = AlertDialog.Builder(requireContext())
+            .setTitle("Asignar granja")
+            .setAdapter(adapter, null)
+            .setNegativeButton("Cancelar", null)
+            .create()
+        dialog.show()
+        dialog.estiloCancelar()
+        val lista = dialog.listView
+        lista.isEnabled = false
+        lista.setOnItemClickListener { _, _, posicion, _ ->
+            if (confirmados) datos.getOrNull(posicion)?.let { item ->
+                dialog.dismiss()
+                asignarGranja(usuarioId, item)
             }
         }
+        fun pintar(items: List<GranjaResponse>) {
+            datos = items
+            opciones.clear()
+            opciones.addAll(items.map { it.nombre })
+            if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
+            adapter.notifyDataSetChanged()
+        }
+        val carga = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                try {
+                    val r = RetrofitClient.apiCache.listarGranjas(page = 1, limit = 100)
+                    if (r.isSuccessful && dialog.isShowing) pintar(r.body()?.data.orEmpty().filter { it.activa })
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { }
+                val r = RetrofitClient.api.listarGranjas(page = 1, limit = 100)
+                check(r.isSuccessful) { "Código ${r.code()}" }
+                if (dialog.isShowing) {
+                    pintar(r.body()?.data.orEmpty().filter { it.activa })
+                    confirmados = datos.isNotEmpty()
+                    lista.isEnabled = confirmados
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                dialog.dismiss()
+                throw e
+            } catch (_: Exception) {
+                if (dialog.isShowing) {
+                    opciones.clear()
+                    opciones.add("No se pudieron cargar las granjas")
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        }
+        dialog.setOnDismissListener { carga.cancel() }
     }
 
     // ============================================================

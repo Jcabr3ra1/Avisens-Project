@@ -388,13 +388,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             } else {
                 b.containerRegistros.addView(
                     EstadoVacio.crear(
-                    b.containerRegistros,
-                    R.drawable.ic_nav_bitacora,
-                    if (lote == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay casos sanitarios",
-                    if (lote == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Los registros de seguimiento sanitario aparecerán aquí.",
-                    if (puedeCrear) "+ Registrar caso" else null,
-                    if (puedeCrear) ({ b.btnRegistrarEvento.performClick(); Unit }) else null
-                )
+                        b.containerRegistros,
+                        R.drawable.ic_nav_bitacora,
+                        if (lote == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay casos sanitarios",
+                        if (lote == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Los registros de seguimiento sanitario aparecerán aquí.",
+                        if (puedeCrear) "+ Registrar caso" else null,
+                        if (puedeCrear) ({ b.btnRegistrarEvento.performClick(); Unit }) else null
+                    )
                 )
             }
         }

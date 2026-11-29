@@ -339,12 +339,12 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             b.lotePesaje.visibility = View.GONE
             b.listaPeso.addView(
                 EstadoVacio.crear(
-                b.listaPeso, R.drawable.ic_sensor_balanza,
-                if (l == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay pesajes",
-                if (l == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Registra el primer peso para seguir el crecimiento del lote.",
-                if (puedeCrear) "+ Registrar peso" else null,
-                if (puedeCrear) ({ formulario(null) }) else null
-            )
+                    b.listaPeso, R.drawable.ic_sensor_balanza,
+                    if (l == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay pesajes",
+                    if (l == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Registra el primer peso para seguir el crecimiento del lote.",
+                    if (puedeCrear) "+ Registrar peso" else null,
+                    if (puedeCrear) ({ formulario(null) }) else null
+                )
             )
         }
         filas.groupBy { it.first }.toSortedMap(compareByDescending<String> { it })
