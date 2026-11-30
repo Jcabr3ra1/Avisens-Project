@@ -1,9 +1,7 @@
 package com.project.avisensandroid.ui.fragments
 
-import com.project.avisensandroid.ui.estiloCancelar
 
 import com.project.avisensandroid.ui.ColoresAdaptativos
-import androidx.appcompat.app.AlertDialog
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -997,59 +995,116 @@ class AlertasFragment : BaseBottomNavFragment() {
     }
 
     private fun mostrarDialogEscalar(alerta: AlertaResponse) {
-        val opciones = mutableListOf("Cargando...")
-        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, opciones)
-        var datos = emptyList<com.project.avisensandroid.model.UsuarioGestionResponse>()
-        var confirmados = false
-        val dialog = AlertDialog.Builder(requireContext())
-            .setTitle("Escalar alerta")
-            .setAdapter(adapter, null)
-            .setNegativeButton("Cancelar", null)
-            .create()
+        val contexto = requireContext()
+        val formulario =
+            com.project.avisensandroid.databinding.DialogEscalarAlertaBinding.inflate(layoutInflater)
+        val dialog = Dialog(contexto)
+        dialog.setContentView(formulario.root)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.35f)
+        }
         dialog.show()
-        dialog.estiloCancelar()
-        val lista = dialog.listView
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(32)).coerceAtMost(dp(440)),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
+        formulario.alertaCancelar.setOnClickListener { dialog.dismiss() }
+
+        var datos = emptyList<UsuarioGestionResponse>()
+        val opciones = mutableListOf("Selecciona un operario")
+        val adapter = ArrayAdapter(contexto, R.layout.spinner_item, opciones)
+        adapter.setDropDownViewResource(R.layout.spinner_dropdown_item)
+        val lista = formulario.alertaUsuarios
+        lista.adapter = adapter
         lista.isEnabled = false
-        lista.setOnItemClickListener { _, _, posicion, _ ->
-            if (confirmados) datos.getOrNull(posicion)?.let { item ->
-                dialog.dismiss()
-                ejecutarEscalar(alerta.id, item.id)
+        formulario.alertaConfirmar.isEnabled = false
+        lista.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                formulario.alertaConfirmar.isEnabled = lista.isEnabled && position in 1..datos.size
+            }
+
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {
+                formulario.alertaConfirmar.isEnabled = false
             }
         }
-        fun pintar(items: List<com.project.avisensandroid.model.UsuarioGestionResponse>) {
-            datos = items
-            opciones.clear()
-            opciones.addAll(items.map { "${it.nombre_completo} · ${it.rol.nombre}" })
-            if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
-            adapter.notifyDataSetChanged()
+        fun estado(mensaje: String) {
+            datos = emptyList()
+            lista.isEnabled = false
+            lista.visibility = View.GONE
+            formulario.alertaConfirmar.visibility = View.GONE
+            formulario.alertaConfirmar.isEnabled = false
+            formulario.alertaEstado.text = mensaje
+            formulario.alertaEstado.visibility = View.VISIBLE
         }
 
+        fun pintar(items: List<UsuarioGestionResponse>) {
+            if (items.isEmpty()) {
+                estado("No hay operarios disponibles")
+                return
+            }
+            datos = items
+            opciones.clear()
+            opciones.add("Selecciona un operario")
+            opciones.addAll(items.map { it.nombre_completo })
+            adapter.notifyDataSetChanged()
+            lista.setSelection(0)
+            formulario.alertaEstado.text = "Selecciona el operario responsable"
+            lista.visibility = View.VISIBLE
+            lista.isEnabled = true
+            formulario.alertaConfirmar.visibility = View.VISIBLE
+            formulario.alertaConfirmar.isEnabled = false
+        }
+        formulario.alertaConfirmar.setOnClickListener {
+            val item = datos.getOrNull(lista.selectedItemPosition - 1) ?: return@setOnClickListener
+            formulario.alertaConfirmar.isEnabled = false
+            formulario.alertaCancelar.isEnabled = false
+            lista.isEnabled = false
+            dialog.setCancelable(false)
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val response = RetrofitClient.api.escalarAlerta(alerta.id, item.id)
+                    check(response.isSuccessful) { "Código ${response.code()}" }
+                    dialog.dismiss()
+                    cargarAlertas(silenciosa = true, forzar = true)
+                } catch (e: CancellationException) {
+                    dialog.dismiss()
+                    throw e
+                } catch (e: Exception) {
+                    if (dialog.isShowing) {
+                        dialog.setCancelable(true)
+                        lista.isEnabled = true
+                        formulario.alertaCancelar.isEnabled = true
+                        formulario.alertaConfirmar.isEnabled = true
+                        Toast.makeText(
+                            contexto,
+                            "No se pudo escalar la alerta: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
         val carga = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                try {
-                    val r = RetrofitClient.apiCache.listarUsuarios(page = 1, limit = 100)
-                    if (r.isSuccessful && dialog.isShowing) pintar(
-                        r.body()?.data.orEmpty().filter { it.activo })
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
                 val r = RetrofitClient.api.listarUsuarios(page = 1, limit = 100)
                 check(r.isSuccessful) { "Código ${r.code()}" }
-                if (dialog.isShowing) {
-                    pintar(r.body()?.data.orEmpty().filter { it.activo })
-                    confirmados = datos.isNotEmpty()
-                    lista.isEnabled = confirmados
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (dialog.isShowing) pintar(r.body()?.data.orEmpty().filter {
+                    it.activo && it.rol.nombre.equals("OPERARIO", ignoreCase = true)
+                })
+            } catch (e: CancellationException) {
                 dialog.dismiss()
                 throw e
             } catch (_: Exception) {
-                if (dialog.isShowing) {
-                    opciones.clear()
-                    opciones.add("No se pudo cargar los usuarios")
-                    adapter.notifyDataSetChanged()
-                }
+                if (dialog.isShowing) estado("No se pudo cargar los operarios")
             }
         }
         dialog.setOnDismissListener { carga.cancel() }

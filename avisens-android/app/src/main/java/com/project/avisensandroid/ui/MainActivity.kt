@@ -36,10 +36,11 @@ import com.project.avisensandroid.controller.Hu56OfflineQueue
 import com.project.avisensandroid.controller.OfflineCache
 import com.project.avisensandroid.controller.RetrofitClient
 import com.project.avisensandroid.controller.SesionExpirada
+import com.project.avisensandroid.databinding.Co05AparienciaBinding
 import com.project.avisensandroid.databinding.Co01ConfiguracionOpBinding
 import com.project.avisensandroid.databinding.Co02NotificacionesOpBinding
+import com.project.avisensandroid.controller.PushAvisens
 import com.project.avisensandroid.databinding.Co03PerfilOpBinding
-import com.project.avisensandroid.databinding.Co04SeguridadOpBinding
 import com.project.avisensandroid.databinding.R01RegistrarGalponBinding
 import com.project.avisensandroid.databinding.R03NuevoInsumoBinding
 import com.project.avisensandroid.databinding.R04RegistrarEventoMortalidadBinding
@@ -87,10 +88,10 @@ class MainActivity : AperturaReanudableActivity() {
     // BINDINGS
     // =========================================================
 
+    private var aparienciaBinding: Co05AparienciaBinding? = null
     private lateinit var configuracionBinding: Co01ConfiguracionOpBinding
     private lateinit var perfilBinding: Co03PerfilOpBinding
     private lateinit var notificacionesBinding: Co02NotificacionesOpBinding
-    private lateinit var seguridadBinding: Co04SeguridadOpBinding
 
 
     // =========================================================
@@ -452,7 +453,12 @@ class MainActivity : AperturaReanudableActivity() {
     override fun onCreate(
         savedInstanceState: Bundle?
     ) {
-        super.onCreate(if (savedInstanceState?.getBoolean("configuracion_abierta") == true) null else savedInstanceState)
+        super.onCreate(
+            if (savedInstanceState?.getBoolean("configuracion_abierta") == true || savedInstanceState?.getBoolean(
+                    "apariencia_abierta"
+                ) == true || savedInstanceState?.getBoolean("notificaciones_abiertas") == true
+            ) null else savedInstanceState
+        )
 
         configurarMargenesSistema()
 
@@ -473,6 +479,16 @@ class MainActivity : AperturaReanudableActivity() {
 
         if (!UserSession.isLoggedIn(this) || rolActual == null) {
             irALogin()
+            return
+        }
+
+        if (savedInstanceState?.getBoolean("notificaciones_abiertas") == true) {
+            mostrarNotificaciones()
+            return
+        }
+
+        if (savedInstanceState?.getBoolean("apariencia_abierta") == true) {
+            mostrarApariencia()
             return
         }
 
@@ -523,7 +539,7 @@ class MainActivity : AperturaReanudableActivity() {
 
         SesionExpirada.registrar(alExpirarSesion)
         if (UserSession.isLoggedIn(this)) {
-            if (Build.VERSION.SDK_INT >= 33 &&
+            if (PushAvisens.habilitado(this) && Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(
                     this,
                     Manifest.permission.POST_NOTIFICATIONS
@@ -613,13 +629,20 @@ class MainActivity : AperturaReanudableActivity() {
         d.findViewById<TextView>(R.id.txtMotivoRechazo).text = motivo
         d.findViewById<View>(R.id.btnAceptarRechazo).setOnClickListener {
             if (aceptar()) d.dismiss()
-            else Toast.makeText(this, "No se pudo eliminar el rechazo local. Intenta de nuevo.", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(
+                this,
+                "No se pudo eliminar el rechazo local. Intenta de nuevo.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
         d.setOnDismissListener { if (dialogRechazo === d) dialogRechazo = null }
         dialogRechazo = d
         d.window?.setBackgroundDrawableResource(android.R.color.transparent)
         d.show()
-        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        d.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.9f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -663,6 +686,14 @@ class MainActivity : AperturaReanudableActivity() {
         outState.putBoolean(
             "configuracion_abierta",
             ::configuracionBinding.isInitialized && configuracionBinding.root.isAttachedToWindow
+        )
+        outState.putBoolean(
+            "notificaciones_abiertas",
+            ::notificacionesBinding.isInitialized && notificacionesBinding.root.isAttachedToWindow
+        )
+        outState.putBoolean(
+            "apariencia_abierta",
+            aparienciaBinding?.root?.isAttachedToWindow == true
         )
         outState.putInt(STATE_GRANJA_ID, granjaSeleccionadaId ?: 0)
         outState.putInt(STATE_GALPON_ID, galponSeleccionadoId ?: 0)
@@ -1031,9 +1062,8 @@ class MainActivity : AperturaReanudableActivity() {
             configuracionBinding.root
         )
 
-        configuracionBinding.switchModoOscuro.isChecked = AvisensApplication.oscuro(this)
-        configuracionBinding.switchModoOscuro.setOnCheckedChangeListener { _, checked ->
-            AvisensApplication.cambiar(this, checked)
+        configuracionBinding.btnConfiguracionApariencia.setOnClickListener {
+            mostrarApariencia()
         }
 
         configuracionBinding
@@ -1050,12 +1080,6 @@ class MainActivity : AperturaReanudableActivity() {
                 mostrarNotificaciones()
             }
 
-        configuracionBinding
-            .btnConfiguracionSeguridad
-            .setOnClickListener {
-
-                mostrarSeguridad()
-            }
 
         configuracionBinding
             .btnCerrarConfiguracion
@@ -1081,88 +1105,105 @@ class MainActivity : AperturaReanudableActivity() {
     //
     // =========================================================
 
-    private fun mostrarSeguridad() {
-
-        seguridadBinding =
-            Co04SeguridadOpBinding.inflate(
-                layoutInflater
-            )
-
-        setContentView(
-            seguridadBinding.root
-        )
-
-        // -----------------------------------------------------
-        // VOLVER
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnVolver
-            .setOnClickListener {
-
+    private fun mostrarApariencia() {
+        if (rolActual != UserRole.OPERARIO && rolActual != UserRole.PROPIETARIO) return
+        val b = Co05AparienciaBinding.inflate(layoutInflater)
+        aparienciaBinding = b
+        setContentView(b.root)
+        val volver = object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                remove()
+                aparienciaBinding = null
                 mostrarConfiguracion()
             }
+        }
+        onBackPressedDispatcher.addCallback(this, volver)
+        b.btnVolverApariencia.setOnClickListener { volver.handleOnBackPressed() }
+        val opciones = listOf(
+            AvisensApplication.CLARO to b.temaClaro,
+            AvisensApplication.OSCURO to b.temaOscuro,
+            AvisensApplication.SISTEMA to b.temaSistema
+        )
 
-        // -----------------------------------------------------
-        // VERIFICACIÓN EN DOS PASOS
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnVerificacionDosPasos
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La verificación en dos pasos estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
+        fun pintarTema() {
+            val seleccionado = AvisensApplication.tema(this)
+            opciones.forEach { (modo, vista) ->
+                val activo = modo == seleccionado
+                vista.isSelected = activo
+                vista.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 12f * resources.displayMetrics.density
+                    setColor(android.graphics.Color.TRANSPARENT)
+                    setStroke(
+                        (resources.displayMetrics.density * if (activo) 2 else 1).toInt()
+                            .coerceAtLeast(1),
+                        androidx.core.content.ContextCompat.getColor(
+                            this@MainActivity,
+                            if (activo) R.color.green_accent else R.color.text_secondary
+                        )
+                    )
+                }
+            }
+        }
+        opciones.forEach { (modo, vista) ->
+            vista.setOnClickListener {
+                if (AvisensApplication.tema(this) != modo) {
+                    AvisensApplication.cambiarTema(this, modo)
+                    pintarTema()
+                }
+            }
+        }
+        pintarTema()
+        val nombres = listOf("Pequeño", "Normal", "Grande", "Muy grande")
+        val indiceInicial = AvisensApplication.indiceFuente(this)
+        val escalaInicial = AvisensApplication.escalas[indiceInicial]
+        fun vistaPrevia(indice: Int) {
+            b.lblTamano.text = nombres[indice]
+            val factor = AvisensApplication.escalas[indice] / escalaInicial
+            b.previewTitulo.textSize = 15f * factor
+            b.previewValor.textSize = 24f * factor
+            b.previewDetalle.textSize = 13f * factor
+        }
+        // La preferencia persistida es la única fuente de verdad del selector.
+        b.sliderFuente.isSaveEnabled = false
+        b.sliderFuente.progress = indiceInicial
+        vistaPrevia(indiceInicial)
+        var arrastrando = false
+        fun guardarFuente(indice: Int) {
+            if (indice == AvisensApplication.indiceFuente(this)) return
+            AvisensApplication.guardarFuente(this, indice)
+            recreate()
+        }
+        b.sliderFuente.setOnSeekBarChangeListener(object :
+            android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar) {
+                arrastrando = true
             }
 
-        // -----------------------------------------------------
-        // CAMBIAR CONTRASEÑA
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnCambiarContrasena
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La opción de cambiar contraseña estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
+            override fun onProgressChanged(
+                seekBar: android.widget.SeekBar,
+                progress: Int,
+                fromUser: Boolean
+            ) {
+                vistaPrevia(progress)
+                if (fromUser && !arrastrando) guardarFuente(progress)
             }
 
-        // -----------------------------------------------------
-        // SESIONES ACTIVAS
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnSesionesActivas
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La gestión de sesiones estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar) {
+                arrastrando = false
+                guardarFuente(seekBar.progress)
             }
-
-        // -----------------------------------------------------
-        // CERRAR SESIONES
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnCerrarSesiones
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La gestión de sesiones estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+        })
+        b.btnRestablecerApariencia.setOnClickListener {
+            val cambiarFuente = AvisensApplication.indiceFuente(this) != 1
+            AvisensApplication.guardarFuente(this, 1)
+            b.sliderFuente.progress = 1
+            vistaPrevia(1)
+            AvisensApplication.cambiarTema(this, AvisensApplication.SISTEMA)
+            pintarTema()
+            if (cambiarFuente) recreate()
+        }
     }
+
 
     // =========================================================
     // NOTIFICACIONES
@@ -1173,22 +1214,60 @@ class MainActivity : AperturaReanudableActivity() {
     }
 
     private fun mostrarNotificaciones() {
+        val b = Co02NotificacionesOpBinding.inflate(layoutInflater)
+        notificacionesBinding = b
+        setContentView(b.root)
 
-        notificacionesBinding =
-            Co02NotificacionesOpBinding.inflate(
-                layoutInflater
-            )
-
-        setContentView(
-            notificacionesBinding.root
-        )
-
-        notificacionesBinding
-            .btnCerrarNotificaciones
-            .setOnClickListener {
-
-                mostrarConfiguracion()
+        fun actualizar(animar: Boolean = false) {
+            val activo = PushAvisens.habilitado(this)
+            if (animar) android.transition.TransitionManager.beginDelayedTransition(b.contenidoNotificaciones)
+            b.estadoDesactivado.visibility = if (activo) View.GONE else View.VISIBLE
+            b.switchPush.isChecked = activo
+            val permiso =
+                androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+            b.txtEstadoPush.text = when {
+                !activo -> "Notificaciones push desactivadas."
+                !permiso -> "Permiso de notificaciones no concedido."
+                PushAvisens.pendiente(this) -> "Cambio pendiente de sincronización con el servidor."
+                else -> "Recibe alertas en tu dispositivo."
             }
+        }
+
+        actualizar()
+        b.switchPush.setOnCheckedChangeListener { _, activo ->
+            if (activo != PushAvisens.habilitado(this)) {
+                PushAvisens.cambiarPreferencia(this, activo)
+                if (activo && Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        712
+                    )
+                }
+                actualizar(true)
+            }
+        }
+        val volver = object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                remove()
+                if (b.root.isAttachedToWindow) mostrarConfiguracion()
+                else onBackPressedDispatcher.onBackPressed()
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, volver)
+        b.btnCerrarNotificaciones.setOnClickListener { volver.handleOnBackPressed() }
+        // Actualizar el estado al volver de ajustes y cuando el worker confirme el cambio.
+        lifecycleScope.launch {
+            while (b.root.isAttachedToWindow && !isFinishing) {
+                actualizar()
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
     }
 
     // =========================================================
@@ -2162,7 +2241,11 @@ class MainActivity : AperturaReanudableActivity() {
                             bytesFoto
                         )
                         binding.btnGuardarEvento.isEnabled = !guardado
-                        if (!guardado) Toast.makeText(this@MainActivity, "No se pudo guardar localmente el registro", Toast.LENGTH_LONG).show()
+                        if (!guardado) Toast.makeText(
+                            this@MainActivity,
+                            "No se pudo guardar localmente el registro",
+                            Toast.LENGTH_LONG
+                        ).show()
                         if (guardado) {
                             dialog.dismiss()
                             actualizarTrasRegistro(BitacoraFragment())
@@ -2633,7 +2716,11 @@ class MainActivity : AperturaReanudableActivity() {
                         val guardado =
                             Hu56OfflineQueue.guardar(this@MainActivity, "sanitario", request)
                         binding.btnGuardarEnfermo.isEnabled = !guardado
-                        if (!guardado) Toast.makeText(this@MainActivity, "No se pudo guardar localmente el registro", Toast.LENGTH_LONG).show()
+                        if (!guardado) Toast.makeText(
+                            this@MainActivity,
+                            "No se pudo guardar localmente el registro",
+                            Toast.LENGTH_LONG
+                        ).show()
                         if (guardado) {
                             dialog.dismiss()
                             mostrarFragment(BitacoraEnfermoFragment())
@@ -2825,9 +2912,10 @@ class MainActivity : AperturaReanudableActivity() {
     // SELECTOR DE FECHA
     // =========================================================
 
-    private fun fechaActualRegistro(): String = java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
-        timeZone = java.util.TimeZone.getTimeZone("America/Bogota")
-    }.format(java.util.Date())
+    private fun fechaActualRegistro(): String =
+        java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("America/Bogota")
+        }.format(java.util.Date())
 
     private fun mostrarSelectorFecha(
         view: android.widget.EditText
@@ -2838,10 +2926,18 @@ class MainActivity : AperturaReanudableActivity() {
             timeZone = hoy.timeZone
             isLenient = false
         }
-        runCatching { formato.parse(view.text.toString()) }.getOrNull()?.let { calendario.time = it }
+        runCatching { formato.parse(view.text.toString()) }.getOrNull()
+            ?.let { calendario.time = it }
         val limite = Calendar.getInstance().apply {
             clear()
-            set(hoy.get(Calendar.YEAR), hoy.get(Calendar.MONTH), hoy.get(Calendar.DAY_OF_MONTH), 23, 59, 59)
+            set(
+                hoy.get(Calendar.YEAR),
+                hoy.get(Calendar.MONTH),
+                hoy.get(Calendar.DAY_OF_MONTH),
+                23,
+                59,
+                59
+            )
         }
         DatePickerDialog(
             this,

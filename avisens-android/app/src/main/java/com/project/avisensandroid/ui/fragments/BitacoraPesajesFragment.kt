@@ -48,6 +48,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         }
         anim.mostrar(vista, clave, texto)
     }
+
     private val activityMain get() = requireActivity() as MainActivity
     private fun formato() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC"); isLenient = false
@@ -289,9 +290,13 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             b.lotePesaje.visibility = View.GONE
             b.estadoPesaje.visibility = View.GONE
             b.listaPeso.removeAllViews()
-            b.listaPeso.addView(EstadoVacio.crear(b.listaPeso, R.drawable.ic_sensor_balanza,
+            b.listaPeso.addView(
+                EstadoVacio.crear(
+                    b.listaPeso, R.drawable.ic_sensor_balanza,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."))
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                )
+            )
             return
         }
         val l = lote
@@ -317,12 +322,16 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             detalle: String,
             estado: String,
             clave: String,
-            usuarioId: Int? = null
+            usuarioId: Int? = null,
+            observaciones: String? = null
         ) {
             val item = ItemPesajeBinding.inflate(layoutInflater, b.listaPeso, false)
             aplicarFuente(item.root)
             item.itemPesoTitulo.text = titulo; item.itemPesoDetalle.text =
                 detalle; item.itemPesoEstado.text = estado
+            val nota = observaciones?.trim().orEmpty()
+            item.itemPesoObservaciones.text = "Observaciones: $nota"
+            item.itemPesoObservaciones.visibility = if (nota.isBlank()) View.GONE else View.VISIBLE
             usuarioId?.let { item.root.agregarAutorRegistro(it) }
             b.listaPeso.addView(item.root); animarRegistro(
                 item.root,
@@ -360,7 +369,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     "${numero(p.peso_promedio_g)} g",
                     p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
                     dd?.let { "Desviación: ${numero(it)} %" } ?: "Sin referencia",
-                    "p${p.id}", p.usuario_id
+                    "p${p.id}", p.usuario_id, p.observaciones
                 )
             })
         }
@@ -418,7 +427,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     private fun mensaje(s: String) = Toast.makeText(requireContext(), s, Toast.LENGTH_LONG).show()
     private fun formulario() {
         val l = lote ?: return
-        if (l.galpon.id != activityMain.obtenerGalponSeleccionadoId()) { mensaje("El registro no pertenece al ciclo activo del galpón"); return }
+        if (l.galpon.id != activityMain.obtenerGalponSeleccionadoId()) {
+            mensaje("El registro no pertenece al ciclo activo del galpón"); return
+        }
         val f = R09RegistrarPesajeBinding.inflate(layoutInflater)
         var fechaSeleccionada = hoy()
         fun fechaVisible() = fechaSeleccionada.split("-").reversed().joinToString("/")
@@ -447,28 +458,37 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         f.fechaPeso.setOnClickListener {
             val hoy = Calendar.getInstance(TimeZone.getTimeZone("America/Bogota"))
             val c = Calendar.getInstance(hoy.timeZone)
-            val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = hoy.timeZone; isLenient = false }
+            val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = hoy.timeZone; isLenient = false
+            }
             runCatching { formatoFecha.parse(fechaSeleccionada) }.getOrNull()?.let { c.time = it }
             val limite = Calendar.getInstance().apply {
                 clear()
-                set(hoy.get(Calendar.YEAR), hoy.get(Calendar.MONTH), hoy.get(Calendar.DAY_OF_MONTH), 23, 59, 59)
+                set(
+                    hoy.get(Calendar.YEAR),
+                    hoy.get(Calendar.MONTH),
+                    hoy.get(Calendar.DAY_OF_MONTH),
+                    23,
+                    59,
+                    59
+                )
             }
             DatePickerDialog(
-            requireContext(),
-            { _, y, m, d ->
-                fechaSeleccionada = String.format(
-                    Locale.US,
-                    "%04d-%02d-%02d",
-                    y,
-                    m + 1,
-                    d
-                )
-                f.fechaPeso.setText(fechaVisible()); preview()
-            },
-            c.get(Calendar.YEAR),
-            c.get(Calendar.MONTH),
-            c.get(Calendar.DAY_OF_MONTH)
-        ).apply { datePicker.maxDate = limite.timeInMillis }.show()
+                requireContext(),
+                { _, y, m, d ->
+                    fechaSeleccionada = String.format(
+                        Locale.US,
+                        "%04d-%02d-%02d",
+                        y,
+                        m + 1,
+                        d
+                    )
+                    f.fechaPeso.setText(fechaVisible()); preview()
+                },
+                c.get(Calendar.YEAR),
+                c.get(Calendar.MONTH),
+                c.get(Calendar.DAY_OF_MONTH)
+            ).apply { datePicker.maxDate = limite.timeInMillis }.show()
         }
         val dialog = AlertDialog.Builder(requireContext())
             .setView(f.root)
@@ -483,7 +503,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             f.btnCancelarEvento.setOnClickListener { dialog.dismiss() }
             f.btnGuardarEvento.text = "Guardar registro"
             f.btnGuardarEvento.setOnClickListener {
-                if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) { mensaje("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener }
+                if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) {
+                    mensaje("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener
+                }
                 fun valor(e: EditText) = e.text.toString().replace(',', '.').toDoubleOrNull()
                 val peso = valor(f.promedioPeso);
                 val muestra = f.muestraPeso.text.toString().toIntOrNull();
@@ -537,6 +559,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     }
 
     override fun onDestroyView() {
-        carga?.cancel(); clavesAnimadas.clear(); animacionHasta = 0L; _binding = null; super.onDestroyView()
+        carga?.cancel(); clavesAnimadas.clear(); animacionHasta = 0L; _binding =
+            null; super.onDestroyView()
     }
 }

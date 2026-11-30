@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -14,15 +14,31 @@
         android:paddingTop="24dp"
         android:paddingEnd="20dp">
 
-        <ImageButton
-            android:id="@+id/btnCerrarPerfil"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_edit_profile_button"
-            android:contentDescription="Volver a configuración"
-            android:padding="12dp"
-            android:src="@drawable/ic_arrow_back"
-            app:tint="@color/adaptive_text_183c2e" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnCerrarPerfil"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="Cerrar"
+                android:padding="7dp"
+                android:src="@drawable/ic_close"
+                app:tint="@color/adaptive_text_66736d" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Perfil"
+                android:textColor="@color/text_primary"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <FrameLayout
             android:layout_width="116dp"
@@ -55,11 +71,11 @@
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:layout_gravity="bottom|end"
-                android:background="@drawable/bg_avatar_perfil"
+                android:background="@drawable/bg_profile_edit_contrast"
                 android:contentDescription="Editar foto de perfil"
                 android:padding="9dp"
                 android:src="@drawable/ic_edit"
-                app:tint="@android:color/white" />
+                app:tint="@color/adaptive_text_183c2e" />
         </FrameLayout>
 
         <TextView
@@ -243,7 +259,6 @@
                     android:textColor="@color/adaptive_text_78847e"
                     android:textSize="14sp" />
             </LinearLayout>
-
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

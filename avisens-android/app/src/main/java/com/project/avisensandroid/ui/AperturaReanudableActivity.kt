@@ -20,6 +20,18 @@ import kotlin.math.roundToInt
  * No modifica el contenido, la navegación ni el estado restaurado por Android.
  */
 abstract class AperturaReanudableActivity : AppCompatActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val escala = AvisensApplication.escalas[AvisensApplication.indiceFuente(newBase)]
+        if (escala == 1f) {
+            super.attachBaseContext(newBase)
+            return
+        }
+        val config = android.content.res.Configuration().apply {
+            fontScale = newBase.resources.configuration.fontScale * escala
+        }
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
     private val aperturaHandler = Handler(Looper.getMainLooper())
     private var capaApertura: FrameLayout? = null
     private var texturaApertura: TextureView? = null
@@ -56,7 +68,10 @@ abstract class AperturaReanudableActivity : AppCompatActivity() {
 
     private fun mostrarAperturaRestaurada() {
         val decor = window.decorView as? FrameLayout ?: return
-        Log.d(TAG, "Restauración en proceso nuevo: ${javaClass.simpleName}, PID: ${android.os.Process.myPid()}")
+        Log.d(
+            TAG,
+            "Restauración en proceso nuevo: ${javaClass.simpleName}, PID: ${android.os.Process.myPid()}"
+        )
         val capa = FrameLayout(this).apply {
             setBackgroundColor(ContextCompat.getColor(context, R.color.adaptive_splash_bg))
             isClickable = true
@@ -75,8 +90,12 @@ abstract class AperturaReanudableActivity : AppCompatActivity() {
             val ancho = r - l
             val alto = b - t
             if (ancho > 0 && alto > 0) {
-                val escala = min(ancho / 320f, min(alto / 420f,
-                    420f * resources.displayMetrics.density / 300f))
+                val escala = min(
+                    ancho / 320f, min(
+                        alto / 420f,
+                        420f * resources.displayMetrics.density / 300f
+                    )
+                )
                 val w = (300f * escala).roundToInt().coerceAtLeast(1)
                 val h = (420f * escala).roundToInt().coerceAtLeast(1)
                 val params = textura.layoutParams as FrameLayout.LayoutParams
@@ -88,21 +107,35 @@ abstract class AperturaReanudableActivity : AppCompatActivity() {
             }
         }
         textura.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+            override fun onSurfaceTextureAvailable(
+                surface: SurfaceTexture,
+                width: Int,
+                height: Int
+            ) {
                 if (capaApertura === capa) prepararApertura(surface)
             }
-            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+
+            override fun onSurfaceTextureSizeChanged(
+                surface: SurfaceTexture,
+                width: Int,
+                height: Int
+            ) = Unit
+
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
                 if (capaApertura === capa) finalizarApertura()
                 return true
             }
+
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                 if (capaApertura === capa && reproduciendoApertura) textura.alpha = 1f
             }
         }
         try {
-            decor.addView(capa, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            decor.addView(
+                capa, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
             aperturaHandler.postDelayed(limiteApertura, LIMITE_MS)
         } catch (error: Exception) {
             Log.e(TAG, "No se pudo agregar la apertura restaurada", error)
@@ -131,7 +164,8 @@ abstract class AperturaReanudableActivity : AppCompatActivity() {
             }
             player.setOnInfoListener { actual, what, _ ->
                 if (reproductorApertura === actual && reproduciendoApertura &&
-                    what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
+                ) {
                     texturaApertura?.alpha = 1f
                     Log.d(TAG, "Primer fotograma de apertura restaurada")
                     true
@@ -159,7 +193,8 @@ abstract class AperturaReanudableActivity : AppCompatActivity() {
 
     private fun iniciarAperturaSiLista() {
         if (!aperturaPreparada || !aperturaEnPrimerPlano || !hasWindowFocus() ||
-            reproduciendoApertura || capaApertura == null || isFinishing || isDestroyed) return
+            reproduciendoApertura || capaApertura == null || isFinishing || isDestroyed
+        ) return
         try {
             val player = reproductorApertura ?: return
             player.start()

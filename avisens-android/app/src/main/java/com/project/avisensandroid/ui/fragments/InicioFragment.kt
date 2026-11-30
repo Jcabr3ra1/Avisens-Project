@@ -201,6 +201,7 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.btnAbrirLia.setOnClickListener {
             activity.mostrarAsistenteVoz()
         }
+        animarEntradaLia(binding.btnAbrirLia)
 
         binding.btnGuiaPeso.visibility =
             if (activity.obtenerRolActual() == UserRole.OPERARIO) View.GONE else View.VISIBLE
@@ -408,6 +409,24 @@ class InicioFragment : BaseBottomNavFragment() {
             it.alpha = 1f
             it.translationY = 0f
         }
+    }
+
+    private fun animarEntradaLia(boton: View) {
+        boton.animate().cancel()
+        boton.alpha = 0f
+        boton.translationY = 45f * resources.displayMetrics.density
+        boton.scaleX = 0.65f
+        boton.scaleY = 0.65f
+
+        boton.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setStartDelay(350L)
+            .setDuration(850L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.1f))
+            .start()
     }
 
     private fun animarEntradaInicio() {
@@ -1057,13 +1076,7 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtCalidadCrianza.text = indicador?.epef?.let { formatearNumero(it, 0) } ?: "—"
         binding.txtRendComida.text = indicador?.fcr?.let { formatearNumero(it, 2) } ?: "—"
 
-        val ultimoConsumo = consumosLote.maxByOrNull { parseDate(it.fecha)?.time ?: 0L }
-        binding.txtAlimento.text = ultimoConsumo?.alimento_kg?.let {
-            "${formatearNumero(it, 1)} Kg"
-        } ?: "—"
-        binding.txtAgua.text = ultimoConsumo?.agua_litros?.let {
-            "${formatearNumero(it, 1)} L"
-        } ?: "—"
+        actualizarConsumoDelDia(lote, consumosLote)
 
         if (saludConsultada) {
             actualizarSalud(lote, muertes, alertas, eventosLote)
@@ -1078,6 +1091,27 @@ class InicioFragment : BaseBottomNavFragment() {
         if (esPropietario() && pintarSensores) {
             actualizarSensores(mediciones, alertas)
         }
+    }
+
+    private fun actualizarConsumoDelDia(
+        lote: LoteResponse?,
+        consumosLote: List<ConsumoDiarioResponse>
+    ) {
+        // fecha es PostgreSQL DATE: conservar el día recibido, sin desplazarlo a UTC-5.
+        val hoy = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/Bogota")
+        }.format(Date())
+        val consumosHoy = consumosLote.filter {
+            lote != null && it.lote_id == lote.id && it.fecha.take(10) == hoy
+        }.distinctBy { it.id }
+
+        val alimentos = consumosHoy.mapNotNull { it.alimento_kg }
+        val aguas = consumosHoy.mapNotNull { it.agua_litros }
+
+        binding.txtAlimento.text = if (alimentos.isEmpty()) "—"
+        else "${formatearNumero(alimentos.sum(), 1)} Kg"
+        binding.txtAgua.text = if (aguas.isEmpty()) "—"
+        else "${formatearNumero(aguas.sum(), 1)} L"
     }
 
     private fun actualizarSalud(
@@ -1348,14 +1382,11 @@ class InicioFragment : BaseBottomNavFragment() {
         }
 
         val selector = spinner(R.id.spinnerUmbralExistente)
-        val variable = spinner(R.id.spinnerVariableUmbral)
         val criticidad = spinner(R.id.spinnerCriticidadUmbral)
-        val semana = campo(R.id.edtSemanaUmbral)
         val minimo = campo(R.id.edtMinimoUmbral)
         val maximo = campo(R.id.edtMaximoUmbral)
         val guardar = formulario.findViewById<View>(R.id.btnGuardarUmbral)
         val cancelar = formulario.findViewById<View>(R.id.btnCancelarUmbral)
-        val variables = listOf(clave)
         val criticidades = (listOf("alta", "critica") + lista.map { it.criticidad }).distinct()
         val porSemana = lista.associateBy { it.semana_vida + 1 }.toMutableMap()
         val semanaActual = semanaUmbralInicio() + 1
@@ -1374,7 +1405,6 @@ class InicioFragment : BaseBottomNavFragment() {
             )
             selector.setSelection((seleccion - 1).coerceIn(0, totalSemanas - 1))
         }
-        adaptar(variable, listOf(clave.replaceFirstChar { it.uppercase() }))
         adaptar(criticidad, criticidades.map { it.replaceFirstChar { c -> c.uppercase() } })
         var actual: UmbralAmbientalResponse? = null
         selector.onItemSelectedListener =
@@ -1394,10 +1424,6 @@ class InicioFragment : BaseBottomNavFragment() {
                     if (position !in 0 until totalSemanas) return
                     actual = porSemana[position + 1]
                     val item = actual
-                    variable.setSelection(variables.indexOf(item?.variable).coerceAtLeast(0))
-                    variable.isEnabled = false
-                    semana.isEnabled = false
-                    semana.setText((position + 1).toString())
                     minimo.setText(item?.valor_minimo?.toString().orEmpty())
                     maximo.setText(item?.valor_maximo?.toString().orEmpty())
                     criticidad.setSelection(criticidades.indexOf(item?.criticidad).coerceAtLeast(0))
@@ -1411,15 +1437,20 @@ class InicioFragment : BaseBottomNavFragment() {
             }
             val min = minimo.text.toString().replace(',', '.').toDoubleOrNull()
             val max = maximo.text.toString().replace(',', '.').toDoubleOrNull()
-            val sem = semana.text.toString().toIntOrNull()
+            val sem = selector.selectedItemPosition + 1
             val uni = when (clave) {
                 "temperatura" -> "°C"
                 "humedad" -> "%"
                 "luminosidad" -> "lux"
                 else -> unidadSensor
             }
-            if (sem == null || sem !in 1..201) {
-                semana.error = "Semana entre 1 y 201"; return@setOnClickListener
+            if (sem !in 1..minOf(totalSemanas, 201)) {
+                android.widget.Toast.makeText(
+                    ctx,
+                    "Selecciona una semana válida",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
             }
             if (min == null || !min.isFinite() || min !in -50.0..100000.0) {
                 minimo.error = "Valor mínimo inválido"; return@setOnClickListener
@@ -1435,8 +1466,9 @@ class InicioFragment : BaseBottomNavFragment() {
                 "criticidad" to criticidades[criticidad.selectedItemPosition]
             )
             if (item == null) {
-                datos["galpon_id"] = galponId; datos["variable"] =
-                    variables[variable.selectedItemPosition]; datos["semana_vida"] = sem - 1
+                datos["galpon_id"] = galponId
+                datos["variable"] = clave
+                datos["semana_vida"] = sem - 1
             }
             guardar.isEnabled = false
             selector.isEnabled = false
@@ -1946,6 +1978,7 @@ class InicioFragment : BaseBottomNavFragment() {
     )
 
     override fun onDestroyView() {
+        _binding?.btnAbrirLia?.animate()?.cancel()
         cargaInicialJob?.cancel()
         cargaDashboardJob?.cancel()
         trabajoEntrada?.cancel()

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -14,57 +14,49 @@
         android:paddingTop="24dp"
         android:paddingEnd="20dp"
         android:paddingBottom="28dp">
-
         <!-- CABECERA -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/btnVolverInicioLia"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_guia_volver"
-                android:clickable="true"
-                android:drawableStart="@drawable/ic_arrow_back"
-                android:drawablePadding="6dp"
-                android:drawableTint="@color/guia_216b4c"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="14dp"
-                android:text="Volver"
-                android:textColor="@color/guia_216b4c"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnVolverInicioLia"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Cerrar"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_close"
+                    app:tint="@color/adaptive_text_66736d" />
 
                 <TextView
                     android:id="@+id/txtTituloLia"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:text="Lía"
                     android:textColor="@color/text_primary"
-                    android:textSize="22sp"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/txtSubtituloLia"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Asistente de voz de Avisens"
-                    android:textColor="@color/guia_64736b"
-                    android:textSize="14sp" />
             </LinearLayout>
-        </LinearLayout>
 
+            <TextView
+                android:id="@+id/txtSubtituloLia"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="40dp"
+                android:layout_marginTop="2dp"
+                android:text="Asistente de voz de Avisens"
+                android:textColor="@color/guia_64736b"
+                android:textSize="14sp" />
+        </LinearLayout>
         <!-- SELECTOR OCULTO: NECESARIO PARA LA LÓGICA EXISTENTE -->
         <TextView
             android:id="@+id/txtEtiquetaGalponLia"
@@ -79,7 +71,6 @@
             android:layout_height="0dp"
             android:spinnerMode="dropdown"
             android:visibility="gone" />
-
         <!-- ONDA DE VOZ -->
         <ImageView
             android:id="@+id/imgWaveLia"
@@ -89,7 +80,6 @@
             android:layout_marginTop="20dp"
             android:contentDescription="Onda de voz"
             android:src="@drawable/ic_lia_wave" />
-
         <!-- MENSAJE PRINCIPAL -->
         <TextView
             android:layout_width="match_parent"
@@ -101,14 +91,12 @@
             android:textColor="@color/text_primary"
             android:textSize="24sp"
             android:textStyle="bold" />
-
         <!-- MICRÓFONO CON HALO NEÓN -->
         <FrameLayout
             android:layout_width="186dp"
             android:layout_height="186dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="12dp">
-
             <!--
                 El halo se dibuja y anima desde AsistenteVozFragment.kt.
                 Su intensidad depende de los niveles de audio.
@@ -140,7 +128,6 @@
                 app:rippleColor="#66FFFFFF"
                 app:strokeWidth="0dp" />
         </FrameLayout>
-
         <!-- ESTADO DE LÍA -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="wrap_content"
@@ -181,7 +168,6 @@
                     android:textSize="13sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
         <!-- TARJETA DE TRANSCRIPCIÓN -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -218,7 +204,6 @@
                     android:textSize="14sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
         <!-- TARJETA DE RESPUESTA -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -255,6 +240,5 @@
                     android:textSize="14sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

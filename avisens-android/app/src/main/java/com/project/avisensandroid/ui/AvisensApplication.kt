@@ -46,19 +46,44 @@ class AvisensApplication : Application() {
     companion object {
         private const val PREFS = "avisens_apariencia"
         private const val KEY = "modo_oscuro"
-        fun oscuro(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
-
-        fun cambiar(context: Context, oscuro: Boolean) {
+        const val CLARO = "claro"
+        const val OSCURO = "oscuro"
+        const val SISTEMA = "sistema"
+        val escalas = floatArrayOf(0.9f, 1f, 1.1f, 1.2f)
+        private fun prefs(context: Context) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY, oscuro).apply()
+
+        fun tema(context: Context): String = prefs(context).getString("tema", null)
+            ?.takeIf { it in listOf(CLARO, OSCURO, SISTEMA) }
+            ?: if (prefs(context).contains(KEY)) {
+                if (prefs(context).getBoolean(KEY, false)) OSCURO else CLARO
+            } else SISTEMA
+
+        fun indiceFuente(context: Context): Int = prefs(context).getInt("fuente", 1).coerceIn(0, 3)
+        fun guardarFuente(context: Context, indice: Int) {
+            prefs(context).edit().putInt("fuente", indice.coerceIn(0, 3)).apply()
+        }
+
+        fun oscuro(context: Context): Boolean =
+            (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+        fun cambiar(context: Context, oscuro: Boolean) =
+            cambiarTema(context, if (oscuro) OSCURO else CLARO)
+
+        fun cambiarTema(context: Context, modo: String) {
+            if (modo !in listOf(CLARO, OSCURO, SISTEMA)) return
+            prefs(context).edit().putString("tema", modo).apply()
             aplicar(context)
         }
 
         private fun aplicar(context: Context) {
             AppCompatDelegate.setDefaultNightMode(
-                if (oscuro(context)) AppCompatDelegate.MODE_NIGHT_YES
-                else AppCompatDelegate.MODE_NIGHT_NO
+                when (tema(context)) {
+                    CLARO -> AppCompatDelegate.MODE_NIGHT_NO
+                    OSCURO -> AppCompatDelegate.MODE_NIGHT_YES
+                    else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                }
             )
         }
     }

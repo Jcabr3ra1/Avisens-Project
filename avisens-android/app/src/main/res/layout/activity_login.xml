@@ -118,7 +118,7 @@
                 android:layout_marginTop="45dp"
                 android:layout_marginEnd="20dp"
                 android:lineSpacingExtra="2dp"
-                android:text="Tu granja,\nsiempre bajo control."
+                android:text="Tu granja, siempre\n bajo control."
                 android:textColor="@android:color/white"
                 android:textSize="30sp"
                 android:textStyle="bold"
@@ -151,35 +151,26 @@
                 <!-- ===================================================== -->
 
                 <TextView
-                    android:id="@+id/txtEyebrow"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/txtIniciarSesion"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="0.05"
-                    android:text="—  INGRESO SEGURO"
-                    android:textColor="@color/adaptive_text_00695c"
-                    android:textSize="12sp"
+                    android:layout_marginTop="19dp"
+                    android:gravity="center"
+                    android:text="Bienvenido de nuevo"
+                    android:textColor="@color/adaptive_text_17211d"
+                    android:textSize="24sp"
                     android:textStyle="bold"
+                    app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
-
-                <TextView
-                    android:id="@+id/txtIniciarSesion"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Bienvenido a AVISENS"
-                    android:textColor="@color/adaptive_text_17211d"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/txtEyebrow" />
 
                 <TextView
                     android:id="@+id/txtSubtitulo"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Ingresa con tu cuenta para supervisar tu granja en tiempo real."
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:text="Ingresa tus credenciales y supervisa tu granja en tiempo real."
                     android:textColor="@color/adaptive_text_426058"
                     android:textSize="14sp"
                     app:layout_constraintEnd_toEndOf="parent"
@@ -293,8 +284,9 @@
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="2dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="Mostrar u ocultar contraseña"
+                    android:foreground="@null"
                     android:src="@drawable/ic_eye_off"
                     app:layout_constraintBottom_toBottomOf="@id/etContrasena"
                     app:layout_constraintEnd_toEndOf="@id/etContrasena"
@@ -372,7 +364,6 @@
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/btnEntrar" />
-
 
             </androidx.constraintlayout.widget.ConstraintLayout>
 

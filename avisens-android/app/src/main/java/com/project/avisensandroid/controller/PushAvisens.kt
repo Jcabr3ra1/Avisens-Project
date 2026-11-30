@@ -69,8 +69,21 @@ object PushAvisens {
         }
     }
 
+    fun habilitado(c: Context): Boolean = prefs(c).getBoolean("push_habilitado", true)
+
+    fun pendiente(c: Context): Boolean = prefs(c).getBoolean("preferencia_pendiente", false)
+
+    fun cambiarPreferencia(c: Context, habilitar: Boolean) {
+        val app = c.applicationContext
+        prefs(app).edit().putBoolean("push_habilitado", habilitar)
+            .putBoolean("preferencia_pendiente", true).apply()
+        FirebaseMessaging.getInstance().isAutoInitEnabled = habilitar
+        if (!habilitar) NotificationManagerCompat.from(app).cancelAll()
+        programar(app, renovar = true)
+    }
+
     fun registrado(c: Context, usuario: Int): Boolean =
-        !cerrando &&
+        habilitado(c) && !cerrando &&
                 prefs(c).getInt("usuario", -1) == usuario &&
                 !prefs(c).getBoolean("eliminar_token", false)
 
@@ -106,7 +119,7 @@ object PushAvisens {
             .remove("usuario")
             .apply()
 
-        if (UserSession.isLoggedIn(c) && !cerrando) {
+        if (UserSession.isLoggedIn(c) && !cerrando && habilitado(c)) {
             programar(c, renovar = true)
         }
     }
@@ -165,6 +178,27 @@ object PushAvisens {
                 return@withLock true
             }
 
+            if (!habilitado(c)) {
+                firebase.isAutoInitEnabled = false
+                val anterior = estado.getString("token", null)
+                if (!anterior.isNullOrBlank()) {
+                    RetrofitClient.inicializar(c)
+                    val r = RetrofitClient.api.desactivarDispositivoPush(DispositivoPush(anterior))
+                    r.body()?.close()
+                    if (!r.isSuccessful) {
+                        r.errorBody()?.close()
+                        // Invalidar también en FCM; conservar el token para reintentar la API.
+                        firebase.deleteToken().esperar()
+                        return@withLock false
+                    }
+                }
+                firebase.deleteToken().esperar()
+                estado.edit().remove("token").remove("usuario").commit()
+                if (!habilitado(c)) estado.edit().putBoolean("preferencia_pendiente", false).apply()
+                return@withLock true
+            }
+
+            firebase.isAutoInitEnabled = true
             val token = firebase.token.esperar()
 
             if (
@@ -176,6 +210,9 @@ object PushAvisens {
 
             RetrofitClient.inicializar(c)
 
+            if (!habilitado(c)) return@withLock false
+            // Conservar el token incluso si la petición termina durante un cambio de preferencia.
+            estado.edit().putString("token", token).commit()
             val r =
                 RetrofitClient.api.registrarDispositivoPush(
                     DispositivoPush(token)
@@ -208,6 +245,8 @@ object PushAvisens {
                 .putString("token", token)
                 .putInt("usuario", usuario)
                 .commit()
+
+            if (habilitado(c)) estado.edit().putBoolean("preferencia_pendiente", false).apply()
 
             Log.i(
                 "AvisensPush",

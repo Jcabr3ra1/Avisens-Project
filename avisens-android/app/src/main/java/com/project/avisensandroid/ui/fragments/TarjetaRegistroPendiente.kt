@@ -51,6 +51,24 @@ internal object TarjetaRegistroPendiente {
         b.pendienteTipo.text = titulo
         b.pendienteValores.text = valores.joinToString(" · ")
         b.pendienteValores.visibility = if (valores.isEmpty()) View.GONE else View.VISIBLE
+        if (item.optString("tipo") == "pesaje") {
+            val nota = texto("observaciones")?.trim().orEmpty()
+            if (nota.isNotBlank()) {
+                val contenedor = b.pendienteValores.parent as ViewGroup
+                val observaciones = android.widget.TextView(contexto).apply {
+                    text = "Observaciones: $nota"
+                    textSize = 13f
+                    setTextColor(ContextCompat.getColor(contexto, R.color.text_secondary))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = (4 * resources.displayMetrics.density).toInt()
+                    }
+                }
+                contenedor.addView(observaciones, contenedor.indexOfChild(b.pendienteValores) + 1)
+            }
+        }
         b.pendienteMensaje.text = when (estado) {
             "REVISAR" -> "Envío por confirmar. No repitas el registro."
             "REVISAR_STOCK" -> "Consumo confirmado; descuento por verificar."

@@ -85,63 +85,6 @@
                     android:paddingEnd="0dp"
                     android:popupBackground="@drawable/bg_spinner_dropdown" />
             </FrameLayout>
-            <!-- VARIABLE AMBIENTAL -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:layout_marginBottom="5dp"
-                android:fontFamily="sans-serif"
-                android:text="Variable ambiental"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_input_event">
-
-                <Spinner
-                    android:id="@+id/spinnerVariableUmbral"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@android:color/transparent"
-                    android:dropDownWidth="match_parent"
-                    android:dropDownHorizontalOffset="0dp"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="0dp"
-                    android:popupBackground="@drawable/bg_spinner_dropdown" />
-            </FrameLayout>
-            <!-- SEMANA DE VIDA -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:layout_marginBottom="5dp"
-                android:fontFamily="sans-serif"
-                android:text="Semana de vida (1 = primera)"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtSemanaUmbral"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_input_event"
-                android:fontFamily="sans-serif-medium"
-                android:importantForAutofill="no"
-                android:inputType="number"
-                android:minHeight="0dp"
-                android:paddingStart="10dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="0dp"
-                android:singleLine="true"
-                android:textColor="@color/adaptive_text_000000"
-                android:textColorHint="@color/adaptive_text_68736e"
-                android:textSize="13sp" />
             <!-- VALOR MÍNIMO -->
             <TextView
                 android:layout_width="wrap_content"

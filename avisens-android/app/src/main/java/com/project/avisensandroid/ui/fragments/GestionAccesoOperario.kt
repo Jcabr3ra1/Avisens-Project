@@ -215,6 +215,12 @@ internal class GestionAccesoOperario(
             com.project.avisensandroid.databinding.DialogCambiarPasswordOperarioBinding.inflate(
                 fragment.layoutInflater
             )
+        formulario.accesoClaveContenedor
+            .findViewById<View>(com.google.android.material.R.id.text_input_end_icon)
+            ?.apply {
+                background = null
+                foreground = null
+            }
         formulario.accesoUsuario.text = "${usuario.nombre_completo} · @${usuario.username}"
         val opciones = formulario.accesoOpciones
         val manual = formulario.accesoManual
