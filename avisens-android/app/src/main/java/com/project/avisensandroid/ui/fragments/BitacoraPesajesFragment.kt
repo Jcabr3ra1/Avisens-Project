@@ -4,6 +4,7 @@ import com.project.avisensandroid.ui.estiloCancelar
 
 import android.app.DatePickerDialog
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.*
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
@@ -37,6 +38,16 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     private var desde: String? = null
     private var hasta: String? = null
     private val anim = AnimacionesTarjetas()
+    private val clavesAnimadas = mutableSetOf<String>()
+    private var animacionHasta = 0L
+
+    private fun animarRegistro(vista: View, clave: String, texto: Boolean = false) {
+        if (vista.visibility == View.VISIBLE && clavesAnimadas.add(clave)) {
+            // El retraso máximo de AnimacionesTarjetas es 640 ms, más 900 ms.
+            animacionHasta = SystemClock.uptimeMillis() + 1540L
+        }
+        anim.mostrar(vista, clave, texto)
+    }
     private val activityMain get() = requireActivity() as MainActivity
     private fun formato() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC"); isLenient = false
@@ -77,11 +88,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     override fun onViewCreated(view: View, state: Bundle?) {
         aplicarFuente(view)
         configurarBottomNav(R.id.nav_bitacora)
-        // Animar el título solo al crear la vista, nunca durante el refresco.
-        (b.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
-            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
-        }
-        anim.reiniciar(); firma = ""
+        anim.reiniciar(); clavesAnimadas.clear(); animacionHasta = 0L; firma = ""
         animarBuscadorBitacora(b.edtBuscarPeso.parent as View)
         animarPestanaBitacora(b.tabsBitacora, 2)
         b.tabM.setOnClickListener { abrirPestanaBitacora(BitacoraFragment(), 2) }
@@ -153,7 +160,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     val actual = Hu56OfflineQueue.registros(requireContext())
                         .filter { it.optString("tipo") == "pesaje" }.toString()
                     if (cola != actual || ciclos % 10 == 0) {
-                        cola = actual; actualizarSilenciosamente()
+                        val cambioCola = cola != actual
+                        cola = actual; actualizarSilenciosamente(forzar = cambioCola)
                     }
                     ciclos++
                     delay(1500)
@@ -177,8 +185,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         return lista
     }
 
-    fun actualizarSilenciosamente() {
-        if (_binding == null || carga?.isActive == true) return
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
+        if (_binding == null || (!forzar && carga?.isActive == true)) return
+        if (forzar) carga?.cancel()
         carga = viewLifecycleOwner.lifecycleScope.launch {
             val galpon = activityMain.obtenerGalponSeleccionadoId()
             if (galpon == null) {
@@ -192,7 +201,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                         100
                     )
                 }.filter { it.galpon.id == galpon && it.estado.equals("activo", true) }
-                    .maxByOrNull { it.fecha_ingreso }
+                    .distinctBy { it.id }.singleOrNull()
                 if (activityMain.obtenerGalponSeleccionadoId() != galpon) return
                 if (l == null) {
                     lote = null; curva = emptyList(); pesajes = emptyList(); pintar(); return
@@ -213,6 +222,12 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     emptyList()
                 }
                 if (activityMain.obtenerGalponSeleccionadoId() != galpon) return
+                // No destruir las tarjetas mientras termina su aparición inicial.
+                // Las consultas continúan normalmente; solo se difiere el repintado.
+                while (animacionHasta > SystemClock.uptimeMillis()) {
+                    delay((animacionHasta - SystemClock.uptimeMillis()).coerceAtLeast(1L))
+                }
+                if (_binding == null || activityMain.obtenerGalponSeleccionadoId() != galpon) return
                 lote = l; pesajes = datos; curva = puntos; pintar()
                 b.estadoPesaje.text = ""
                 b.estadoPesaje.visibility = View.GONE
@@ -262,6 +277,10 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         ))
     }
 
+    fun actualizarColaVisible() {
+        if (_binding != null) pintar()
+    }
+
     private fun pintar() {
         if (activityMain.obtenerGalponSeleccionadoId() == null) {
             firma = ""
@@ -269,24 +288,17 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             b.registrarPeso.isEnabled = false
             b.lotePesaje.visibility = View.GONE
             b.estadoPesaje.visibility = View.GONE
-            if (b.listaPeso.findViewWithTag<View>("pesajes:sinGalpon") == null) {
-                b.listaPeso.removeAllViews()
-                val tarjeta = EstadoVacio.crear(
-                    b.listaPeso, R.drawable.ic_sensor_balanza,
+            b.listaPeso.removeAllViews()
+            b.listaPeso.addView(EstadoVacio.crear(b.listaPeso, R.drawable.ic_sensor_balanza,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
-                ).apply { tag = "pesajes:sinGalpon" }
-                b.listaPeso.addView(tarjeta)
-                anim.comenzar()
-                anim.mostrar(tarjeta, "pesajes:sinGalpon")
-            }
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."))
             return
         }
         val l = lote
         b.registrarPeso.isEnabled = l != null
         b.lotePesaje.visibility = if (l == null) View.VISIBLE else View.GONE
         b.lotePesaje.text = if (l == null) "No hay lote activo" else ""
-        val pendientes = Hu56OfflineQueue.registros(requireContext())
+        val pendientes = Hu56OfflineQueue.registrosVisibles(requireContext())
             .filter { it.optString("tipo") == "pesaje" && it.optString("estado") != "SINCRONIZADO" }
             .mapNotNull { item ->
                 runCatching {
@@ -305,13 +317,23 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             detalle: String,
             estado: String,
             clave: String,
+            usuarioId: Int? = null,
             click: (() -> Unit)? = null
         ) {
             val item = ItemPesajeBinding.inflate(layoutInflater, b.listaPeso, false)
             aplicarFuente(item.root)
+            item.root.addView(TextView(requireContext()).apply {
+                text = l?.galpon?.nombre?.takeIf { it.isNotBlank() } ?: "Galpón no disponible"
+                textSize = 14f
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_primary))
+            }, 0, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = (4 * resources.displayMetrics.density + 0.5f).toInt()
+            })
             item.itemPesoTitulo.text = titulo; item.itemPesoDetalle.text =
                 detalle; item.itemPesoEstado.text = estado
-            click?.let { item.root.setOnClickListener { it() } }; b.listaPeso.addView(item.root); anim.mostrar(
+            usuarioId?.let { item.root.agregarAutorRegistro(it) }
+            click?.let { item.root.setOnClickListener { it() } }; b.listaPeso.addView(item.root); animarRegistro(
                 item.root,
                 clave
             )
@@ -325,14 +347,12 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             )
         }.forEach { (item, p) ->
             filas.add(p.fecha.take(10) to {
-                fila(
-                    "${numero(p.peso_promedio_g)} g",
-                    p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
-                    when (item.optString("estado")) {
-                        "REVISAR" -> "Envío por confirmar, no repetir"
-                        "ERROR" -> item.optString("error")
-                        else -> "Pendiente de sincronización"
-                    }, item.optString("id"))
+                val datos = org.json.JSONObject(item.getString("payload"))
+                val tarjeta = TarjetaRegistroPendiente.crear(
+                    b.listaPeso, item, datos, l?.galpon?.nombre ?: "Galpón no disponible"
+                )
+                b.listaPeso.addView(tarjeta)
+                animarRegistro(tarjeta, item.optString("id"))
             })
         }
         pesajes.filter { p ->
@@ -349,7 +369,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     "${numero(p.peso_promedio_g)} g",
                     p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
                     dd?.let { "Desviación: ${numero(it)} %" } ?: "Sin referencia",
-                    "p${p.id}") { opciones(p) }
+                    "p${p.id}", p.usuario_id) { opciones(p) }
             })
         }
         val filtrado = busqueda.isNotBlank() || filtro != 0
@@ -366,7 +386,6 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     if (puedeCrear) ({ formulario(null) }) else null
                 )
             )
-            anim.mostrar(b.listaPeso.getChildAt(b.listaPeso.childCount - 1), "pesajes:vacio")
         }
         filas.groupBy { it.first }.toSortedMap(compareByDescending<String> { it })
             .forEach { (fecha, registros) ->
@@ -393,7 +412,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     )
                 }
                 b.listaPeso.addView(encabezado)
-                anim.mostrar(encabezado, "fecha-$fecha")
+                animarRegistro(encabezado, "fecha-$fecha", texto = true)
                 registros.forEach { it.second.invoke() }
             }
         if (b.listaPeso.childCount == 0) fila(
@@ -415,7 +434,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                         viewLifecycleOwner.lifecycleScope.launch {
                             try {
                                 val r =
-                                    RetrofitClient.api.eliminarPesaje(p.id); check(r.isSuccessful); actualizarSilenciosamente()
+                                    RetrofitClient.api.eliminarPesaje(p.id); check(r.isSuccessful); actualizarSilenciosamente(forzar = true)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -429,6 +448,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     private fun mensaje(s: String) = Toast.makeText(requireContext(), s, Toast.LENGTH_LONG).show()
     private fun formulario(p: PesajeResponse?) {
         val l = lote ?: return
+        if (l.galpon.id != activityMain.obtenerGalponSeleccionadoId() || (p != null && p.lote_id != l.id)) { mensaje("El registro no pertenece al ciclo activo del galpón"); return }
         val f = R09RegistrarPesajeBinding.inflate(layoutInflater)
         var fechaSeleccionada = p?.fecha?.take(10) ?: hoy()
         fun fechaVisible() = fechaSeleccionada.split("-").reversed().joinToString("/")
@@ -489,6 +509,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             f.btnCancelarEvento.setOnClickListener { dialog.dismiss() }
             f.btnGuardarEvento.text = if (p == null) "Guardar registro" else "Guardar cambios"
             f.btnGuardarEvento.setOnClickListener {
+                if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) { mensaje("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener }
                 fun valor(e: EditText) = e.text.toString().replace(',', '.').toDoubleOrNull()
                 val peso = valor(f.promedioPeso);
                 val muestra = f.muestraPeso.text.toString().toIntOrNull();
@@ -520,7 +541,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 )
                 if (p == null) {
                     if (Hu56OfflineQueue.guardar(requireContext(), "pesaje", req)) {
-                        dialog.dismiss(); pintar(); actualizarSilenciosamente()
+                        dialog.dismiss(); pintar(); actualizarSilenciosamente(forzar = true)
                     } else mensaje("No se pudo guardar")
                 } else {
                     if (!OfflineCache.hayInternet(requireContext())) {
@@ -532,7 +553,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                             val r = RetrofitClient.api.editarPesaje(
                                 p.id,
                                 req
-                            ); check(r.isSuccessful); dialog.dismiss(); actualizarSilenciosamente()
+                            ); check(r.isSuccessful); dialog.dismiss(); actualizarSilenciosamente(forzar = true)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -561,6 +582,6 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     }
 
     override fun onDestroyView() {
-        carga?.cancel(); _binding = null; super.onDestroyView()
+        carga?.cancel(); clavesAnimadas.clear(); animacionHasta = 0L; _binding = null; super.onDestroyView()
     }
 }

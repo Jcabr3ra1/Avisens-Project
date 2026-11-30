@@ -117,13 +117,6 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             setOnClickListener { accion() }
         }
 
-    private fun spinner(opciones: List<String>) = Spinner(requireContext()).apply {
-        adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), opciones.toMutableList())
-        setBackgroundResource(R.drawable.bg_spinner_bitacora)
-        setPopupBackgroundResource(R.drawable.bg_spinner_dropdown)
-        layoutParams = LinearLayout.LayoutParams(-1, dp(42))
-    }
-
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -137,10 +130,6 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         super.onViewCreated(view, savedInstanceState)
         anim.reiniciar(); ultima = ""
         configurarBottomNav(R.id.nav_bitacora)
-        // Animar el título solo al crear la vista, nunca durante el refresco.
-        (b.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
-            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
-        }
         animarPestanaBitacora(b.tabsBitacora, 1)
         b.tbnEnfermo.setOnClickListener { abrirPestanaBitacora(BitacoraFragment(), 1) }
         b.tabPesajes.setOnClickListener { abrirPestanaBitacora(BitacoraPesajesFragment(), 1) }
@@ -262,8 +251,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         return lista
     }
 
-    fun actualizarSilenciosamente() {
-        if (_binding == null || carga?.isActive == true || ocupado) return
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
+        if (_binding == null || ocupado || (!forzar && carga?.isActive == true)) return
+        if (forzar) carga?.cancel()
         carga = viewLifecycleOwner.lifecycleScope.launch {
             val galpon = main.obtenerGalponSeleccionadoId()
             if (galpon == null) {
@@ -278,7 +268,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 val api = if (cache) RetrofitClient.apiCache else RetrofitClient.api
                 val l = paginas { api.listarLotesCompletos(it, 100) }
                     .filter { it.galpon.id == galpon && it.estado.equals("activo", true) }
-                    .maxByOrNull { it.fecha_ingreso }
+                    .distinctBy { it.id }.singleOrNull()
                 if (main.obtenerGalponSeleccionadoId() != galpon || _binding == null) return
                 if (lote?.id != l?.id) {
                     casos = emptyList(); insumos = emptyList()
@@ -340,23 +330,20 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         }
     }
 
+    fun actualizarColaVisible() {
+        if (_binding != null) pintar()
+    }
+
     private fun pintar() {
         if (_binding == null) return
         if (main.obtenerGalponSeleccionadoId() == null) {
             ultima = ""
             b.btnRegistrarEvento.visibility = View.GONE
             b.btnRegistrarEvento.isEnabled = false
-            if (b.containerRegistros.findViewWithTag<View>("sanidad:sinGalpon") == null) {
-                b.containerRegistros.removeAllViews()
-                val tarjeta = EstadoVacio.crear(
-                    b.containerRegistros, R.drawable.ic_nav_moderno_bitacora,
+            b.containerRegistros.removeAllViews()
+            b.containerRegistros.addView(EstadoVacio.crear(b.containerRegistros, R.drawable.ic_nav_moderno_bitacora,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
-                ).apply { tag = "sanidad:sinGalpon" }
-                b.containerRegistros.addView(tarjeta)
-                anim.comenzar()
-                anim.mostrar(tarjeta, "sanidad:sinGalpon")
-            }
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."))
             return
         }
         b.btnRegistrarEvento.isEnabled = true
@@ -375,11 +362,12 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 c.producto,
                 c.observaciones,
                 c.lote.codigo,
+                lote?.galpon?.nombre.orEmpty(),
                 nombreTipo(c.tipo),
                 c.id.toString()
             ).any { it.orEmpty().contains(q, true) }
         }.sortedByDescending { it.fecha }
-        val pendientes = Hu56OfflineQueue.registros(requireContext()).filter {
+        val pendientes = Hu56OfflineQueue.registrosVisibles(requireContext()).filter {
             it.optString("tipo") == "sanitario" && it.optString("estado") !in setOf(
                 "SINCRONIZADO",
                 "ERROR"
@@ -396,16 +384,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             Gson().toJson(lista) + pendientes.toString() + lote?.id + errorConsulta + consultandoLote
         if (firma == ultima) return
         ultima = firma; b.containerRegistros.removeAllViews(); anim.comenzar()
-        pendientes.forEach {
-            b.containerRegistros.addView(
-                texto(
-                    "Registro sanitario local · ${
-                        it.optString(
-                            "estado"
-                        )
-                    }"
-                )
-            )
+        pendientes.forEach { item ->
+            val datos = runCatching { org.json.JSONObject(item.getString("payload")) }.getOrNull()
+            if (datos != null) {
+                b.containerRegistros.addView(TarjetaRegistroPendiente.crear(
+                    b.containerRegistros, item, datos, lote?.galpon?.nombre ?: "Galpón no disponible"
+                ))
+            }
         }
         val filtrado =
             q.isNotBlank() || fechaFiltro != 0 || estadoFiltro != 0 || tiposFiltro.isNotEmpty()
@@ -426,7 +411,6 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                         if (puedeCrear) ({ b.btnRegistrarEvento.performClick(); Unit }) else null
                     )
                 )
-                anim.mostrar(b.containerRegistros.getChildAt(b.containerRegistros.childCount - 1), "sanidad:vacio")
             }
         }
         var dia = ""
@@ -439,14 +423,15 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     true
                 )
             }
-            val card = tarjeta(); card.addView(
+            val card = tarjeta(); card.addView(texto(lote?.galpon?.nombre?.takeIf { it.isNotBlank() } ?: "Galpón no disponible", true).apply { textSize = 14f }); card.addView(
             texto(
                 c.diagnostico ?: nombreTipo(c.tipo),
                 true
             )
-        ); card.addView(texto("${c.lote.codigo} · ${if (estadoCaso(c) == "finalizado") "Finalizado" else "Activo"}")); card.addView(
+        ); card.addView(texto(if (estadoCaso(c) == "finalizado") "Finalizado" else "Activo")); card.addView(
             texto("Aves afectadas: ${c.cantidad_aves?.toString() ?: "Sin registrar"} · Seguimientos: ${c._count?.seguimientos ?: 0}")
         ); c.observaciones?.let { card.addView(texto(it)) }
+            card.agregarAutorRegistro(c.usuario_id)
             card.addView(boton("Ver caso sanitario") { detalle(c) }); if (estadoCaso(c) == "activo") card.addView(
             boton("+ Registrar seguimiento", true) { formulario(c) })
             b.containerRegistros.addView(
@@ -458,11 +443,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         }
     }
 
-    private fun dialogo(
-        titulo: String,
-        contenido: LinearLayout,
-        positivo: String? = null
-    ): AlertDialog {
+    private fun dialogo(titulo: String, contenido: LinearLayout): AlertDialog {
         contenido.setPadding(dp(18), dp(18), dp(18), dp(18))
         contenido.setBackgroundResource(R.drawable.bg_dialog_white)
         contenido.addView(texto(titulo, true).apply {
@@ -470,66 +451,11 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             setPadding(0, 0, 0, 0)
         }, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         val scroll = ScrollView(requireContext()).apply { addView(contenido) }
-        val builder = AlertDialog.Builder(requireContext()).setView(scroll)
-        if (positivo == null) builder.setNegativeButton("Cerrar", null)
-        val d = builder.show()
+        val d = AlertDialog.Builder(requireContext()).setView(scroll).setNegativeButton("Cerrar", null).show()
         d.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        d.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
-            WindowManager.LayoutParams.WRAP_CONTENT
-        )
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        if (positivo == null) {
-            d.estiloCancelar()
-        } else {
-            val fila = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) }
-            }
-
-            fun crearBoton(principal: Boolean) =
-                com.google.android.material.button.MaterialButton(requireContext()).apply {
-                    id = if (principal) R.id.btnGuardarEvento else R.id.btnCancelarEvento
-                    text =
-                        if (principal) (if (positivo == "Guardar") "Guardar registro" else positivo) else "Cancelar"
-                    isAllCaps = false
-                    textSize = 13f
-                    setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    minimumWidth = 0
-                    minimumHeight = 0
-                    minWidth = 0
-                    minHeight = 0
-                    insetTop = 0
-                    insetBottom = 0
-                    cornerRadius = dp(9)
-                    val ctx = requireContext()
-                    backgroundTintList =
-                        if (principal) android.content.res.ColorStateList.valueOf(Color.parseColor("#2E8B57")) else androidx.core.content.ContextCompat.getColorStateList(
-                            ctx,
-                            R.color.cancel_background
-                        )
-                    setTextColor(
-                        if (principal) Color.WHITE else androidx.core.content.ContextCompat.getColor(
-                            ctx,
-                            R.color.cancel_text
-                        )
-                    )
-                    strokeWidth = if (principal) 0 else dp(1)
-                    if (!principal) strokeColor =
-                        androidx.core.content.ContextCompat.getColorStateList(
-                            ctx,
-                            R.color.cancel_stroke
-                        )
-                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                        if (principal) marginStart = dp(3) else marginEnd = dp(3)
-                    }
-                }
-            fila.addView(crearBoton(false).apply { setOnClickListener { d.dismiss() } })
-            fila.addView(crearBoton(true))
-            contenido.addView(fila)
-        }
+        d.estiloCancelar()
         return d
     }
 
@@ -542,7 +468,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             )
         ); contenido.addView(texto("Estado: ${estadoCaso(c).replaceFirstChar { it.uppercase() }}")); contenido.addView(
             texto("Aves afectadas inicialmente: ${c.cantidad_aves ?: "Sin registrar"}")
-        ); agregarDatos(contenido, c); contenido.addView(texto("Historial de seguimientos", true))
+        ); agregarDatos(contenido, c)
+            contenido.agregarAutorRegistro(c.usuario_id)
+            contenido.addView(texto("Historial de seguimientos", true))
             val api =
                 if (OfflineCache.hayInternet(requireContext())) RetrofitClient.api else RetrofitClient.apiCache
             try {
@@ -561,7 +489,8 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 ); agregarDatos(
                     card,
                     s
-                ); contenido.addView(
+                ); card.agregarAutorRegistro(s.usuario_id)
+                contenido.addView(
                     card,
                     LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
@@ -608,41 +537,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         }
     }
 
-    private fun etiqueta(v: LinearLayout, label: String) {
-        v.addView(texto(label, true).apply {
-            textSize = 12f
-            setPadding(0, 0, 0, 0)
-        }, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = if (v.childCount == 0) 0 else dp(10)
-            bottomMargin = dp(5)
-        })
-    }
-
-    private fun campo(v: LinearLayout, label: String, max: Int, numerico: Int = 0): EditText {
-        etiqueta(v, label)
-        val multilinea = label.startsWith("Observaciones")
-        return EditText(requireContext()).apply {
-            inputType = if (numerico != 0) numerico else if (multilinea) 131073 else 1
-            if (!multilinea) setSingleLine(true)
-            setBackgroundResource(if (multilinea) R.drawable.bg_observaciones else R.drawable.bg_input_event)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-medium",
-                android.graphics.Typeface.NORMAL
-            )
-            textSize = 13f
-            setTextColor(
-                androidx.core.content.ContextCompat.getColor(
-                    context,
-                    R.color.adaptive_text_000000
-                )
-            )
-            filters = arrayOf(android.text.InputFilter.LengthFilter(max))
-            if (multilinea) {
-                gravity = Gravity.TOP or Gravity.START; hint = "Escribe una observación..."
-            }
-            v.addView(this, LinearLayout.LayoutParams(-1, dp(if (multilinea) 58 else 42)))
-        }
+    private fun mostrarFormularioXml(vista: View): AlertDialog {
+        val d = AlertDialog.Builder(requireContext()).setView(vista).show()
+        d.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        vista.findViewById<View>(R.id.btnCancelarEvento).setOnClickListener { d.dismiss() }
+        return d
     }
 
     private var cargandoFormulario = false
@@ -678,46 +579,34 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             aviso("El caso no está disponible para registrar seguimientos")
             return
         }
-        val v = columna()
-        etiqueta(v, if (padre == null) "Diagnóstico" else "Tipo de evento")
+        val vista = layoutInflater.inflate(
+            if (padre == null) R.layout.dialog_sanidad_caso else R.layout.dialog_sanidad_seguimiento,
+            null
+        )
+        val tipo = vista.findViewById<Spinner>(R.id.sanidadTipo)
         val opcionesTipo = if (padre == null) listOf("Seleccionar") + nombres.dropLast(1) else nombres
-        val tipo = spinner(opcionesTipo)
-        v.addView(tipo)
+        tipo.adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), opcionesTipo.toMutableList())
         tipo.setSelection(if (padre == null) 0 else 5)
-        etiqueta(v, "Fecha")
         var dia = fecha()
         fun fechaVisible() = dia.split("-").reversed().joinToString("/")
-        val fechaBoton = boton(fechaVisible()) { }.apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            textSize = 13f
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-medium",
-                android.graphics.Typeface.NORMAL
-            )
-            setPadding(dp(10), 0, dp(10), 0)
-            layoutParams = LinearLayout.LayoutParams(-1, dp(42))
-        }
+        val fechaBoton = vista.findViewById<TextView>(R.id.sanidadFecha)
+        fechaBoton.text = fechaVisible()
         fechaBoton.setOnClickListener { elegirFecha(dia) { dia = it; fechaBoton.text = fechaVisible() } }
-        v.addView(fechaBoton)
-        val aves = campo(v, "Cantidad de aves afectadas (opcional)", 8, 2)
+        val aves = vista.findViewById<EditText>(R.id.sanidadAves)
         val disponibles = insumos.filter { it.granja_id == l.galpon.granja.id && it.activo }
             .sortedBy { it.nombre.lowercase(Locale.ROOT) }
-        var selector: Spinner? = null
-        var cantidad: EditText? = null
-        var producto: EditText? = null
-        var dosis: EditText? = null
-        var via: Spinner? = null
+        val selector: Spinner? = vista.findViewById(R.id.sanidadInsumo)
+        val cantidad: EditText? = vista.findViewById(R.id.sanidadCantidad)
+        val producto: EditText? = vista.findViewById(R.id.sanidadProducto)
+        val dosis: EditText? = vista.findViewById(R.id.sanidadDosis)
+        val via: Spinner? = vista.findViewById(R.id.sanidadVia)
         val vias = listOf("", "ocular", "oral", "agua", "subcutanea", "intramuscular")
         if (padre != null) {
-            etiqueta(v, "Insumo de bodega (opcional)")
-            val sel = spinner(listOf("Sin insumo") + disponibles.map { it.nombre })
-            selector = sel
-            v.addView(sel)
-            val stock =
-                texto(if (disponibles.isEmpty()) "No hay insumos activos disponibles de esta granja" else "")
-            v.addView(stock)
-            val cant = campo(v, "Cantidad utilizada (opcional)", 15, 8194)
-            cantidad = cant
+            val sel = requireNotNull(selector)
+            val cant = requireNotNull(cantidad)
+            val stock = vista.findViewById<TextView>(R.id.sanidadStock)
+            sel.adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), (listOf("Sin insumo") + disponibles.map { it.nombre }).toMutableList())
+            stock.text = if (disponibles.isEmpty()) "No hay insumos activos disponibles de esta granja" else ""
             cant.isEnabled = false
             sel.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -735,28 +624,12 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     if (i == null) cant.text.clear()
                 }
             }
-            producto = campo(v, "Producto aplicado (opcional)", 150)
-            dosis = campo(v, "Dosis (opcional)", 80)
-            etiqueta(v, "Vía de aplicación (opcional)")
-            via = spinner(
-                listOf(
-                    "Sin especificar",
-                    "Ocular",
-                    "Oral",
-                    "Agua",
-                    "Subcutánea",
-                    "Intramuscular"
-                )
-            )
-            v.addView(via)
+            via?.adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), mutableListOf("Sin especificar", "Ocular", "Oral", "Agua", "Subcutánea", "Intramuscular"))
         }
-        val obs = campo(v, "Observaciones (opcional)", 500)
-        val d = dialogo(
-            if (padre == null) "Registrar caso sanitario" else "Registrar seguimiento",
-            v,
-            "Guardar"
-        )
+        val obs = vista.findViewById<EditText>(R.id.sanidadObservaciones)
+        val d = mostrarFormularioXml(vista)
         d.findViewById<View>(R.id.btnGuardarEvento)!!.setOnClickListener {
+            if (main.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) { aviso("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener }
             fun valor(e: EditText?) = e?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             val n =
                 valor(aves)?.toIntOrNull(); if (valor(aves) != null && (n == null || n <= 0 || n > l.cantidad_inicial)) {
@@ -807,7 +680,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                         val r = RetrofitClient.api.crearEventoSanitario(req)
                         if (r.isSuccessful) {
                             d.dismiss()
-                            aviso("Seguimiento registrado")
+                            
                         } else {
                             val error = r.errorBody()?.string().orEmpty()
                             android.util.Log.w(
@@ -828,13 +701,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     } finally {
                         ocupado = false
                         guardar?.isEnabled = true
-                        if (_binding != null) actualizarSilenciosamente()
+                        if (_binding != null) actualizarSilenciosamente(forzar = true)
                     }
                 }
                 return@setOnClickListener
             }
             if (Hu56OfflineQueue.guardar(requireContext(), "sanitario", req)) {
-                d.dismiss(); aviso("Registro guardado para sincronización"); pintar()
+                d.dismiss(); pintar()
             } else aviso("No se pudo guardar el registro")
         }
     }
@@ -843,9 +716,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         if (!OfflineCache.hayInternet(requireContext())) {
             aviso("Conéctate a internet para finalizar el caso"); return
         }
-        val v = columna(); v.addView(texto("No se podrán agregar más seguimientos a este caso."));
-        val obs = campo(v, "Observaciones de cierre (opcional)", 500);
-        val d = dialogo("Finalizar caso", v, "Finalizar")
+        val vista = layoutInflater.inflate(R.layout.dialog_sanidad_finalizar, null)
+        val obs = vista.findViewById<EditText>(R.id.sanidadObservaciones)
+        val d = mostrarFormularioXml(vista)
         d.findViewById<View>(R.id.btnGuardarEvento)!!.setOnClickListener {
             if (ocupado) return@setOnClickListener
             ocupado = true; d.findViewById<View>(R.id.btnGuardarEvento)!!.isEnabled = false
@@ -857,7 +730,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                         c.id,
                         datos
                     ); if (r.isSuccessful) {
-                        d.dismiss(); aviso("Caso finalizado")
+                        d.dismiss()
                     } else aviso("No se pudo finalizar (${r.code()})")
                 } catch (e: CancellationException) {
                     throw e
@@ -865,7 +738,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     aviso("No se pudo confirmar el cierre. Consulta el estado antes de repetir."); d.dismiss()
                 } finally {
                     ocupado = false; d.findViewById<View>(R.id.btnGuardarEvento)!!?.isEnabled =
-                        true; actualizarSilenciosamente()
+                        true; actualizarSilenciosamente(forzar = true)
                 }
             }
         }

@@ -211,80 +211,34 @@ internal class GestionAccesoOperario(
     }
 
     private fun cambiar() {
-        val contenido = columna()
-        contenido.addView(texto("El operario no puede cambiar su propia contraseña. Define una nueva clave o genera una automáticamente. Sus sesiones activas se cerrarán de inmediato.").apply {
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                justificationMode = android.text.Layout.JUSTIFICATION_MODE_INTER_WORD
-            }
-            setLineSpacing(dp(3).toFloat(), 1f)
-        })
-        contenido.espacio()
-        contenido.addView(texto("Cómo definir la contraseña", true))
-        val opciones = RadioGroup(context).apply { orientation = RadioGroup.VERTICAL }
-        fun opcion(titulo: String, detalle: String) = RadioButton(context).apply {
-            id = View.generateViewId()
-            text = "$titulo\n$detalle"
-            textSize = 14f
-            setTextColor(ColoresAdaptativos.texto(context, "#183C2E"))
-            buttonTintList = ColorStateList.valueOf(Color.parseColor("#2F8B5E"))
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-            minHeight = dp(82)
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            background = fondo()
-        }
-
-        val manual = opcion("Definir manualmente", "Mínimo 8 caracteres")
-        val auto = opcion("Generar automáticamente", "Clave segura lista para copiar")
-        opciones.addView(manual, RadioGroup.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-        opciones.addView(auto, RadioGroup.LayoutParams(-1, -2))
-        contenido.addView(opciones)
-        contenido.espacio(16)
-        val etiquetaClave = texto("Nueva contraseña", true)
-        contenido.addView(etiquetaClave)
-        val clave = campo("Mínimo 8 caracteres", 72, true)
-        contenido.addView(clave, LinearLayout.LayoutParams(-1, dp(48)))
+        val formulario =
+            com.project.avisensandroid.databinding.DialogCambiarPasswordOperarioBinding.inflate(
+                fragment.layoutInflater
+            )
+        formulario.accesoUsuario.text = "${usuario.nombre_completo} · @${usuario.username}"
+        val opciones = formulario.accesoOpciones
+        val manual = formulario.accesoManual
+        val auto = formulario.accesoAuto
+        val etiquetaClave = formulario.accesoEtiquetaClave
+        val clave = formulario.accesoClave
+        val nota = formulario.accesoNota
         opciones.setOnCheckedChangeListener { _, id ->
             val visible = id == manual.id
-            clave.visibility = if (visible) View.VISIBLE else View.GONE
-            etiquetaClave.visibility = clave.visibility
+            formulario.accesoClaveContenedor.visibility = if (visible) View.VISIBLE else View.GONE
+            etiquetaClave.visibility = formulario.accesoClaveContenedor.visibility
             manual.background = fondo(visible); auto.background = fondo(!visible)
-            if (!visible) clave.text.clear()
+            if (!visible) {
+                clave.text?.clear()
+                if (clave.transformationMethod !is android.text.method.PasswordTransformationMethod) {
+                    formulario.accesoClaveContenedor.findViewById<View>(com.google.android.material.R.id.text_input_end_icon)
+                        ?.performClick()
+                }
+            }
         }
         opciones.check(manual.id)
-        contenido.espacio(16)
-        contenido.addView(texto("Observación (opcional)", true))
-        val nota = campo("Motivo del restablecimiento", 250)
-        contenido.addView(nota)
-        contenido.espacio(12)
-        val scrollFormulario = ScrollView(context).apply { addView(contenido) }
-        val cabecera = columna().apply {
-            addView(texto("Cambiar contraseña del operario", true).apply { textSize = 19f })
-            addView(texto("${usuario.nombre_completo} · @${usuario.username}").apply {
-                textSize = 14f
-            })
-            espacio(8)
-            addView(View(context).apply {
-                setBackgroundColor(ColoresAdaptativos.texto(context, "#547460"))
-                alpha = 0.25f
-            }, LinearLayout.LayoutParams(-1, dp(1)))
-        }
-        val formulario = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(cabecera)
-            addView(scrollFormulario, LinearLayout.LayoutParams(-1, -2, 1f))
-        }
-        val d = AlertDialog.Builder(context).setView(formulario).create()
-        val acciones = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(20), dp(12), dp(20), dp(16))
-        }
-        val cancelar = boton("Cancelar") { d.dismiss() }
-        val guardar = boton("Guardar", true) { }
-        acciones.addView(
-            cancelar,
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(12) })
-        acciones.addView(guardar, LinearLayout.LayoutParams(0, dp(40), 1f))
-        formulario.addView(acciones)
+        val d = AlertDialog.Builder(context).setView(formulario.root).create()
+        val guardar = formulario.accesoGuardar
+        formulario.accesoCancelar.setOnClickListener { d.dismiss() }
         d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         d.show(); d.diseno()
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)

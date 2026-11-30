@@ -677,11 +677,6 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                     if (response.isSuccessful) {
                         registrarOperarioEliminado(usuario.id)
                         dialog.dismiss()
-                        Toast.makeText(
-                            requireContext(),
-                            "Operario eliminado correctamente",
-                            Toast.LENGTH_SHORT
-                        ).show()
                         cargarOperarios()
                     } else {
                         Toast.makeText(
@@ -1523,11 +1518,6 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                     if (isAdded) {
                         dialog.dismiss()
                         cargarOperarios()
-                        Toast.makeText(
-                            requireContext(),
-                            "Cambios guardados correctamente",
-                            Toast.LENGTH_SHORT
-                        ).show()
                     }
                 } catch (e: Exception) {
                     if (isAdded) {
@@ -2147,11 +2137,6 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
 
                     dialog.dismiss()
 
-                    Toast.makeText(
-                        requireContext(),
-                        "Operario creado correctamente",
-                        Toast.LENGTH_SHORT
-                    ).show()
 
                     // ------------------------------------------------
                     // Actualizar lista

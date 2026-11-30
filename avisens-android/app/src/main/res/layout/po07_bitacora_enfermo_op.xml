@@ -107,6 +107,7 @@
                     android:drawableStart="@drawable/ic_buscar_compacto"
                     android:drawablePadding="8dp"
                     android:hint="Buscar registro..."
+                    android:importantForAutofill="no"
                     android:inputType="text"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
@@ -121,12 +122,12 @@
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_input_event"
-                    android:gravity="center"
-                    android:drawableTop="@drawable/ic_filtro_compacto"
-                    android:padding="12dp"
-                    android:contentDescription="Filtros"
                     android:clickable="true"
-                    android:focusable="true" />
+                    android:contentDescription="Filtros"
+                    android:drawableTop="@drawable/ic_filtro_compacto"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:padding="12dp" />
             </LinearLayout>
 
             <LinearLayout
@@ -151,8 +152,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:background="@drawable/bg_spinner_avisens"
-                    android:popupBackground="@drawable/bg_spinner_dropdown"
                     android:dropDownWidth="match_parent"
+                    android:popupBackground="@drawable/bg_spinner_dropdown"
                     android:spinnerMode="dropdown" />
 
                 <TextView
@@ -167,8 +168,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:background="@drawable/bg_spinner_avisens"
-                    android:popupBackground="@drawable/bg_spinner_dropdown"
                     android:dropDownWidth="match_parent"
+                    android:popupBackground="@drawable/bg_spinner_dropdown"
                     android:spinnerMode="dropdown" />
 
                 <TextView
@@ -177,15 +178,15 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:background="@drawable/bg_spinner_avisens"
+                    android:drawableEnd="@drawable/ic_filtro_spinner_flecha"
+                    android:drawablePadding="8dp"
+                    android:fontFamily="sans-serif-medium"
                     android:gravity="center_vertical"
                     android:minHeight="44dp"
                     android:paddingStart="12dp"
-                    android:text="Tipo de evento"
                     android:paddingEnd="12dp"
-                    android:drawableEnd="@drawable/ic_filtro_spinner_flecha"
-                    android:drawablePadding="8dp"
+                    android:text="Tipo de evento"
                     android:textColor="@color/text_primary"
-                    android:fontFamily="sans-serif-medium"
                     android:textSize="13sp" />
 
                 <androidx.core.widget.NestedScrollView

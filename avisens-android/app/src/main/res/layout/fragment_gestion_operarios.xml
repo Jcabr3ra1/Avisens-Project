@@ -63,6 +63,7 @@
                     android:drawableStart="@drawable/ic_buscar_compacto"
                     android:drawablePadding="8dp"
                     android:hint="Buscar operario..."
+                    android:importantForAutofill="no"
                     android:inputType="text"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"

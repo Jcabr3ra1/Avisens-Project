@@ -347,7 +347,10 @@ class MainActivity : AperturaReanudableActivity() {
         if (!observandoConexion || supportFragmentManager.isStateSaved) return
         if (!com.project.avisensandroid.controller.OfflineCache.hayInternet(this)) return
         // Actualizar el fragmento existente, sin destruirlo ni cambiar de apartado.
-        val visible = supportFragmentManager.fragments.lastOrNull { it.isAdded && it.isVisible }
+        val contenedor = if (rolActual == UserRole.PROPIETARIO)
+            R.id.propietarioFragmentContainer else R.id.mainFragmentContainer
+        val visible = supportFragmentManager.findFragmentById(contenedor)
+            ?.takeIf { it.isAdded && it.isVisible }
         if (!silenciosa && visible is InicioFragment ||
             !silenciosa && visible is SensoresFragment ||
             !silenciosa && visible is BodegaFragment ||
@@ -361,9 +364,16 @@ class MainActivity : AperturaReanudableActivity() {
             is SensoresFragment -> if (!silenciosa) visible.actualizarAlRecuperarInternet()
             // Bodega ya tiene su propio progressInsumos para la carga inicial.
             // En reconexión se usa únicamente el indicador superior común.
-            is BodegaFragment -> visible.actualizarSilenciosamente()
-            is com.project.avisensandroid.ui.fragments.BitacoraPesajesFragment -> visible.actualizarSilenciosamente()
-            is com.project.avisensandroid.ui.fragments.BitacoraConsumoFragment -> visible.actualizarSilenciosamente()
+            is BodegaFragment -> visible.actualizarSilenciosamente(forzar = !silenciosa)
+            is com.project.avisensandroid.ui.fragments.BitacoraPesajesFragment -> visible.actualizarSilenciosamente(
+                forzar = !silenciosa
+            )
+
+            is com.project.avisensandroid.ui.fragments.BitacoraConsumoFragment -> visible.actualizarSilenciosamente(
+                forzar = !silenciosa
+            )
+
+            is BitacoraEnfermoFragment -> visible.actualizarSilenciosamente(forzar = !silenciosa)
             is BitacoraFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
             is GestionOperariosFragment -> visible.actualizarSilenciosamente()
             is AlertasFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
@@ -551,6 +561,65 @@ class MainActivity : AperturaReanudableActivity() {
     override fun onPostResume() {
         super.onPostResume()
         abrirAvisoPendiente()
+        observarRechazosBitacora()
+    }
+
+    private var trabajoRechazos: kotlinx.coroutines.Job? = null
+    private var dialogRechazo: Dialog? = null
+
+    private fun observarRechazosBitacora() {
+        trabajoRechazos?.cancel()
+        trabajoRechazos = lifecycleScope.launch {
+            while (UserSession.isLoggedIn(this@MainActivity)) {
+                if (dialogRechazo?.isShowing != true && !isFinishing && !isDestroyed) {
+                    Hu56OfflineQueue.rechazoPendiente(this@MainActivity)?.let { item ->
+                        val id = item.getString("id")
+                        // Quitar el registro local rechazado de la pantalla antes del aviso.
+                        actualizarColaBitacoraVisible()
+                        mostrarRechazoRegistro(Hu56OfflineQueue.motivoRechazo(item.optString("error"))) {
+                            Hu56OfflineQueue.descartarRechazo(this@MainActivity, id)
+                        }
+                    }
+                }
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
+    }
+
+    override fun onPause() {
+        trabajoRechazos?.cancel()
+        trabajoRechazos = null
+        dialogRechazo?.dismiss()
+        dialogRechazo = null
+        super.onPause()
+    }
+
+    private fun actualizarColaBitacoraVisible() {
+        val contenedor = if (rolActual == UserRole.PROPIETARIO)
+            R.id.propietarioFragmentContainer else R.id.mainFragmentContainer
+        when (val fragmento = supportFragmentManager.findFragmentById(contenedor)) {
+            is com.project.avisensandroid.ui.fragments.BitacoraConsumoFragment -> fragmento.actualizarColaVisible()
+            is com.project.avisensandroid.ui.fragments.BitacoraPesajesFragment -> fragmento.actualizarColaVisible()
+            is BitacoraEnfermoFragment -> fragmento.actualizarColaVisible()
+        }
+    }
+
+    private fun mostrarRechazoRegistro(motivo: String, aceptar: () -> Boolean = { true }) {
+        if (isFinishing || isDestroyed) return
+        if (dialogRechazo?.isShowing == true) return
+        val d = Dialog(this)
+        d.setContentView(R.layout.dialog_registro_rechazado)
+        d.setCancelable(false)
+        d.findViewById<TextView>(R.id.txtMotivoRechazo).text = motivo
+        d.findViewById<View>(R.id.btnAceptarRechazo).setOnClickListener {
+            if (aceptar()) d.dismiss()
+            else Toast.makeText(this, "No se pudo eliminar el rechazo local. Intenta de nuevo.", Toast.LENGTH_SHORT).show()
+        }
+        d.setOnDismissListener { if (dialogRechazo === d) dialogRechazo = null }
+        dialogRechazo = d
+        d.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        d.show()
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -681,9 +750,9 @@ class MainActivity : AperturaReanudableActivity() {
             R.id.propietarioFragmentContainer else R.id.mainFragmentContainer
         val actual = supportFragmentManager.findFragmentById(contenedor)
         if (actual is BodegaFragment && destino is BodegaFragment && actual.view != null) {
-            actual.actualizarSilenciosamente()
+            actual.actualizarSilenciosamente(forzar = true)
         } else if (actual is BitacoraFragment && destino is BitacoraFragment && actual.view != null) {
-            actual.actualizarSilenciosamente()
+            actual.actualizarSilenciosamente(forzar = true)
         } else mostrarFragment(destino)
     }
 
@@ -832,6 +901,27 @@ class MainActivity : AperturaReanudableActivity() {
      * seleccionado. Se usa para que las bitácoras muestren únicamente los
      * registros del galpón activo.
      */
+    suspend fun obtenerIdsLotesActivosDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> {
+        val galpon = galponSeleccionadoId ?: return emptySet()
+        val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
+        val ids = mutableSetOf<Int>()
+        var pagina = 1
+        do {
+            val respuesta = api.listarLotesCompletos(pagina, 100)
+            check(respuesta.isSuccessful) { "No se pudieron consultar los lotes activos" }
+            val datos = checkNotNull(respuesta.body())
+            ids.addAll(datos.data.filter {
+                it.galpon.id == galpon && it.estado.equals(
+                    "activo",
+                    true
+                )
+            }.map { it.id })
+            pagina++
+        } while (pagina <= datos.meta.totalPages)
+        check(galponSeleccionadoId == galpon) { "Cambió el galpón seleccionado" }
+        return ids
+    }
+
     suspend fun obtenerIdsLotesDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> {
         val galponId = galponSeleccionadoId ?: return emptySet()
         val todosLosLotes = mutableListOf<LoteSelectorResponse>()
@@ -1432,11 +1522,6 @@ class MainActivity : AperturaReanudableActivity() {
                     return@setOnClickListener
                 }
 
-                Toast.makeText(
-                    this,
-                    "Datos del galpón validados",
-                    Toast.LENGTH_SHORT
-                ).show()
 
                 dialog.dismiss()
             }
@@ -1643,8 +1728,10 @@ class MainActivity : AperturaReanudableActivity() {
             } while (page <= body.meta.totalPages)
             return todos.distinctBy { it.id }
         }
+
         fun pintar(datos: List<TipoAlimentoResponse>) {
-            val seleccionado = tiposAlimento.getOrNull(binding.spinnerTipoAlimento.selectedItemPosition)?.id
+            val seleccionado =
+                tiposAlimento.getOrNull(binding.spinnerTipoAlimento.selectedItemPosition)?.id
             tiposAlimento.clear()
             tiposAlimento.addAll(datos)
             nombres.clear()
@@ -1660,17 +1747,21 @@ class MainActivity : AperturaReanudableActivity() {
             val posicion = datos.indexOfFirst { it.id == seleccionado }
             binding.spinnerTipoAlimento.setSelection(posicion.coerceAtLeast(0))
         }
+
         var confirmado = false
         try {
             try {
                 pintar(consultar(RetrofitClient.apiCache))
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { /* Primera consulta sin copia local. */ }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { /* Primera consulta sin copia local. */
+            }
             try {
                 pintar(consultar(RetrofitClient.api))
                 confirmado = true
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 if (tiposAlimento.isEmpty()) {
                     nombres.clear()
                     nombres.add("No se pudieron cargar los alimentos")
@@ -1717,11 +1808,6 @@ class MainActivity : AperturaReanudableActivity() {
                     // Mostrar la granja en la que el backend acaba de crear el alimento.
                     // Evita que Bodega lo oculte por un selector anterior.
                     seleccionarGranja(response.body()?.granja_id ?: granjaId)
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Alimento agregado correctamente",
-                        Toast.LENGTH_SHORT
-                    ).show()
                     dialog.dismiss()
                     actualizarTrasRegistro(BodegaFragment())
                 } else {
@@ -1901,11 +1987,14 @@ class MainActivity : AperturaReanudableActivity() {
         binding
             .spinnerLote
             .adapter = adapterLotes
+        val galponFormulario = galponSeleccionadoId
+        val granjaFormulario = granjaSeleccionadaId
 
         cargarLotes(
             nombresLotes,
             idsLotes,
-            adapterLotes
+            adapterLotes,
+            binding.spinnerLote
         )
 
         binding
@@ -1946,6 +2035,14 @@ class MainActivity : AperturaReanudableActivity() {
             .btnGuardarEvento
             .setOnClickListener {
 
+                if (galponFormulario == null || galponFormulario != galponSeleccionadoId || granjaFormulario != granjaSeleccionadaId) {
+                    Toast.makeText(
+                        this,
+                        "El galpón cambió. Abre nuevamente el formulario.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
                 val lotePosition =
                     binding
                         .spinnerLote
@@ -2002,7 +2099,7 @@ class MainActivity : AperturaReanudableActivity() {
                 if (faltanSelecciones || primerError != null) {
                     if (faltanSelecciones) Toast.makeText(
                         this,
-                        "Selecciona un lote",
+                        "No hay un ciclo activo disponible en el galpón",
                         Toast.LENGTH_SHORT
                     ).show()
                     primerError?.requestFocus()
@@ -2064,11 +2161,7 @@ class MainActivity : AperturaReanudableActivity() {
                             bytesFoto
                         )
                         binding.btnGuardarEvento.isEnabled = !guardado
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (guardado) "Registro guardado sin conexión. Pendiente de sincronizar" else "No se pudo guardar localmente el registro",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        if (!guardado) Toast.makeText(this@MainActivity, "No se pudo guardar localmente el registro", Toast.LENGTH_LONG).show()
                         if (guardado) {
                             dialog.dismiss()
                             actualizarTrasRegistro(BitacoraFragment())
@@ -2105,10 +2198,9 @@ class MainActivity : AperturaReanudableActivity() {
                                     false
                                 }
                             } else bytesFoto == null
-                            Toast.makeText(
+                            if (!fotoGuardada) Toast.makeText(
                                 this@MainActivity,
-                                if (fotoGuardada) "Registro de mortalidad guardado correctamente"
-                                else "Registro guardado, pero la foto no se confirmó. Revisa el registro en Bitácora.",
+                                "Registro guardado, pero la foto no se confirmó. Revisa el registro en Bitácora.",
                                 Toast.LENGTH_LONG
                             ).show()
 
@@ -2177,6 +2269,8 @@ class MainActivity : AperturaReanudableActivity() {
 
         val adapterLotes = SpinnerAdapterEstilizado(this, nombresLotes)
         binding.spinnerLoteSeguimiento.adapter = adapterLotes
+        val galponFormulario = galponSeleccionadoId
+        val granjaFormulario = granjaSeleccionadaId
 
         cargarLotes(
             nombresLotes,
@@ -2195,6 +2289,14 @@ class MainActivity : AperturaReanudableActivity() {
         }
 
         binding.btnGuardarSeguimiento.setOnClickListener {
+            if (galponFormulario == null || galponFormulario != galponSeleccionadoId || granjaFormulario != granjaSeleccionadaId) {
+                Toast.makeText(
+                    this,
+                    "El galpón cambió. Abre nuevamente el formulario.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
             val lotePosition = binding.spinnerLoteSeguimiento.selectedItemPosition
             val loteId = idsLotes.getOrNull(lotePosition)
             val fecha = binding.edtFechaSeguimiento.text.toString().trim()
@@ -2214,7 +2316,11 @@ class MainActivity : AperturaReanudableActivity() {
                 primerError = primerError ?: binding.edtCantidadAvesSeguimiento
             }
             if (lotePendiente || primerError != null) {
-                if (lotePendiente) Toast.makeText(this, "Selecciona un lote", Toast.LENGTH_SHORT)
+                if (lotePendiente) Toast.makeText(
+                    this,
+                    "No hay un ciclo activo disponible en el galpón",
+                    Toast.LENGTH_SHORT
+                )
                     .show()
                 primerError?.requestFocus()
                 return@setOnClickListener
@@ -2312,11 +2418,14 @@ class MainActivity : AperturaReanudableActivity() {
         binding
             .spinnerLoteEnfermo
             .adapter = adapterLotes
+        val galponFormulario = galponSeleccionadoId
+        val granjaFormulario = granjaSeleccionadaId
 
         cargarLotes(
             nombresLotes,
             idsLotes,
-            adapterLotes
+            adapterLotes,
+            binding.spinnerLoteEnfermo
         )
 
         val nombresInsumos =
@@ -2385,6 +2494,14 @@ class MainActivity : AperturaReanudableActivity() {
             .btnGuardarEnfermo
             .setOnClickListener {
 
+                if (galponFormulario == null || galponFormulario != galponSeleccionadoId || granjaFormulario != granjaSeleccionadaId) {
+                    Toast.makeText(
+                        this,
+                        "El galpón cambió. Abre nuevamente el formulario.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
                 val lotePosition =
                     binding
                         .spinnerLoteEnfermo
@@ -2513,11 +2630,7 @@ class MainActivity : AperturaReanudableActivity() {
                         val guardado =
                             Hu56OfflineQueue.guardar(this@MainActivity, "sanitario", request)
                         binding.btnGuardarEnfermo.isEnabled = !guardado
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (guardado) "Registro guardado sin conexión. Pendiente de sincronizar" else "No se pudo guardar localmente el registro",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        if (!guardado) Toast.makeText(this@MainActivity, "No se pudo guardar localmente el registro", Toast.LENGTH_LONG).show()
                         if (guardado) {
                             dialog.dismiss()
                             mostrarFragment(BitacoraEnfermoFragment())
@@ -2534,11 +2647,6 @@ class MainActivity : AperturaReanudableActivity() {
 
                         if (response.isSuccessful) {
 
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Tratamiento registrado correctamente",
-                                Toast.LENGTH_LONG
-                            ).show()
 
                             dialog.dismiss()
 
@@ -2584,113 +2692,52 @@ class MainActivity : AperturaReanudableActivity() {
         nombres: MutableList<String>,
         ids: MutableList<Int?>,
         adapter: ArrayAdapter<String>,
-        spinner: Spinner? = null,
+        spinner: Spinner,
         codigoLotePreseleccionado: String? = null
     ) {
+        val galpon = galponSeleccionadoId
         lifecycleScope.launch {
             try {
-                val todosLosLotes = mutableListOf<LoteSelectorResponse>()
-                var pagina = 1
-                var totalPaginas = 1
-
-                // GET /v1/lotes es paginado. Recorremos todas las páginas para
-                // que el Spinner no se quede limitado a los primeros 100 lotes.
-                do {
-                    val response = RetrofitClient.api.listarLotes(
-                        page = pagina,
-                        limit = 100
-                    )
-
-                    if (!response.isSuccessful) {
-                        val detalle = response.errorBody()?.string()?.take(220).orEmpty()
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (detalle.isBlank()) {
-                                "No se pudieron cargar los lotes. Código: ${response.code()}"
-                            } else {
-                                "No se pudieron cargar los lotes. Código: ${response.code()}\n$detalle"
-                            },
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@launch
+                val activos = obtenerIdsLotesActivosDeGalponSeleccionado(
+                    soloCache = !com.project.avisensandroid.controller.OfflineCache.hayInternet(this@MainActivity)
+                )
+                if (galponSeleccionadoId != galpon) return@launch
+                nombres.clear(); ids.clear()
+                nombres.add("Galpón seleccionado"); ids.add(null)
+                if (activos.size == 1 && codigoLotePreseleccionado == null) {
+                    nombres.add("Galpón seleccionado"); ids.add(activos.single())
+                } else if (activos.size == 1) {
+                    // El seguimiento antiguo no debe cambiar el lote de un caso.
+                    val api =
+                        if (com.project.avisensandroid.controller.OfflineCache.hayInternet(this@MainActivity)) RetrofitClient.api else RetrofitClient.apiCache
+                    var pagina = 1
+                    var coincide = false
+                    do {
+                        val r = api.listarLotesCompletos(pagina, 100)
+                        check(r.isSuccessful)
+                        val datos = checkNotNull(r.body())
+                        coincide =
+                            coincide || datos.data.any { it.id == activos.single() && it.codigo == codigoLotePreseleccionado }
+                        pagina++
+                    } while (pagina <= datos.meta.totalPages && !coincide)
+                    if (coincide) {
+                        nombres.add("Galpón seleccionado"); ids.add(activos.single())
                     }
-
-                    val body = response.body()
-                    if (body == null) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "La API no devolvió información de lotes",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@launch
-                    }
-
-                    todosLosLotes.addAll(body.data)
-                    totalPaginas = body.meta.totalPages.coerceAtLeast(pagina)
-                    if (body.data.isEmpty()) {
-                        break
-                    }
-                    pagina++
-                } while (pagina <= totalPaginas)
-
-                val galponIdSeleccionado = galponSeleccionadoId
-                val granjaIdSeleccionada = granjaSeleccionadaId
-
-                // Los formularios de mortalidad/enfermo trabajan sobre el
-                // galpón activo de Inicio. Si existe una selección de galpón,
-                // los lotes de otros galpones no deben aparecer en el Spinner.
-                val lotesDeSeleccion = when {
-                    galponIdSeleccionado != null -> {
-                        todosLosLotes.filter { it.galpon?.id == galponIdSeleccionado }
-                    }
-
-                    granjaIdSeleccionada != null -> {
-                        todosLosLotes.filter { it.galpon?.granja?.id == granjaIdSeleccionada }
-                    }
-
-                    else -> todosLosLotes
                 }
-
-                nombres.clear()
-                ids.clear()
-                nombres.add("Seleccionar lote")
-                ids.add(null)
-
-                // Para el selector solo necesitamos id y código. Así evitamos
-                // que un campo anidado opcional de la respuesta (/galpon o
-                // /proveedor) impida deserializar los lotes.
-                lotesDeSeleccion
-                    .filter { it.codigo.isNotBlank() }
-                    .distinctBy { it.id }
-                    .forEach { lote ->
-                        nombres.add(lote.codigo)
-                        ids.add(lote.id)
-                    }
-
                 adapter.notifyDataSetChanged()
-
-                // Si se pidió dejar un lote ya elegido (por ejemplo, al
-                // continuar el seguimiento de un caso puntual), lo busca
-                // por su código una vez que el spinner ya tiene los datos
-                // reales cargados.
-                if (spinner != null && codigoLotePreseleccionado != null) {
-                    val posicion = nombres.indexOf(codigoLotePreseleccionado)
-                    if (posicion >= 0) {
-                        spinner.setSelection(posicion)
-                    }
-                }
-
-                if (ids.size == 1) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "No hay lotes registrados disponibles",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            } catch (e: Exception) {
+                spinner.setSelection(if (ids.size == 2) 1 else 0)
+                if (ids.size != 2) Toast.makeText(
+                    this@MainActivity,
+                    if (activos.size > 1) "El galpón tiene varios lotes activos. Consulta al propietario."
+                    else "No hay un ciclo activo disponible en el galpón seleccionado.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "Error al cargar lotes: ${e.message ?: "error desconocido"}",
+                    "No se pudo consultar el ciclo activo del galpón",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -2817,6 +2864,10 @@ class MainActivity : AperturaReanudableActivity() {
         codigo: Int,
         detalle: String?
     ) {
+        if (codigo in listOf(400, 401, 403, 404, 409, 422)) {
+            mostrarRechazoRegistro(Hu56OfflineQueue.motivoRechazo(detalle))
+            return
+        }
 
         val texto =
             buildString {

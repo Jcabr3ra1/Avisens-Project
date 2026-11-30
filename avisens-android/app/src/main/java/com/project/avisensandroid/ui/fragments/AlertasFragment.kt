@@ -198,12 +198,12 @@ class AlertasFragment : BaseBottomNavFragment() {
             Triple(consultaAlertas.await(), consultaStock.await(), consultaLotes.await())
         }
 
-    private fun cargarAlertas(silenciosa: Boolean = false) {
+    private fun cargarAlertas(silenciosa: Boolean = false, forzar: Boolean = false) {
         val main = activity as? MainActivity ?: return
         val granjaId = main.obtenerGranjaSeleccionadaId()
         val galponId = main.obtenerGalponSeleccionadoId()
         val alcance = granjaId to galponId
-        if (silenciosa && cargaAlertas?.isActive == true && alcanceCarga == alcance) return
+        if (!forzar && silenciosa && cargaAlertas?.isActive == true && alcanceCarga == alcance) return
         cargaAlertas?.cancel()
         if (alcanceCarga != alcance) {
             alertas = emptyList()
@@ -250,23 +250,20 @@ class AlertasFragment : BaseBottomNavFragment() {
                 throw e
             } catch (e: Exception) {
                 if (!silenciosa && !cacheMostrada && _binding != null) {
-                    Toast.makeText(
-                        requireContext(),
-                        "No se pudieron cargar las alertas",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(requireContext(), "No se pudieron cargar las alertas", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
     private fun actualizarResumen() {
-        val activas = alertas.count { !estaCerrada(it) } + alertasStock.size
+        val alertasActivas = alertas.filterNot { estaCerrada(it) }
+        val activas = alertasActivas.size + alertasStock.size
         val historial = alertas.count { estaCerrada(it) }
-        val criticas = alertas.count {
+        val criticas = alertasActivas.count {
             it.criticidad.equals("alta", true) || it.criticidad.equals("critica", true)
         } + alertasStock.size
-        val advertencias = (activas - criticas).coerceAtLeast(0)
+        val advertencias = activas - criticas
 
         binding.tvBadgeActivas.text = activas.toString()
         binding.tvBadgeActivas.visibility =
@@ -477,16 +474,6 @@ class AlertasFragment : BaseBottomNavFragment() {
         encabezado.addView(crearBadgeEstadoAlerta(alerta.estado))
         tarjeta.addView(encabezado)
         tarjeta.addView(texto(etiquetaTipoAlerta(alerta.tipo), 16f, "#111111", true, 8))
-        tarjeta.addView(
-            texto(
-                "Escalada a: ${alerta.escalado_a?.nombre_completo?.takeIf { it.isNotBlank() } ?: "Usuario no disponible"}",
-                12f, "#111111", true, 6
-            ))
-        tarjeta.addView(
-            texto(
-                "Responsable que aceptó: ${alerta.responsable?.nombre_completo?.takeIf { it.isNotBlank() } ?: "Sin aceptación registrada"}",
-                12f, "#111111", false, 5
-            ))
         alerta.fecha_creacion?.takeIf { it.isNotBlank() }?.let {
             tarjeta.addView(
                 texto(
@@ -543,6 +530,7 @@ class AlertasFragment : BaseBottomNavFragment() {
         alerta.mensaje?.takeIf { it.isNotBlank() }?.let {
             tarjeta.addView(texto(it, 12f, "#111111", false, 7))
         }
+        agregarTrazabilidad(tarjeta, alerta)
         if (alerta.estado == "cerrada") {
             alerta.accion_correctiva?.takeIf { it.isNotBlank() }?.let {
                 tarjeta.addView(texto("Acción correctiva: $it", 12f, "#111111", false, 8))
@@ -665,13 +653,6 @@ class AlertasFragment : BaseBottomNavFragment() {
             )
         )
 
-        // En el historial, el responsable va justo debajo del motivo.
-        if (alerta.estado.equals("cerrada", ignoreCase = true)) {
-            val responsable = alerta.responsable?.nombre_completo?.takeIf { it.isNotBlank() }
-                ?: "Responsable no registrado"
-            card.addView(texto("Atendida por: $responsable", 12f, "#111111", true, 6))
-        }
-
         alerta.fecha_creacion?.takeIf { it.isNotBlank() }?.let {
             card.addView(texto("Generada: ${formatearFechaAlerta(it)}", 11f, "#111111", false, 5))
         }
@@ -691,6 +672,8 @@ class AlertasFragment : BaseBottomNavFragment() {
                 )
             )
         }
+
+        agregarTrazabilidad(card, alerta)
 
         if (alerta.estado.equals("cerrada", ignoreCase = true)) {
             alerta.accion_correctiva?.takeIf { it.isNotBlank() }?.let {
@@ -765,19 +748,34 @@ class AlertasFragment : BaseBottomNavFragment() {
             }
             botones.addView(btnAccion)
             card.addView(botones)
-            if (confirmada) {
-                val responsable = alerta.responsable?.nombre_completo?.takeIf { it.isNotBlank() }
-                card.addView(
-                    texto(
-                        if (responsable != null) "Lectura confirmada por: $responsable"
-                        else "Lectura confirmada · En proceso",
-                        11f, "#176747", false, 6
-                    )
-                )
-            }
+
         }
 
         return card
+    }
+
+    private fun agregarTrazabilidad(card: LinearLayout, alerta: AlertaResponse) {
+        card.addView(View(requireContext()).apply {
+            setBackgroundColor(ColoresAdaptativos.texto(requireContext(), "#5D6862"))
+            alpha = 0.25f
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(12); bottomMargin = dp(3) }
+        })
+        fun fila(contenido: String) {
+            card.addView(texto(contenido, 12f, "#5D6862", false, 5).apply {
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                val icono = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_person_outline)?.mutate()
+                icono?.setBounds(0, 0, dp(16), dp(16))
+                icono?.setTint(currentTextColor)
+                setCompoundDrawablesRelative(icono, null, null, null)
+                compoundDrawablePadding = dp(6)
+            })
+        }
+        val responsable = alerta.responsable?.nombre_completo?.takeIf { it.isNotBlank() }
+        fila("Responsable: ${responsable ?: alerta.responsable_id?.let { "Usuario #$it" } ?: "Sin asignar"}")
+        val escalado = alerta.escalado_a?.nombre_completo?.takeIf { it.isNotBlank() }
+        if (escalado != null || alerta.escalado_a_id != null) {
+            fila("Escalada a: ${escalado ?: "Usuario #${alerta.escalado_a_id}"}")
+        }
     }
 
     private fun fechaEncabezado(fecha: String?): String {
@@ -826,6 +824,7 @@ class AlertasFragment : BaseBottomNavFragment() {
                 if (_binding != null) {
                     actualizarResumen()
                     mostrarLista()
+                    cargarAlertas(silenciosa = true, forzar = true)
                 }
                 if (isAdded) Toast.makeText(
                     requireContext(),
@@ -884,119 +883,11 @@ class AlertasFragment : BaseBottomNavFragment() {
 
     private fun mostrarDialogCerrar(alerta: AlertaResponse) {
         val context = requireContext()
-        val tarjeta = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(18))
-            background = roundedBackground(
-                ColoresAdaptativos.superficie(requireContext(), "#FFFFFF"),
-                Color.parseColor("#D8E7DE"),
-                20
-            )
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        tarjeta.addView(texto("AVISENS · ALERTAS", 10f, "#176747", true))
-        tarjeta.addView(texto("Cerrar alerta", 21f, "#183C2E", true, 5))
-        tarjeta.addView(
-            texto(
-                "Registra la acción correctiva realizada antes de cerrar esta alerta.",
-                13f,
-                "#66756D",
-                false,
-                5
-            )
-        )
-
-
-        tarjeta.addView(texto("Acción correctiva (obligatoria)", 12f, "#183C2E", true, 15))
-        val input = EditText(context).apply {
-            hint = "Ej. Se ajustó la ventilación y se verificó la lectura."
-            inputType = InputType.TYPE_CLASS_TEXT or
-                    InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                    InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            maxLines = 5
-            gravity = Gravity.TOP or Gravity.START
-            textSize = 15f
-            setTextColor(
-                androidx.core.content.ContextCompat.getColor(
-                    context,
-                    R.color.adaptive_text_183c2e
-                )
-            )
-            setHintTextColor(ColoresAdaptativos.texto(requireContext(), "#8A9890"))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = roundedBackground(
-                ColoresAdaptativos.superficie(requireContext(), "#FFFFFF"),
-                Color.parseColor("#BFD6C7"),
-                10
-            )
-        }
-        tarjeta.addView(
-            input,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(112)
-            ).apply { topMargin = dp(7) }
-        )
-
-        val filaBotones = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val botonCancelar = MaterialButton(context).apply {
-            text = "Cancelar"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.cancel_text))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                androidx.core.content.ContextCompat.getColor(
-                    context,
-                    R.color.cancel_background
-                )
-            )
-            strokeWidth = dp(1)
-            strokeColor = android.content.res.ColorStateList.valueOf(
-                androidx.core.content.ContextCompat.getColor(
-                    context,
-                    R.color.cancel_stroke
-                )
-            )
-            cornerRadius = dp(10)
-            minWidth = 0
-            minHeight = 0
-            insetTop = 0
-            insetBottom = 0
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-        }
-        val botonConfirmar = MaterialButton(context).apply {
-            text = "Confirmar cierre"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            backgroundTintList =
-                android.content.res.ColorStateList.valueOf(Color.parseColor("#176747"))
-            cornerRadius = dp(10)
-            minWidth = 0
-            minHeight = 0
-            insetTop = 0
-            insetBottom = 0
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginStart = dp(8)
-            }
-        }
-        filaBotones.addView(botonCancelar)
-        filaBotones.addView(botonConfirmar)
-        tarjeta.addView(
-            filaBotones,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(16) }
-        )
+        val formulario = com.project.avisensandroid.databinding.DialogCerrarAlertaBinding.inflate(layoutInflater)
+        val tarjeta = formulario.root
+        val input = formulario.alertaAccionCorrectiva
+        val botonCancelar = formulario.alertaCancelar
+        val botonConfirmar = formulario.alertaConfirmar
 
         val dialog = Dialog(context)
         dialog.setContentView(tarjeta)
@@ -1076,13 +967,8 @@ class AlertasFragment : BaseBottomNavFragment() {
                     pintarTabs()
                     mostrarLista()
                     // Sincronizar nuevamente con el servidor después del cierre.
-                    cargarAlertas()
+                    cargarAlertas(silenciosa = true, forzar = true)
                 }
-                Toast.makeText(
-                    requireContext(),
-                    "Alerta cerrada correctamente.",
-                    Toast.LENGTH_LONG
-                ).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1128,17 +1014,13 @@ class AlertasFragment : BaseBottomNavFragment() {
             if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
             adapter.notifyDataSetChanged()
         }
-
         val carga = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 try {
                     val r = RetrofitClient.apiCache.listarUsuarios(page = 1, limit = 100)
-                    if (r.isSuccessful && dialog.isShowing) pintar(
-                        r.body()?.data.orEmpty().filter { it.activo })
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
+                    if (r.isSuccessful && dialog.isShowing) pintar(r.body()?.data.orEmpty().filter { it.activo })
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { }
                 val r = RetrofitClient.api.listarUsuarios(page = 1, limit = 100)
                 check(r.isSuccessful) { "Código ${r.code()}" }
                 if (dialog.isShowing) {
@@ -1165,12 +1047,7 @@ class AlertasFragment : BaseBottomNavFragment() {
             try {
                 val response = RetrofitClient.api.escalarAlerta(alertaId, usuarioId)
                 if (!response.isSuccessful) throw IllegalStateException("Código ${response.code()}")
-                Toast.makeText(
-                    requireContext(),
-                    "Alerta escalada correctamente",
-                    Toast.LENGTH_SHORT
-                ).show()
-                cargarAlertas()
+                cargarAlertas(silenciosa = true, forzar = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -39,6 +39,8 @@ class BodegaFragment : BaseBottomNavFragment() {
     private val binding get() = _binding!!
 
     private var cargando = false
+    private var cargaBodega: kotlinx.coroutines.Job? = null
+    private var generacionCarga = 0L
     private var datosMostrados = false
     private var ultimosInsumos: List<InsumoResponse>? = null
 
@@ -144,18 +146,21 @@ class BodegaFragment : BaseBottomNavFragment() {
         }
     }
 
-    fun actualizarSilenciosamente() {
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
 
         if (_binding != null && isAdded) {
-            cargarDatosBodega(silenciosa = true)
+            cargarDatosBodega(silenciosa = true, forzar = forzar)
         }
     }
 
     private fun cargarDatosBodega(
-        silenciosa: Boolean = false
+        silenciosa: Boolean = false,
+        forzar: Boolean = false
     ) {
 
-        if (cargando || _binding == null) return
+        if (_binding == null || (cargando && !forzar)) return
+        val generacion = ++generacionCarga
+        cargaBodega?.cancel()
 
         val activity = requireActivity() as MainActivity
 
@@ -180,7 +185,7 @@ class BodegaFragment : BaseBottomNavFragment() {
         binding.txtSinInsumos.text =
             "No hay insumos registrados"
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        cargaBodega = viewLifecycleOwner.lifecycleScope.launch {
 
             val indicador = launch {
 
@@ -221,6 +226,7 @@ class BodegaFragment : BaseBottomNavFragment() {
                             RetrofitClient.apiCache
                         )
 
+                        if (generacion != generacionCarga || _binding == null) return@launch
                         mostrarInsumos(locales)
 
                         datosMostrados = true
@@ -241,6 +247,7 @@ class BodegaFragment : BaseBottomNavFragment() {
 
                 val insumos = remoto.await().getOrThrow()
 
+                if (generacion != generacionCarga || _binding == null) return@launch
                 mostrarInsumos(insumos)
 
                 datosMostrados = true
@@ -256,6 +263,7 @@ class BodegaFragment : BaseBottomNavFragment() {
             } catch (e: Exception) {
 
                 if (
+                    generacion == generacionCarga &&
                     !silenciosa &&
                     !datosMostrados &&
                     _binding != null &&
@@ -281,10 +289,10 @@ class BodegaFragment : BaseBottomNavFragment() {
 
                 indicador.cancel()
 
-                cargando = false
-
-                _binding?.progressInsumos?.visibility =
-                    View.GONE
+                if (generacion == generacionCarga) {
+                    cargando = false
+                    _binding?.progressInsumos?.visibility = View.GONE
+                }
             }
         }
     }
@@ -1199,16 +1207,12 @@ class BodegaFragment : BaseBottomNavFragment() {
 
                     if (isAdded) {
 
-                        Toast.makeText(
-                            requireContext(),
-                            "Entrada registrada",
-                            Toast.LENGTH_SHORT
-                        ).show()
 
                         dialog.dismiss()
 
                         cargarDatosBodega(
-                            silenciosa = true
+                            silenciosa = true,
+                            forzar = true
                         )
                     }
 
@@ -1434,6 +1438,9 @@ class BodegaFragment : BaseBottomNavFragment() {
     }
 
     override fun onDestroyView() {
+        generacionCarga++
+        cargaBodega?.cancel()
+        cargaBodega = null
 
         animacionesStock.values.forEach {
             it.cancel()

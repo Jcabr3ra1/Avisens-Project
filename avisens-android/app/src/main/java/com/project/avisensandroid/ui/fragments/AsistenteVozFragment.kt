@@ -451,7 +451,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
                 // capacidades actuales del asistente.
                 if (!esConsultaAdmitidaHu11(texto)) {
                     mostrarRespuestaHu11(
-                        "No estoy segura de haber entendido. Inténtalo de nuevo."
+                        "No estoy configurada para responder a esa pregunta. Puedo ayudarte a consultar la temperatura, la humedad, el estado ambiental y las alertas de tu galpón. ¿Qué deseas consultar?"
                     )
                     return@launch
                 }
@@ -548,7 +548,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         val consulta = normalizarConsulta(texto)
         val terminos = listOf(
             "temperatura", "calor", "grados", "humedad", "humedo",
-            "ambiente", "ambiental", "como esta", "condiciones",
+            "ambiente", "ambiental", "como esta el galpon", "condiciones del galpon",
             "estado del galpon", "alerta", "alarmas", "emergencia",
             "amoniaco", "co2", "dioxido de carbono"
         )
@@ -559,7 +559,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         val consulta = normalizarConsulta(texto)
         val pideAlertas = listOf("alerta", "alarmas", "emergencia").any { it in consulta }
         val pideAmbiente =
-            listOf("como esta", "estado del galpon", "ambiente", "condiciones del galpon")
+            listOf("como esta el galpon", "estado del galpon", "ambiente", "condiciones del galpon")
                 .any { it in consulta }
         if (!pideAlertas && !pideAmbiente) return null
 

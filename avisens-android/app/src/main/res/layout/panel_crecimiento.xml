@@ -10,7 +10,6 @@
 
     <TextView
         android:id="@+id/ciclo"
-
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -28,10 +27,10 @@
 
         <TextView
             android:id="@+id/estadoCurva"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:lineSpacingExtra="2dp"
             android:text="Consultando curva…"
             android:textColor="@color/text_primary"
             android:textSize="14sp" />
@@ -40,29 +39,28 @@
             android:id="@+id/metrica"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
+            android:layout_marginTop="10dp" />
 
         <com.project.avisensandroid.ui.fragments.GraficaCrecimiento
             android:id="@+id/grafica"
             android:layout_width="match_parent"
             android:layout_height="220dp"
-            android:layout_marginTop="8dp" />
+            android:layout_marginTop="10dp" />
 
         <TextView
             android:id="@+id/detalleCurva"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="3dp"
             android:textColor="@color/text_primary"
             android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/reintentar"
-
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:fontFamily="sans-serif"
             android:insetTop="0dp"
             android:insetBottom="0dp"
@@ -86,14 +84,17 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="sans-serif"
             android:text="Simular fecha de salida"
             android:textColor="@color/text_primary"
-            android:textSize="17sp" />
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="2dp"
             android:text="Estima el peso, la conversión y el alimento sin modificar el plan actual."
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
@@ -102,41 +103,42 @@
             android:id="@+id/avisoSimGuia"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="2dp"
             android:text="Se necesitan tres pesajes en días distintos."
             android:textColor="@color/text_primary"
-
             android:textSize="13sp" />
 
         <TextView
             android:id="@+id/etapas"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="3dp"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:visibility="gone" />
 
         <EditText
             android:id="@+id/diaSimulado"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_guia_input"
             android:hint="Día de salida (1–100)"
+            android:importantForAutofill="no"
             android:inputType="number"
             android:padding="12dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/guia_64736b"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/simular"
-
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:enabled="false"
             android:fontFamily="sans-serif"
             android:insetTop="0dp"
@@ -146,15 +148,16 @@
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold"
+            android:visibility="gone"
             app:backgroundTint="@color/green_button"
             app:cornerRadius="9dp" />
 
         <TextView
             android:id="@+id/resultadoSim"
-
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="3dp"
             android:textColor="@color/text_primary"
             android:textSize="14sp" />
     </LinearLayout>
@@ -177,6 +180,8 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="2dp"
             android:text="Exporta los datos disponibles del lote seleccionado."
             android:textColor="@color/text_primary"
             android:textSize="14sp" />
@@ -185,7 +190,7 @@
             android:id="@+id/pdfReporte"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="Reporte imprimible / PDF"
@@ -202,7 +207,7 @@
             android:id="@+id/comparar"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="Comparar con otro lote"
@@ -219,7 +224,7 @@
             android:id="@+id/csv"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="CSV Crecimiento"
@@ -236,7 +241,7 @@
             android:id="@+id/csvAlimento"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="CSV Alimentación"

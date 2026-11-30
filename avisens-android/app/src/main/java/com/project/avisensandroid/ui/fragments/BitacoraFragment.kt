@@ -97,10 +97,6 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
 
         configurarBottomNav(R.id.nav_bitacora)
-        // Animar el título solo al crear la vista, nunca durante el refresco.
-        (binding.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
-            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
-        }
         animarPestanaBitacora(binding.tabsBitacora, 0)
         binding.tabPesajes.setOnClickListener { abrirPestanaBitacora(BitacoraPesajesFragment(), 0) }
 
@@ -132,9 +128,9 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
     }
 
-    fun actualizarSilenciosamente() {
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
         if (_binding != null && isAdded) {
-            cargarBitacora(silenciosa = true)
+            cargarBitacora(silenciosa = true, forzar = forzar)
         }
     }
 
@@ -143,9 +139,10 @@ class BitacoraFragment : BaseBottomNavFragment() {
     // ============================================================
 
     private fun cargarBitacora(
-        silenciosa: Boolean = false
+        silenciosa: Boolean = false,
+        forzar: Boolean = false
     ) {
-        if (silenciosa && cargaJob?.isActive == true) return
+        if (!forzar && silenciosa && cargaJob?.isActive == true) return
         cargaJob?.cancel()
         cargaJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -481,10 +478,12 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
         if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
             binding.btnRegistrarEvento.visibility = View.GONE
-            contenedor.addView(EstadoVacio.crear(contenedor, R.drawable.ic_nav_moderno_bitacora,
+            contenedor.addView(
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bitacora,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario.").apply { tag = "mortalidad:sinGalpon" })
-            entradaTarjetas.mostrar(contenedor.getChildAt(contenedor.childCount - 1), "mortalidad:sinGalpon")
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                ).apply { tag = "mortalidad:sinGalpon" })
             return
         }
         val sinFiltros =
@@ -497,13 +496,12 @@ class BitacoraFragment : BaseBottomNavFragment() {
             contenedor.addView(
                 EstadoVacio.crear(
                     contenedor, R.drawable.ic_nav_bitacora,
-                if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
-                if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
-                if (puedeCrear) "+ Registrar evento" else null,
-                if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
+                    if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
+                    if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
+                    if (puedeCrear) "+ Registrar evento" else null,
+                    if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
+                )
             )
-            )
-            entradaTarjetas.mostrar(contenedor.getChildAt(contenedor.childCount - 1), "mortalidad:vacio")
             return
         }
 
@@ -571,8 +569,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
         val contexto = requireContext()
 
         val tarjeta = LinearLayout(contexto).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
 
             background = ContextCompat.getDrawable(
                 contexto,
@@ -599,7 +596,12 @@ class BitacoraFragment : BaseBottomNavFragment() {
         val detalles = LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
         }
-        tarjeta.addView(
+        val filaContenido = LinearLayout(contexto).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tarjeta.addView(filaContenido, LinearLayout.LayoutParams(-1, -2))
+        filaContenido.addView(
             detalles,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -701,10 +703,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
         // 3. USUARIO QUE REALIZÓ EL REGISTRO
         // --------------------------------------------------------
 
-        agregarDetalle(
-            "Registró",
-            "Usuario #${registro.usuario_id}"
-        )
+        // El autor se muestra en el pie de la tarjeta.
 
         // --------------------------------------------------------
         // 4. CAUSA PROBABLE
@@ -764,7 +763,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
                 ampliar, android.widget.FrameLayout.LayoutParams(
                     dp(26), dp(26), Gravity.BOTTOM or Gravity.END
                 ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
-            tarjeta.addView(miniatura, LinearLayout.LayoutParams(dp(90), dp(90)).apply {
+            filaContenido.addView(miniatura, LinearLayout.LayoutParams(dp(90), dp(90)).apply {
                 marginStart = dp(12)
             })
             viewLifecycleOwner.lifecycleScope.launch {
@@ -832,6 +831,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
             }
         }
 
+        tarjeta.agregarAutorRegistro(registro.usuario_id)
         binding.containerRegistros.addView(tarjeta)
         entradaTarjetas.mostrar(tarjeta, "mortalidad:${registro.id}")
     }

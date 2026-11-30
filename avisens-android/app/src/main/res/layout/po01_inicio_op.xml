@@ -288,12 +288,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcTemperaturaInicio"
                                 android:layout_width="match_parent"
@@ -358,11 +352,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcHumedadInicio"
@@ -433,12 +422,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcCalidadAireInicio"
                                 android:layout_width="match_parent"
@@ -504,12 +487,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcLuminosidadInicio"
@@ -583,12 +560,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcPesoInicio"
                                 android:layout_width="match_parent"
@@ -656,12 +627,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcNivelAguaInicio"
@@ -733,12 +698,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcCo2Inicio"
                                 android:layout_width="match_parent"
@@ -804,12 +763,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcAmoniacoInicio"

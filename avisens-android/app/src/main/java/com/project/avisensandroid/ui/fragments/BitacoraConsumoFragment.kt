@@ -40,6 +40,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
     private var fechaFiltro = 0
     private var ultimos = emptyList<ConsumoDiarioResponse>()
     private var lotesUltimos = emptySet<Int>()
+    private var nombresGalponPorLote = emptyMap<Int, String>()
     private fun coincideFecha(fecha: String): Boolean {
         if (fechaFiltro == 0) return true
         val hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota"))
@@ -53,7 +54,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
     }
 
     private fun configurarFiltros() {
-        consulta = ""; fechaFiltro = 0; ultimos = emptyList(); lotesUltimos = emptySet()
+        consulta = ""; fechaFiltro = 0; ultimos = emptyList(); lotesUltimos = emptySet(); nombresGalponPorLote = emptyMap()
         binding.fechaConsumo.adapter = FiltroSpinnerAdapter(
             requireContext(),
             listOf("Todas las fechas", "Hoy", "Ayer", "Últimos 7 días", "Últimos 30 días")
@@ -108,10 +109,6 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
 
         val activity = requireActivity() as MainActivity
         configurarBottomNav(R.id.nav_bitacora)
-        // Animar el título solo al crear la vista, nunca durante el refresco.
-        (binding.tabsBitacora.parent as? android.view.ViewGroup)?.getChildAt(0)?.let { titulo ->
-            AnimacionesTarjetas().mostrar(titulo, "titulo_apartado", true)
-        }
         animarPestanaBitacora(binding.tabsBitacora, 3)
         binding.tabPesajes.setOnClickListener { abrirPestanaBitacora(BitacoraPesajesFragment(), 3) }
 
@@ -124,7 +121,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     com.project.avisensandroid.controller.Hu56OfflineQueue.registros(requireContext())
                         .toString()
                 if (actual != anterior) {
-                    anterior = actual; cargarConsumos()
+                    anterior = actual; cargarConsumos(forzar = true)
                 }
                 kotlinx.coroutines.delay(1500)
             }
@@ -145,8 +142,8 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         }
     }
 
-    fun actualizarSilenciosamente() {
-        if (_binding != null && isAdded) cargarConsumos()
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
+        if (_binding != null && isAdded) cargarConsumos(forzar)
     }
 
     private var dialogConsumo: android.app.Dialog? = null
@@ -206,10 +203,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         val guardar = formulario.findViewById<View>(R.id.btnGuardarEvento)
         guardar.isEnabled = false
         guardar.setOnClickListener {
-            if (lotes.selectedItemPosition !in ids.indices ||
+            if (ids.size != 1 ||
                 activity.obtenerGalponSeleccionadoId() != galpon ||
                 activity.obtenerGranjaSeleccionadaId() != granja) {
-                Toast.makeText(c, "Revisa el galpón y el lote seleccionado", Toast.LENGTH_LONG).show()
+                Toast.makeText(c, "No hay un ciclo activo único para el galpón seleccionado", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             val a = alimento.text.toString().replace(',', '.').toDoubleOrNull()
@@ -226,7 +223,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     .show(); return@setOnClickListener
             }
             val request = com.project.avisensandroid.model.CreateConsumoDiarioRequest(
-                ids[lotes.selectedItemPosition],
+                ids.single(),
                 dia,
                 alimento_kg = a,
                 agua_litros = w
@@ -248,16 +245,9 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                 request,
                 insumoId = if ((a ?: 0.0) > 0) insumo?.id else null
             )
-            Toast.makeText(
-                c,
-                if (!ok) "No se pudo guardar" else if (com.project.avisensandroid.controller.OfflineCache.hayInternet(
-                        c
-                    )
-                ) "Enviando registro automáticamente" else "Registro guardado sin conexión",
-                Toast.LENGTH_LONG
-            ).show()
+            if (!ok) Toast.makeText(c, "No se pudo guardar", Toast.LENGTH_LONG).show()
             if (ok) {
-                dialog.dismiss(); cargarConsumos()
+                dialog.dismiss(); cargarConsumos(forzar = true)
             }
         }
         dialog.show()
@@ -294,7 +284,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                 selector.setSelection(alimentos.indexOfFirst { it.id == alimentoPrevio } + 1)
             }
             suspend fun cargar(local: Boolean) = coroutineScope {
-                val lotesDef = async { activity.obtenerIdsLotesDeGalponSeleccionado(local).toList() }
+                val lotesDef = async { activity.obtenerIdsLotesActivosDeGalponSeleccionado(local).toList() }
                 val alimentosDef = async { consultarInsumos(if (local) RetrofitClient.apiCache else RetrofitClient.api) }
                 val nuevosIds = lotesDef.await()
                 val nuevosAlimentos = alimentosDef.await()
@@ -307,7 +297,11 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                 try { cargar(true) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { /* Sin copia completa. */ }
-                try { cargar(false); confirmado = true }
+                try {
+                    if (com.project.avisensandroid.controller.OfflineCache.hayInternet(c)) cargar(false) else cargar(true)
+                    confirmado = true
+                    if (ids.size != 1 && dialog.isShowing) Toast.makeText(c, if (ids.isEmpty()) "No hay un ciclo activo en el galpón" else "Hay varios lotes activos. Consulta al propietario.", Toast.LENGTH_LONG).show()
+                }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
                     if (dialog.isShowing) {
@@ -317,7 +311,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     }
                 }
             } finally {
-                if (dialog.isShowing) guardar.isEnabled = confirmado && ids.isNotEmpty() &&
+                if (dialog.isShowing) guardar.isEnabled = confirmado && ids.size == 1 &&
                     activity.obtenerGalponSeleccionadoId() == galpon && activity.obtenerGranjaSeleccionadaId() == granja
             }
         }
@@ -327,8 +321,9 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         }
     }
 
-    private fun cargarConsumos() {
-        if (cargaJob?.isActive == true) return
+    private fun cargarConsumos(forzar: Boolean = false) {
+        if (_binding == null || (!forzar && cargaJob?.isActive == true)) return
+        if (forzar) cargaJob?.cancel()
         cargaJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val activity = requireActivity() as MainActivity
@@ -337,13 +332,30 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     mostrarRegistros(emptyList())
                     return@launch
                 }
-                var copiaMostrada = false
+                var copiaMostrada = datosCargados
                 for (soloCache in listOf(true, false)) {
+                    if (soloCache && datosCargados) continue
                     val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
                     try {
-                        val (consumos, idsLotes) = coroutineScope {
+                        val (consumos, nombresLotes) = coroutineScope {
                             val lotesJob =
-                                async { activity.obtenerIdsLotesDeGalponSeleccionado(soloCache) }
+                                async {
+                                    val nombres = mutableMapOf<Int, String>()
+                                    var pagina = 1
+                                    do {
+                                        val response = api.listarLotes(pagina, 100)
+                                        check(response.isSuccessful) { "Error de lotes: ${response.code()}" }
+                                        val body = checkNotNull(response.body()) { "Sin datos de lotes" }
+                                        body.data.forEach { lote ->
+                                            val galpon = lote.galpon
+                                            if (galpon != null && galpon.id == galponId) {
+                                                nombres[lote.id] = galpon.nombre.trim().ifBlank { "Galpón $galponId" }
+                                            }
+                                        }
+                                        pagina++
+                                    } while (pagina <= body.meta.totalPages)
+                                    nombres.toMap()
+                                }
                             val consumosJob = async {
                                 val datos = mutableListOf<ConsumoDiarioResponse>()
                                 var pagina = 1
@@ -361,9 +373,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                             consumosJob.await() to lotesJob.await()
                         }
                         if (_binding != null && activity.obtenerGalponSeleccionadoId() == galponId) {
+                            nombresGalponPorLote = nombresLotes
                             mostrarRegistros(
-                                consumos.filter { it.lote_id in idsLotes },
-                                idsLotes.toSet()
+                                consumos.filter { it.lote_id in nombresLotes },
+                                nombresLotes.keys
                             )
                         }
 
@@ -389,6 +402,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         }
     }
 
+    fun actualizarColaVisible() {
+        if (_binding != null && datosCargados) mostrarRegistros(ultimos, lotesUltimos)
+    }
+
     private fun mostrarRegistros(
         datosOriginales: List<ConsumoDiarioResponse>,
         ids: Set<Int> = emptySet()
@@ -399,6 +416,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             coincideFecha(it.fecha) && listOf(
                 it.fecha,
                 it.lote?.codigo.orEmpty(),
+                nombresGalponPorLote[it.lote_id].orEmpty(),
                 it.tipo_alimento?.nombre.orEmpty(),
                 it.alimento_kg.toString(),
                 it.agua_litros.toString()
@@ -409,20 +427,13 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
             firmaRegistros = null
             (binding.btnRegistrarConsumo.parent as View).visibility = View.GONE
-            if (contenedor.findViewWithTag<View>("consumo:sinGalpon") == null) {
-                contenedor.removeAllViews()
-                val tarjeta = EstadoVacio.crear(
-                    contenedor, R.drawable.ic_nav_moderno_bodega,
+            contenedor.removeAllViews()
+            contenedor.addView(EstadoVacio.crear(contenedor, R.drawable.ic_nav_moderno_bodega,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
-                ).apply { tag = "consumo:sinGalpon" }
-                contenedor.addView(tarjeta)
-                entradaTarjetas.comenzar()
-                entradaTarjetas.mostrar(tarjeta, "consumo:sinGalpon")
-            }
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."))
             return
         }
-        val pendientes = com.project.avisensandroid.controller.Hu56OfflineQueue.registros(c)
+        val pendientes = com.project.avisensandroid.controller.Hu56OfflineQueue.registrosVisibles(c)
             .filter { it.optString("tipo") == "consumo" && it.optString("estado") != "SINCRONIZADO" }
             .mapNotNull { item ->
                 val datos =
@@ -435,7 +446,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                 ) item to datos else null
             }
         val firmaNueva =
-            registros.toString() + pendientes.toString() + ids.toString() + consulta + fechaFiltro
+            registros.toString() + pendientes.toString() + ids.toString() + nombresGalponPorLote.toString() + consulta + fechaFiltro
         if (firmaRegistros == firmaNueva) return
         firmaRegistros = firmaNueva
         entradaTarjetas.comenzar()
@@ -457,7 +468,6 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     if (puedeCrear) ({ registrarConsumo(requireActivity() as MainActivity); Unit }) else null
                 )
             )
-            entradaTarjetas.mostrar(contenedor.getChildAt(contenedor.childCount - 1), "consumo:vacio")
         }
         dias.forEach { dia ->
             contenedor.addView(TextView(c).apply {
@@ -486,31 +496,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             )
             pendientes.filter { it.second.optString("fecha").take(10) == dia }
                 .forEach { (item, datos) ->
-                    val tarjeta = TextView(c).apply {
-                        text =
-                            "Lote ${datos.optInt("lote_id")}\n" + when (item.optString("estado")) {
-                                "ERROR" -> "Registro rechazado: ${item.optString("error")}"
-                                "ERROR_STOCK" -> "Consumo guardado; descuento rechazado: ${
-                                    item.optString(
-                                        "error"
-                                    )
-                                }"
-
-                                "REVISAR_STOCK" -> "Consumo guardado; descuento por confirmar"
-                                "REVISAR" -> "Envío por confirmar; no repetir el registro. ${
-                                    item.optString(
-                                        "error"
-                                    )
-                                }"
-
-                                else -> "Pendiente de sincronización automática"
-                            }
-                        setTextColor(resources.getColor(R.color.text_primary, c.theme))
-                        setPadding(dp(14), dp(12), dp(14), dp(12))
-                        setBackgroundResource(R.drawable.bg_bitacora_card)
-                        layoutParams =
-                            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-                    }
+                    val tarjeta = TarjetaRegistroPendiente.crear(
+                        contenedor, item, datos,
+                        nombresGalponPorLote[datos.optInt("lote_id")] ?: "Galpón no disponible"
+                    )
                     contenedor.addView(tarjeta)
                     entradaTarjetas.mostrar(tarjeta, "pendiente:${item.optString("id")}")
                 }
@@ -546,9 +535,9 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         }
 
         val lote = TextView(requireContext()).apply {
-            text = consumo.lote?.codigo ?: "Lote ${consumo.lote_id}"
+            text = nombresGalponPorLote[consumo.lote_id] ?: "Galpón no disponible"
             setTextColor(resources.getColor(R.color.text_primary, requireContext().theme))
-            textSize = 12f
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -593,6 +582,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             ).apply { topMargin = dp(4) }
         })
 
+        card.agregarAutorRegistro(consumo.usuario_id)
         return card
     }
 

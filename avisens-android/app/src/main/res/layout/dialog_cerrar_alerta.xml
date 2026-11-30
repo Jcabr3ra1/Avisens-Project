@@ -1,0 +1,116 @@
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_cierre_alerta"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="18dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:text="AVISENS · ALERTAS"
+        android:textColor="@color/adaptive_text_176747"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:fontFamily="sans-serif-medium"
+        android:text="Cerrar alerta"
+        android:textColor="@color/adaptive_text_183c2e"
+        android:textSize="21sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:fontFamily="sans-serif-medium"
+        android:text="Registra la acción correctiva realizada antes de cerrar esta alerta."
+        android:textColor="@color/refactor_dialog_descripcion"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="15dp"
+        android:fontFamily="sans-serif-medium"
+        android:text="Acción correctiva (obligatoria)"
+        android:textColor="@color/adaptive_text_183c2e"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/alertaAccionCorrectiva"
+        android:layout_width="match_parent"
+        android:layout_height="112dp"
+        android:layout_marginTop="7dp"
+        android:background="@drawable/bg_input_cierre_alerta"
+        android:gravity="top|start"
+        android:hint="Ej. Se ajustó la ventilación y se verificó la lectura."
+        android:importantForAutofill="no"
+        android:inputType="textCapSentences|textMultiLine"
+        android:maxLines="5"
+        android:minLines="3"
+        android:padding="12dp"
+        android:textColor="@color/adaptive_text_183c2e"
+        android:textColorHint="@color/refactor_dialog_hint"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/alertaCancelar"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="Cancelar"
+            android:textAllCaps="false"
+            android:textColor="@color/cancel_text"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/cancel_background"
+            app:cornerRadius="9dp"
+            app:strokeColor="@color/cancel_stroke"
+            app:strokeWidth="1dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/alertaConfirmar"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="Confirmar cierre"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="#176747"
+            app:cornerRadius="9dp"
+            app:strokeColor="@color/cancel_stroke"
+            app:strokeWidth="0dp" />
+    </LinearLayout>
+</LinearLayout>
