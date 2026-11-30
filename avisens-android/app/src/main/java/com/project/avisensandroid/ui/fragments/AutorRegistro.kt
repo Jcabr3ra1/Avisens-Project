@@ -1,6 +1,9 @@
 package com.project.avisensandroid.ui.fragments
 
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -32,8 +35,16 @@ internal fun LinearLayout.agregarAutorRegistro(usuarioId: Int) {
         val nombre = if (usuarioId > 0 && UserSession.userId(ctx) == usuarioId) {
             UserSession.name(ctx).trim().takeIf { it.isNotBlank() && it != "Usuario" }
         } else null
-        text =
-            "Registrado por: ${nombre ?: if (usuarioId > 0) "Usuario #$usuarioId" else "No disponible"}"
+        val autor = nombre ?: if (usuarioId > 0) "Usuario #$usuarioId" else "No disponible"
+        val prefijo = "Registrado por: "
+        text = SpannableString(prefijo + autor).apply {
+            setSpan(
+                StyleSpan(Typeface.BOLD),
+                prefijo.length,
+                length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
         textSize = 12f
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setTextColor(color)

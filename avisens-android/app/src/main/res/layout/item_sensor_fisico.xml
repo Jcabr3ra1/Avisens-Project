@@ -45,7 +45,7 @@
         android:textColor="@color/text_primary"
         android:textSize="14sp"
         android:textStyle="bold"
-        tools:text="Temperatura" />
+        tools:text="Temperatura-1" />
 
     <TextView
         android:id="@+id/codigoSensor"
@@ -54,8 +54,7 @@
         android:gravity="center"
         android:textColor="@color/text_secondary"
         android:textSize="11sp"
-        android:visibility="gone"
-        tools:text="TEMP-02" />
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/estadoSensor"

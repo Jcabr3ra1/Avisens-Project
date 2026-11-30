@@ -519,27 +519,42 @@ class InicioFragment : BaseBottomNavFragment() {
 
     private suspend fun cargarTodosLotes(soloCache: Boolean = false): List<LoteResponse> =
         cargarPaginas { page ->
-            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarLotesCompletos(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarLotesCompletos(
+                page = page,
+                limit = 100
+            )
         }
 
     private suspend fun cargarTodasMortalidades(soloCache: Boolean = false): List<RegistroMortalidadResponse> =
         cargarPaginas { page ->
-            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarRegistrosMortalidad(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarRegistrosMortalidad(
+                page = page,
+                limit = 100
+            )
         }
 
     private suspend fun cargarTodosEventosSanitarios(soloCache: Boolean = false): List<EventoSanitarioResponse> =
         cargarPaginas { page ->
-            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarEventosSanitarios(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarEventosSanitarios(
+                page = page,
+                limit = 100
+            )
         }
 
     private suspend fun cargarTodosPesajes(soloCache: Boolean = false): List<PesajeResponse> =
         cargarPaginas { page ->
-            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarPesajes(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarPesajes(
+                page = page,
+                limit = 100
+            )
         }
 
     private suspend fun cargarTodosConsumos(soloCache: Boolean = false): List<ConsumoDiarioResponse> =
         cargarPaginas { page ->
-            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarConsumosDiarios(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarConsumosDiarios(
+                page = page,
+                limit = 100
+            )
         }
 
     private suspend fun cargarTodosSensores(soloCache: Boolean = false): List<SensorResponse> =
@@ -785,7 +800,8 @@ class InicioFragment : BaseBottomNavFragment() {
         }
         if (!entradaAnimada) {
             binding.operatorStatsContainer.alpha = 0f
-            if (tarjetasIniciadas.isEmpty() && trabajoEntrada?.isActive != true) binding.sectionSensoresInicio.alpha = 0f
+            if (tarjetasIniciadas.isEmpty() && trabajoEntrada?.isActive != true) binding.sectionSensoresInicio.alpha =
+                0f
         }
         val solicitudId = ++cargaDashboardId
         cargaDashboardJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -794,20 +810,36 @@ class InicioFragment : BaseBottomNavFragment() {
                 supervisorScope {
                     // Publicar lecturas únicamente junto con sus umbrales y alertas.
                     val medicionesDef =
-                        async { if (esPropietario()) cargarUltimasMediciones(galponId, soloCache) else LecturasGalpon.VACIAS }
+                        async {
+                            if (esPropietario()) cargarUltimasMediciones(
+                                galponId,
+                                soloCache
+                            ) else LecturasGalpon.VACIAS
+                        }
                     val lotesDef = async { cargarTodosLotes(soloCache) }
                     val alertasDef = async { cargarAlertasGalpon(galponId, soloCache) }
                     val umbralesDef = async {
-                        if (esPropietario()) consultarUmbralesInicio(galponId, soloCache) else emptyList()
+                        if (esPropietario()) consultarUmbralesInicio(
+                            galponId,
+                            soloCache
+                        ) else emptyList()
                     }
                     if (esPropietario() && !entradaAnimada && trabajoEntrada?.isActive != true &&
-                        (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext()))) {
+                        (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                            requireContext()
+                        ))
+                    ) {
                         val catalogo = sensoresFisicosDelGalpon(galponId)
                         val nuevas = tarjetasSensores?.mostrar(catalogo).orEmpty()
                         if (nuevas.isNotEmpty() && binding.sectionSensoresInicio.alpha == 0f) {
                             nuevas.forEach { (sensor, tarjeta) ->
-                                val variable = ClasificadorSensores.variableDe(sensor) ?: return@forEach
-                                tarjeta.tituloSensor.text = tarjetasSensores?.nombreCorto(sensor, catalogo, nombreVariableInicio(variable)) ?: nombreVariableInicio(variable)
+                                val variable =
+                                    ClasificadorSensores.variableDe(sensor) ?: return@forEach
+                                tarjeta.tituloSensor.text = tarjetasSensores?.nombreCorto(
+                                    sensor,
+                                    catalogo,
+                                    nombreVariableInicio(variable)
+                                ) ?: nombreVariableInicio(variable)
                                 tarjeta.codigoSensor.visibility = View.GONE
                                 tarjeta.estadoSensor.text = "Consultando lectura…"
                             }
@@ -830,8 +862,10 @@ class InicioFragment : BaseBottomNavFragment() {
                         )
                     }
                         .maxByOrNull { parseDate(it.fecha_ingreso)?.time ?: 0L }
-                    val indicadorDef = async { loteActivo?.let { cargarUltimoIndicador(it.id, soloCache) } }
-                    val comparacionDef = async { loteActivo?.let { cargarComparacion(it.id, soloCache) } }
+                    val indicadorDef =
+                        async { loteActivo?.let { cargarUltimoIndicador(it.id, soloCache) } }
+                    val comparacionDef =
+                        async { loteActivo?.let { cargarComparacion(it.id, soloCache) } }
                     val mortalidadesDef = async { cargarTodasMortalidades(soloCache) }
                     val eventosDef = async { cargarTodosEventosSanitarios(soloCache) }
                     val pesajesDef = async { cargarTodosPesajes(soloCache) }
@@ -843,11 +877,15 @@ class InicioFragment : BaseBottomNavFragment() {
                     val alertas = alertasConsultadas.orEmpty()
                     if (solicitudId != cargaDashboardId || _binding == null) return@supervisorScope
                     umbralesInicio = rangos
-                    if (esPropietario() && (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext()))) {
+                    if (esPropietario() && (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                            requireContext()
+                        ))
+                    ) {
                         actualizarSensores(mediciones, alertas)
                         if (!entradaAnimada && trabajoEntrada?.isActive != true &&
                             binding.sectionSensoresInicio.visibility == View.VISIBLE &&
-                            binding.sectionSensoresInicio.alpha == 0f) {
+                            binding.sectionSensoresInicio.alpha == 0f
+                        ) {
                             val dispositivos = tarjetasEntradaInicio().filter {
                                 perteneceATarjeta(it, binding.sectionSensoresInicio)
                             }
@@ -881,7 +919,10 @@ class InicioFragment : BaseBottomNavFragment() {
                                 eventosConsultados != null
                     )
                     // La caché en línea no debe consumir la animación antes de los sensores.
-                    if (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())) {
+                    if (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                            requireContext()
+                        )
+                    ) {
                         trabajoEntrada?.join()
                         if (solicitudId == cargaDashboardId && _binding != null) animarEntradaInicio()
                     }
@@ -897,7 +938,10 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
-    private suspend fun cargarAlertasGalpon(galponId: Int, soloCache: Boolean = false): List<AlertaResponse> {
+    private suspend fun cargarAlertasGalpon(
+        galponId: Int,
+        soloCache: Boolean = false
+    ): List<AlertaResponse> {
         return cargarPaginas { page ->
             (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarAlertasDeGalpon(
                 galponId = galponId,
@@ -907,15 +951,27 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
-    private suspend fun cargarUltimoIndicador(loteId: Int, soloCache: Boolean = false): IndicadorLoteResponse? {
-        val response = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarIndicadoresLote(loteId)
+    private suspend fun cargarUltimoIndicador(
+        loteId: Int,
+        soloCache: Boolean = false
+    ): IndicadorLoteResponse? {
+        val response =
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarIndicadoresLote(
+                loteId
+            )
         if (!response.isSuccessful) return null
         return response.body()
             ?.maxByOrNull { parseDate(it.fecha)?.time ?: 0L }
     }
 
-    private suspend fun cargarComparacion(loteId: Int, soloCache: Boolean = false): com.project.avisensandroid.model.ComparacionIndicadorResponse? {
-        val response = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).compararIndicadorLote(loteId)
+    private suspend fun cargarComparacion(
+        loteId: Int,
+        soloCache: Boolean = false
+    ): com.project.avisensandroid.model.ComparacionIndicadorResponse? {
+        val response =
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).compararIndicadorLote(
+                loteId
+            )
         if (!response.isSuccessful) return null
         return response.body()
     }
@@ -1163,13 +1219,19 @@ class InicioFragment : BaseBottomNavFragment() {
             val variable = ClasificadorSensores.variableDe(sensor) ?: return@forEach
             tarjeta.codigoSensor.text = sensor.codigo
             tarjeta.codigoSensor.visibility = View.GONE
-            val nombre = tarjetasSensores?.nombreCorto(sensor, sensoresDelGalpon, nombreVariableInicio(variable)) ?: nombreVariableInicio(variable)
+            val nombre = tarjetasSensores?.nombreCorto(
+                sensor,
+                sensoresDelGalpon,
+                nombreVariableInicio(variable)
+            ) ?: nombreVariableInicio(variable)
             if (entradaAnimada && !tarjetaIniciada(tarjeta.root)) {
                 tarjetasIniciadas.add(tarjeta.root)
             }
-            pintarSensorInicio(variable, listOfNotNull(porId[sensor.id]), alertas,
+            pintarSensorInicio(
+                variable, listOfNotNull(porId[sensor.id]), alertas,
                 tarjeta.arcoSensor, tarjeta.valorSensor, tarjeta.estadoSensor, tarjeta.tituloSensor,
-                sensor)
+                sensor
+            )
             tarjeta.tituloSensor.text = nombre
             val clave = when (variable) {
                 VariableSensor.TEMPERATURA -> "temperatura"
@@ -1177,8 +1239,10 @@ class InicioFragment : BaseBottomNavFragment() {
                 VariableSensor.LUMINOSIDAD -> "luminosidad"
                 else -> null
             }
-            conectarDetalleInicio(tarjeta.arcoSensor, tarjeta.valorSensor, tarjeta.estadoSensor,
-                "$nombre · ${sensor.codigo}", clave, unidadVisibleInicio(sensor))
+            conectarDetalleInicio(
+                tarjeta.arcoSensor, tarjeta.valorSensor, tarjeta.estadoSensor,
+                nombre, clave, unidadVisibleInicio(sensor)
+            )
         }
 
     }
@@ -1404,7 +1468,7 @@ class InicioFragment : BaseBottomNavFragment() {
         dialogoUmbral = dialogo
         dialogo.window?.setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         )
         dialogo.show()
         dialogo.window?.setLayout(
@@ -1413,7 +1477,10 @@ class InicioFragment : BaseBottomNavFragment() {
         )
     }
 
-    private suspend fun consultarUmbralesInicio(galponId: Int, soloCache: Boolean = false): List<com.project.avisensandroid.model.UmbralAmbientalResponse> {
+    private suspend fun consultarUmbralesInicio(
+        galponId: Int,
+        soloCache: Boolean = false
+    ): List<com.project.avisensandroid.model.UmbralAmbientalResponse> {
         return try {
             cargarPaginas { pagina ->
                 (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarUmbralesAmbientales(
@@ -1440,8 +1507,9 @@ class InicioFragment : BaseBottomNavFragment() {
         txtEtiqueta: TextView? = null,
         sensorFisico: SensorResponse? = null
     ): Boolean {
-        val lectura = if (sensorFisico != null) mediciones.firstOrNull { it.sensor.id == sensorFisico.id }
-        else LecturasSensores.elegir(mediciones, variable)
+        val lectura =
+            if (sensorFisico != null) mediciones.firstOrNull { it.sensor.id == sensorFisico.id }
+            else LecturasSensores.elegir(mediciones, variable)
         val configurado = sensoresFisicosDelGalpon(galponSeleccionadoId)
             .any { ClasificadorSensores.variableDe(it) == variable }
 
@@ -1512,7 +1580,11 @@ class InicioFragment : BaseBottomNavFragment() {
             VariableSensor.LUMINOSIDAD -> "luminosidad"
             else -> null
         }
-        if (clave == null && ultima.calidad.equals("ok", true) && alertas.none { it.sensor_id == sensorId && it.estado.esActiva() }) {
+        if (clave == null && ultima.calidad.equals(
+                "ok",
+                true
+            ) && alertas.none { it.sensor_id == sensorId && it.estado.esActiva() }
+        ) {
             txtEstado.text = "Sin umbral configurado"
             txtEstado.setBackgroundResource(R.drawable.bg_badge_regular)
             txtEstado.setTextColor(resources.getColor(R.color.text_secondary, null))
@@ -1808,9 +1880,25 @@ class InicioFragment : BaseBottomNavFragment() {
         String.format(Locale.getDefault(), "%.${decimales}f", valor)
 
     private fun calcularDiaVida(fechaIngreso: String): Int? {
-        val fecha = parseDate(fechaIngreso) ?: return null
-        val diferencia = System.currentTimeMillis() - fecha.time
-        return ((diferencia / (24L * 60L * 60L * 1000L)) + 1L)
+        // fecha_ingreso es una fecha de calendario (PostgreSQL DATE), no un instante.
+        val utc = TimeZone.getTimeZone("UTC")
+        val formato = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+            timeZone = utc
+        }
+        val fechaTexto = fechaIngreso.take(10)
+        if (!fechaTexto.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))) return null
+        val ingreso = try {
+            formato.parse(fechaTexto)
+        } catch (_: Exception) {
+            null
+        }
+            ?: return null
+        val hoyColombia = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/Bogota")
+        }.format(Date())
+        val hoy = formato.parse(hoyColombia) ?: return null
+        return ((hoy.time - ingreso.time) / (24L * 60L * 60L * 1000L) + 1L)
             .toInt()
             .coerceAtLeast(1)
     }

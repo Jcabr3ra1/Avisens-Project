@@ -149,7 +149,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 else -> aplicar(null, null)
             }
         }
-        b.registrarPeso.setOnClickListener { formulario(null) }
+        b.registrarPeso.setOnClickListener { formulario() }
         b.registrarPeso.isEnabled = false
         Hu56OfflineQueue.programar(requireContext())
         viewLifecycleOwner.lifecycleScope.launch {
@@ -317,23 +317,14 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             detalle: String,
             estado: String,
             clave: String,
-            usuarioId: Int? = null,
-            click: (() -> Unit)? = null
+            usuarioId: Int? = null
         ) {
             val item = ItemPesajeBinding.inflate(layoutInflater, b.listaPeso, false)
             aplicarFuente(item.root)
-            item.root.addView(TextView(requireContext()).apply {
-                text = l?.galpon?.nombre?.takeIf { it.isNotBlank() } ?: "Galpón no disponible"
-                textSize = 14f
-                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_primary))
-            }, 0, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = (4 * resources.displayMetrics.density + 0.5f).toInt()
-            })
             item.itemPesoTitulo.text = titulo; item.itemPesoDetalle.text =
                 detalle; item.itemPesoEstado.text = estado
             usuarioId?.let { item.root.agregarAutorRegistro(it) }
-            click?.let { item.root.setOnClickListener { it() } }; b.listaPeso.addView(item.root); animarRegistro(
+            b.listaPeso.addView(item.root); animarRegistro(
                 item.root,
                 clave
             )
@@ -369,7 +360,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     "${numero(p.peso_promedio_g)} g",
                     p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
                     dd?.let { "Desviación: ${numero(it)} %" } ?: "Sin referencia",
-                    "p${p.id}", p.usuario_id) { opciones(p) }
+                    "p${p.id}", p.usuario_id
+                )
             })
         }
         val filtrado = busqueda.isNotBlank() || filtro != 0
@@ -383,7 +375,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     if (l == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay pesajes",
                     if (l == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Registra el primer peso para seguir el crecimiento del lote.",
                     if (puedeCrear) "+ Registrar peso" else null,
-                    if (puedeCrear) ({ formulario(null) }) else null
+                    if (puedeCrear) ({ formulario() }) else null
                 )
             )
         }
@@ -423,45 +415,20 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         )
     }
 
-    private fun opciones(p: PesajeResponse) {
-        val propietario = UserSession.role(requireContext()) == UserRole.PROPIETARIO
-        val opciones = if (propietario) arrayOf("Editar", "Eliminar") else arrayOf("Editar")
-        AlertDialog.Builder(requireContext()).setTitle("Pesaje ${p.fecha.take(10)}")
-            .setItems(opciones) { _, i ->
-                if (i == 0) formulario(p) else AlertDialog.Builder(requireContext())
-                    .setMessage("¿Eliminar este pesaje?").setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Eliminar") { _, _ ->
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            try {
-                                val r =
-                                    RetrofitClient.api.eliminarPesaje(p.id); check(r.isSuccessful); actualizarSilenciosamente(forzar = true)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                mensaje("No se pudo eliminar el pesaje")
-                            }
-                        }
-                    }.show().estiloCancelar()
-            }.show()
-    }
-
     private fun mensaje(s: String) = Toast.makeText(requireContext(), s, Toast.LENGTH_LONG).show()
-    private fun formulario(p: PesajeResponse?) {
+    private fun formulario() {
         val l = lote ?: return
-        if (l.galpon.id != activityMain.obtenerGalponSeleccionadoId() || (p != null && p.lote_id != l.id)) { mensaje("El registro no pertenece al ciclo activo del galpón"); return }
+        if (l.galpon.id != activityMain.obtenerGalponSeleccionadoId()) { mensaje("El registro no pertenece al ciclo activo del galpón"); return }
         val f = R09RegistrarPesajeBinding.inflate(layoutInflater)
-        var fechaSeleccionada = p?.fecha?.take(10) ?: hoy()
+        var fechaSeleccionada = hoy()
         fun fechaVisible() = fechaSeleccionada.split("-").reversed().joinToString("/")
-        f.tituloPesaje.text = if (p == null) "Registrar pesaje" else "Editar pesaje"
+        f.tituloPesaje.text = "Registrar pesaje"
         f.fechaPeso.setText(fechaVisible()); f.fechaPeso.isFocusable = false
-        f.promedioPeso.setText(
-            p?.peso_promedio_g?.toString() ?: ""
-        ); f.muestraPeso.setText(p?.cantidad_aves_pesadas?.toString() ?: "")
-        f.minPeso.setText(
-            p?.peso_minimo_g?.toString() ?: ""
-        ); f.maxPeso.setText(p?.peso_maximo_g?.toString() ?: ""); f.obsPeso.setText(
-            p?.observaciones ?: ""
-        )
+        f.promedioPeso.setText("")
+        f.muestraPeso.setText("")
+        f.minPeso.setText("")
+        f.maxPeso.setText("")
+        f.obsPeso.setText("")
         fun preview() {
             f.objetivoManual.setText(runCatching {
                 objetivo(
@@ -477,9 +444,16 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 }.getOrNull()?.let { numero(it) + " g" } ?: "Sin referencia")
         }
         preview()
-        p?.peso_objetivo_g?.let { f.objetivoManual.setText(it.toString()) }
         f.fechaPeso.setOnClickListener {
-            val c = Calendar.getInstance(); DatePickerDialog(
+            val hoy = Calendar.getInstance(TimeZone.getTimeZone("America/Bogota"))
+            val c = Calendar.getInstance(hoy.timeZone)
+            val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = hoy.timeZone; isLenient = false }
+            runCatching { formatoFecha.parse(fechaSeleccionada) }.getOrNull()?.let { c.time = it }
+            val limite = Calendar.getInstance().apply {
+                clear()
+                set(hoy.get(Calendar.YEAR), hoy.get(Calendar.MONTH), hoy.get(Calendar.DAY_OF_MONTH), 23, 59, 59)
+            }
+            DatePickerDialog(
             requireContext(),
             { _, y, m, d ->
                 fechaSeleccionada = String.format(
@@ -494,7 +468,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             c.get(Calendar.YEAR),
             c.get(Calendar.MONTH),
             c.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        ).apply { datePicker.maxDate = limite.timeInMillis }.show()
         }
         val dialog = AlertDialog.Builder(requireContext())
             .setView(f.root)
@@ -507,7 +481,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             )
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             f.btnCancelarEvento.setOnClickListener { dialog.dismiss() }
-            f.btnGuardarEvento.text = if (p == null) "Guardar registro" else "Guardar cambios"
+            f.btnGuardarEvento.text = "Guardar registro"
             f.btnGuardarEvento.setOnClickListener {
                 if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) { mensaje("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener }
                 fun valor(e: EditText) = e.text.toString().replace(',', '.').toDoubleOrNull()
@@ -539,28 +513,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     objetivoManual,
                     f.obsPeso.text.toString().trim()
                 )
-                if (p == null) {
-                    if (Hu56OfflineQueue.guardar(requireContext(), "pesaje", req)) {
-                        dialog.dismiss(); pintar(); actualizarSilenciosamente(forzar = true)
-                    } else mensaje("No se pudo guardar")
-                } else {
-                    if (!OfflineCache.hayInternet(requireContext())) {
-                        mensaje("Necesitas conexión para editar"); return@setOnClickListener
-                    };
-                    val boton = f.btnGuardarEvento; boton.isEnabled =
-                        false; viewLifecycleOwner.lifecycleScope.launch {
-                        try {
-                            val r = RetrofitClient.api.editarPesaje(
-                                p.id,
-                                req
-                            ); check(r.isSuccessful); dialog.dismiss(); actualizarSilenciosamente(forzar = true)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            mensaje("No se pudo editar"); boton.isEnabled = true
-                        }
-                    }
-                }
+                if (Hu56OfflineQueue.guardar(requireContext(), "pesaje", req)) {
+                    dialog.dismiss(); pintar(); actualizarSilenciosamente(forzar = true)
+                } else mensaje("No se pudo guardar")
             }
         }; dialog.show()
     }

@@ -478,12 +478,9 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
         if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
             binding.btnRegistrarEvento.visibility = View.GONE
-            contenedor.addView(
-                EstadoVacio.crear(
-                    contenedor, R.drawable.ic_nav_moderno_bitacora,
+            contenedor.addView(EstadoVacio.crear(contenedor, R.drawable.ic_nav_moderno_bitacora,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
-                ).apply { tag = "mortalidad:sinGalpon" })
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario.").apply { tag = "mortalidad:sinGalpon" })
             return
         }
         val sinFiltros =
@@ -496,11 +493,11 @@ class BitacoraFragment : BaseBottomNavFragment() {
             contenedor.addView(
                 EstadoVacio.crear(
                     contenedor, R.drawable.ic_nav_bitacora,
-                    if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
-                    if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
-                    if (puedeCrear) "+ Registrar evento" else null,
-                    if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
-                )
+                if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
+                if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
+                if (puedeCrear) "+ Registrar evento" else null,
+                if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
+            )
             )
             return
         }
@@ -840,6 +837,8 @@ class BitacoraFragment : BaseBottomNavFragment() {
     // FORMATEAR FECHA
     // Ejemplo: 2026-11-20 -> Viernes, 20 de noviembre de 2026
     // ============================================================
+
+
 
     private fun formatearFechaLarga(
         fecha: String

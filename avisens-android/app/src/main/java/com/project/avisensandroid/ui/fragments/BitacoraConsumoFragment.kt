@@ -175,7 +175,10 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         val alimento =
             formulario.findViewById<android.widget.EditText>(R.id.edtAlimentoConsumo)
         val agua = formulario.findViewById<android.widget.EditText>(R.id.edtAguaConsumo)
-        val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/Bogota")
+            isLenient = false
+        }
         listOf(fecha, alimento, agua).forEach { campo ->
             campo.setTextColor(ColoresAdaptativos.texto(c, "#000000"))
             campo.setHintTextColor(
@@ -187,7 +190,13 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         }
         fecha.setText(formatoFecha.format(java.util.Date()))
         fecha.setOnClickListener {
-            val cal = java.util.Calendar.getInstance()
+            val hoy = java.util.Calendar.getInstance(formatoFecha.timeZone)
+            val cal = java.util.Calendar.getInstance(formatoFecha.timeZone)
+            runCatching { formatoFecha.parse(fecha.text.toString()) }.getOrNull()?.let { cal.time = it }
+            val limite = java.util.Calendar.getInstance().apply {
+                clear()
+                set(hoy.get(java.util.Calendar.YEAR), hoy.get(java.util.Calendar.MONTH), hoy.get(java.util.Calendar.DAY_OF_MONTH), 23, 59, 59)
+            }
             android.app.DatePickerDialog(
                 c,
                 { _, y, m, d ->
@@ -196,7 +205,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                 cal.get(java.util.Calendar.YEAR),
                 cal.get(java.util.Calendar.MONTH),
                 cal.get(java.util.Calendar.DAY_OF_MONTH)
-            ).show()
+            ).apply { datePicker.maxDate = limite.timeInMillis }.show()
         }
         formulario.findViewById<View>(R.id.btnCancelarEvento)
             .setOnClickListener { dialog.dismiss() }
@@ -526,43 +535,24 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             ).apply { bottomMargin = dp(8) }
         }
 
-        val filaSuperior = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        val lote = TextView(requireContext()).apply {
-            text = nombresGalponPorLote[consumo.lote_id] ?: "Galpón no disponible"
-            setTextColor(resources.getColor(R.color.text_primary, requireContext().theme))
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        filaSuperior.addView(lote)
-
-        card.addView(filaSuperior)
-
         val alimento = consumo.alimento_kg
         val agua = consumo.agua_litros
         val alimentoTexto =
-            alimento?.let { "${formatearNumero(it)} kg alimento" } ?: "Alimento no registrado"
+            alimento?.let { "${formatearNumero(it)} kg de alimento" } ?: agua?.let { "${formatearNumero(it)} L de agua" } ?: "Consumo"
 
         card.addView(TextView(requireContext()).apply {
             text = alimentoTexto
             setTextColor(resources.getColor(R.color.text_primary, requireContext().theme))
-            textSize = 16f
+            textSize = 19f
             setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
+            )
         })
 
         val detalles = mutableListOf<String>()
-        agua?.let { detalles.add("${formatearNumero(it)} L agua") }
+        if (alimento != null) agua?.let { detalles.add("${formatearNumero(it)} L de agua") }
         consumo.tipo_alimento?.nombre?.takeIf { it.isNotBlank() }?.let { detalles.add(it) }
         if (consumo.alerta_agua_baja) detalles.add("Alerta de agua baja")
         if (detalles.isEmpty()) detalles.add("Sin datos adicionales")

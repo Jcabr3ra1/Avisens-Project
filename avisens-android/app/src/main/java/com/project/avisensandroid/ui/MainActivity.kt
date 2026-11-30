@@ -1997,6 +1997,7 @@ class MainActivity : AperturaReanudableActivity() {
             binding.spinnerLote
         )
 
+        binding.edtFecha.setText(fechaActualRegistro())
         binding
             .edtFecha
             .setOnClickListener {
@@ -2280,6 +2281,7 @@ class MainActivity : AperturaReanudableActivity() {
             lotePreseleccionado
         )
 
+        binding.edtFechaSeguimiento.setText(fechaActualRegistro())
         binding.edtFechaSeguimiento.setOnClickListener {
             mostrarSelectorFecha(binding.edtFechaSeguimiento)
         }
@@ -2474,6 +2476,7 @@ class MainActivity : AperturaReanudableActivity() {
             .spinnerViaAplicacionEnfermo
             .adapter = adapterVia
 
+        binding.edtFechaEnfermo.setText(fechaActualRegistro())
         binding
             .edtFechaEnfermo
             .setOnClickListener {
@@ -2822,13 +2825,24 @@ class MainActivity : AperturaReanudableActivity() {
     // SELECTOR DE FECHA
     // =========================================================
 
+    private fun fechaActualRegistro(): String = java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("America/Bogota")
+    }.format(java.util.Date())
+
     private fun mostrarSelectorFecha(
         view: android.widget.EditText
     ) {
-
-        val calendario =
-            Calendar.getInstance()
-
+        val hoy = Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota"))
+        val calendario = Calendar.getInstance(hoy.timeZone)
+        val formato = java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+            timeZone = hoy.timeZone
+            isLenient = false
+        }
+        runCatching { formato.parse(view.text.toString()) }.getOrNull()?.let { calendario.time = it }
+        val limite = Calendar.getInstance().apply {
+            clear()
+            set(hoy.get(Calendar.YEAR), hoy.get(Calendar.MONTH), hoy.get(Calendar.DAY_OF_MONTH), 23, 59, 59)
+        }
         DatePickerDialog(
             this,
             { _, year, month, day ->
@@ -2852,7 +2866,7 @@ class MainActivity : AperturaReanudableActivity() {
             calendario.get(
                 Calendar.DAY_OF_MONTH
             )
-        ).show()
+        ).apply { datePicker.maxDate = limite.timeInMillis }.show()
     }
 
     // =========================================================

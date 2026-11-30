@@ -55,9 +55,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
     private var fin = ""
     private val checks = mutableListOf<CheckBox>()
     private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
-    private fun fecha(dias: Int = 0): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(
-        Calendar.getInstance().apply { add(Calendar.DATE, dias) }.time
-    )
+    private fun fecha(dias: Int = 0): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("America/Bogota")
+    }.format(Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota")).apply { add(Calendar.DATE, dias) }.time)
 
     private fun fechaLarga(s: String): String = try {
         val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(s.take(10))!!
@@ -195,10 +195,15 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
     }
 
     private fun elegirFecha(seleccion: String? = null, accion: (String) -> Unit) {
-        val c = Calendar.getInstance()
+        val hoy = Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota"))
+        val c = Calendar.getInstance(hoy.timeZone)
         seleccion?.let { valor ->
-            runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(valor) }
+            runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = hoy.timeZone; isLenient = false }.parse(valor) }
                 .getOrNull()?.let { c.time = it }
+        }
+        val limite = Calendar.getInstance().apply {
+            clear()
+            set(hoy.get(Calendar.YEAR), hoy.get(Calendar.MONTH), hoy.get(Calendar.DAY_OF_MONTH), 23, 59, 59)
         }
         DatePickerDialog(
             requireContext(),
@@ -206,7 +211,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             c.get(Calendar.YEAR),
             c.get(Calendar.MONTH),
             c.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        ).apply { if (seleccion != null) datePicker.maxDate = limite.timeInMillis }.show()
     }
 
     private fun chips() {
@@ -423,11 +428,11 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     true
                 )
             }
-            val card = tarjeta(); card.addView(texto(lote?.galpon?.nombre?.takeIf { it.isNotBlank() } ?: "Galpón no disponible", true).apply { textSize = 14f }); card.addView(
+            val card = tarjeta(); card.addView(
             texto(
                 c.diagnostico ?: nombreTipo(c.tipo),
                 true
-            )
+            ).apply { textSize = 19f }
         ); card.addView(texto(if (estadoCaso(c) == "finalizado") "Finalizado" else "Activo")); card.addView(
             texto("Aves afectadas: ${c.cantidad_aves?.toString() ?: "Sin registrar"} · Seguimientos: ${c._count?.seguimientos ?: 0}")
         ); c.observaciones?.let { card.addView(texto(it)) }

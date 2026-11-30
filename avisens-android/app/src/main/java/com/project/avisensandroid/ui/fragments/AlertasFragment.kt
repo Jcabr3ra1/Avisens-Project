@@ -250,7 +250,11 @@ class AlertasFragment : BaseBottomNavFragment() {
                 throw e
             } catch (e: Exception) {
                 if (!silenciosa && !cacheMostrada && _binding != null) {
-                    Toast.makeText(requireContext(), "No se pudieron cargar las alertas", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        requireContext(),
+                        "No se pudieron cargar las alertas",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -533,7 +537,9 @@ class AlertasFragment : BaseBottomNavFragment() {
         agregarTrazabilidad(tarjeta, alerta)
         if (alerta.estado == "cerrada") {
             alerta.accion_correctiva?.takeIf { it.isNotBlank() }?.let {
-                tarjeta.addView(texto("Acción correctiva: $it", 12f, "#111111", false, 8))
+                agregarSeparadorAccionCorrectiva(tarjeta)
+                tarjeta.addView(texto("Acción correctiva", 12f, "#111111", true))
+                tarjeta.addView(texto(it, 12f, "#111111", false, 4))
             }
         }
         return tarjeta
@@ -677,15 +683,7 @@ class AlertasFragment : BaseBottomNavFragment() {
 
         if (alerta.estado.equals("cerrada", ignoreCase = true)) {
             alerta.accion_correctiva?.takeIf { it.isNotBlank() }?.let {
-                card.addView(View(requireContext()).apply {
-                    setBackgroundColor(ColoresAdaptativos.superficie(requireContext(), "#E5ECE7"))
-                    layoutParams =
-                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
-                            .apply {
-                                topMargin = dp(12)
-                                bottomMargin = dp(9)
-                            }
-                })
+                agregarSeparadorAccionCorrectiva(card)
                 card.addView(texto("Acción correctiva", 12f, "#111111", true))
                 card.addView(texto(it, 12f, "#111111", false, 4))
             }
@@ -754,22 +752,32 @@ class AlertasFragment : BaseBottomNavFragment() {
         return card
     }
 
-    private fun agregarTrazabilidad(card: LinearLayout, alerta: AlertaResponse) {
+    private fun agregarSeparadorAccionCorrectiva(card: LinearLayout) {
         card.addView(View(requireContext()).apply {
             setBackgroundColor(ColoresAdaptativos.texto(requireContext(), "#5D6862"))
             alpha = 0.25f
-            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(12); bottomMargin = dp(3) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(9)
+            }
         })
+    }
+
+    private fun agregarTrazabilidad(card: LinearLayout, alerta: AlertaResponse) {
         fun fila(contenido: String) {
             card.addView(texto(contenido, 12f, "#5D6862", false, 5).apply {
                 typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                val icono = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_person_outline)?.mutate()
+                val icono = androidx.core.content.ContextCompat.getDrawable(
+                    context,
+                    R.drawable.ic_person_outline
+                )?.mutate()
                 icono?.setBounds(0, 0, dp(16), dp(16))
                 icono?.setTint(currentTextColor)
                 setCompoundDrawablesRelative(icono, null, null, null)
                 compoundDrawablePadding = dp(6)
             })
         }
+
         val responsable = alerta.responsable?.nombre_completo?.takeIf { it.isNotBlank() }
         fila("Responsable: ${responsable ?: alerta.responsable_id?.let { "Usuario #$it" } ?: "Sin asignar"}")
         val escalado = alerta.escalado_a?.nombre_completo?.takeIf { it.isNotBlank() }
@@ -883,7 +891,8 @@ class AlertasFragment : BaseBottomNavFragment() {
 
     private fun mostrarDialogCerrar(alerta: AlertaResponse) {
         val context = requireContext()
-        val formulario = com.project.avisensandroid.databinding.DialogCerrarAlertaBinding.inflate(layoutInflater)
+        val formulario =
+            com.project.avisensandroid.databinding.DialogCerrarAlertaBinding.inflate(layoutInflater)
         val tarjeta = formulario.root
         val input = formulario.alertaAccionCorrectiva
         val botonCancelar = formulario.alertaCancelar
@@ -1014,13 +1023,17 @@ class AlertasFragment : BaseBottomNavFragment() {
             if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
             adapter.notifyDataSetChanged()
         }
+
         val carga = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 try {
                     val r = RetrofitClient.apiCache.listarUsuarios(page = 1, limit = 100)
-                    if (r.isSuccessful && dialog.isShowing) pintar(r.body()?.data.orEmpty().filter { it.activo })
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { }
+                    if (r.isSuccessful && dialog.isShowing) pintar(
+                        r.body()?.data.orEmpty().filter { it.activo })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
                 val r = RetrofitClient.api.listarUsuarios(page = 1, limit = 100)
                 check(r.isSuccessful) { "Código ${r.code()}" }
                 if (dialog.isShowing) {

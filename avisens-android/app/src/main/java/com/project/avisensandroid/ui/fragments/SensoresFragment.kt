@@ -361,7 +361,18 @@ class SensoresFragment : BaseBottomNavFragment() {
         fun detalleSensor(lectura: LecturaDeSensor?): String = when {
             lectura == null -> "Sensor: no configurado para este galpón"
             else -> buildString {
-                append("Sensor: ${lectura.sensor.codigo}")
+                val variable = ClasificadorSensores.variableDe(lectura.sensor)
+                val nombre = variable?.let { nombreVariable(it) } ?: "Sensor"
+                val catalogo = sensoresActivos.filter { it.galpon.id == lectura.sensor.galpon.id }
+                append(
+                    "Sensor: ${
+                        tarjetasSensores?.nombreCorto(
+                            lectura.sensor,
+                            catalogo,
+                            nombre
+                        ) ?: nombre
+                    }"
+                )
                 lectura.sensor.modelo?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
                 val unidad = unidadVisible(lectura.sensor)
                 if (unidad.isNotBlank()) append(" · $unidad")
@@ -535,10 +546,8 @@ class SensoresFragment : BaseBottomNavFragment() {
                     tarjeta.root.setOnClickListener { origen ->
                         if (galponSeleccionadoId != galponId) return@setOnClickListener
                         detalleSensor.abrir(
-                            origen,
-                            "${nombreVariable(variable)} · ${sensor.codigo}",
-                            tarjeta.valorSensor,
-                            tarjeta.estadoSensor,
+                            origen, tarjeta.tituloSensor.text.toString(),
+                            tarjeta.valorSensor, tarjeta.estadoSensor,
                             {
                                 umbralesActuales.firstOrNull {
                                     it.galpon_id == galponId && it.variable.equals(
@@ -547,8 +556,7 @@ class SensoresFragment : BaseBottomNavFragment() {
                                     )
                                 }
                             },
-                            { semanaActual },
-                            null
+                            { semanaActual }, null
                         )
                     }
                     if (tarjeta.root.tag != "sensor:animado") {
