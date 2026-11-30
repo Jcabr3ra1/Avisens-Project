@@ -128,7 +128,7 @@ class SplashActivity : AppCompatActivity() {
             )
         )
 
-        // Conservar las dimensiones originales del video.
+        // Mantener la escala original de la mascota con el lienzo vertical ampliado.
         root.addOnLayoutChangeListener {
                 _, left, top, right, bottom,
                 _, _, _, _ ->
@@ -154,7 +154,7 @@ class SplashActivity : AppCompatActivity() {
                         .coerceAtLeast(1)
 
                 val videoHeight =
-                    (420f * scale)
+                    (800f * scale)
                         .roundToInt()
                         .coerceAtLeast(1)
 
