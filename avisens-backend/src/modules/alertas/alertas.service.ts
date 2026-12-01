@@ -3,6 +3,7 @@ import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlertasEscalamientoService } from './alertas-escalamiento.service';
+import { PushService } from '../notificaciones/push.service';
 import { CreateAlertasDto } from './dto/create-alertas.dto';
 import { UpdateAlertasDto } from './dto/update-alertas.dto';
 import { PaginationQueryDto } from '../../common/pagination/pagination-query.dto';
@@ -98,6 +99,7 @@ const ALERTA_SELECT = {
 export class AlertasService {
   constructor(
     private prisma: PrismaService,
+    @Optional() private push?: PushService,
     @Optional() private escalamientoService?: AlertasEscalamientoService,
   ) {}
 
@@ -326,16 +328,30 @@ export class AlertasService {
       propietarioId,
       ...asignaciones.map(({ usuario_id }) => usuario_id),
     ]);
+    const titulo =
+      criticidad === 'alta' ? 'Alerta crítica' : 'Alerta por revisar';
     await this.prisma.notificacion.createMany({
       data: [...destinatarios].map((usuario_id) => ({
         usuario_id,
         tipo: 'alerta',
-        titulo: criticidad === 'alta' ? 'Alerta crítica' : 'Alerta por revisar',
+        titulo,
         mensaje,
         referencia_tipo: 'alerta',
         referencia_id: alertaId,
       })),
     });
+
+    if (this.push) {
+      void this.push
+        .enviarAUsuarios([...destinatarios], {
+          titulo,
+          mensaje,
+          tipo: 'alerta',
+          referencia_tipo: 'alerta',
+          referencia_id: alertaId,
+        })
+        .catch(() => undefined);
+    }
   }
 
   // ============================================================
