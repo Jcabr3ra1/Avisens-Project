@@ -50,6 +50,7 @@ const UNIDAD_POR_TIPO: Record<string, string> = {
   humedad: '%',
   co2: 'ppm',
   luminosidad: 'lux',
+  nivel_agua: 'cm',
 }
 
 function opcionesDeSensores(catalogo: CatalogoSensor[]): OpcionCatalogoSensor[] {
