@@ -567,17 +567,7 @@ class AlertasFragment : BaseBottomNavFragment() {
             elevation = dp(2).toFloat()
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-        // Un insumo está asociado a una granja y no a un lote específico.
-        // Solo mostramos un código de lote si esa granja tiene exactamente
-        // un lote activo; con varios lotes se evita atribuirlo al incorrecto.
-        val lotesDeGranja = lotesActivos.filter {
-            it.galpon.granja.id == insumo.granja_id
-        }
-        val ubicacion = lotesDeGranja.singleOrNull()?.codigo
-            ?.takeIf { it.isNotBlank() }
-            ?.let { "Lote $it" }
-            ?: "Inventario de granja"
-        tarjeta.addView(texto("●  Bodega · $ubicacion", 12f, "#5D6862", true))
+        tarjeta.addView(texto("●  Bodega", 12f, "#5D6862", true))
         tarjeta.addView(texto("Stock bajo: ${insumo.nombre}", 16f, "#183C2E", true, 7))
         tarjeta.addView(
             texto(
@@ -616,22 +606,9 @@ class AlertasFragment : BaseBottomNavFragment() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Las alertas ambientales pueden incluir el lote directamente.
-        // Si no, buscamos un único lote activo del galpón. En cualquier
-        // otro caso mostramos el código real del galpón como referencia.
-        val codigoLote = alerta.lote?.codigo?.takeIf { it.isNotBlank() }
-            ?: lotesActivos.filter { it.galpon.id == alerta.galpon_id }
-                .singleOrNull()?.codigo?.takeIf { it.isNotBlank() }
-        val referencia = if (codigoLote != null) {
-            "Lote $codigoLote"
-        } else {
-            alerta.galpon?.codigo?.takeIf { it.isNotBlank() }
-                ?.let { "Galpón $it" }
-                ?: "Galpón ${alerta.galpon_id}"
-        }
         fila.addView(
             texto(
-                "●  Sensores · $referencia",
+                "●  Sensores",
                 12f,
                 "#111111",
                 true

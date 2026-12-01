@@ -81,6 +81,7 @@ class InicioFragment : BaseBottomNavFragment() {
     private val detalleSensor = DetalleSensorModal()
     private var dialogoUmbral: android.app.Dialog? = null
     private var cargaDashboardId: Int = 0
+    private var alertasLecturasInicio: List<AlertaResponse> = emptyList()
     private var cargaInicialJob: kotlinx.coroutines.Job? = null
     private var cargaDashboardJob: kotlinx.coroutines.Job? = null
     private val valoresYaAnimados = mutableSetOf<TextView>()
@@ -232,6 +233,30 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.sectionSensoresInicio.alpha = 0f
         valoresEntrada().forEach { it.text = "—" }
         cargarDatosIniciales()
+        if (esPropietario()) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (isActive) {
+                        delay(5_000L)
+                        val galpon = galponSeleccionadoId ?: continue
+                        if (_binding == null || !entradaAnimada ||
+                            cargaInicialJob?.isActive == true || cargaDashboardJob?.isActive == true ||
+                            !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                                requireContext()
+                            )
+                        ) continue
+                        val solicitud = cargaDashboardId
+                        val lecturas = cargarUltimasMediciones(galpon)
+                        if (_binding != null && galponSeleccionadoId == galpon &&
+                            solicitud == cargaDashboardId && cargaInicialJob?.isActive != true &&
+                            cargaDashboardJob?.isActive != true
+                        ) {
+                            actualizarSensores(lecturas, alertasLecturasInicio)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private val entradaEstadoVacio = AnimacionesTarjetas()
@@ -811,6 +836,7 @@ class InicioFragment : BaseBottomNavFragment() {
             tarjetasIniciadas.clear()
             valoresYaAnimados.clear()
             umbralesInicio = emptyList()
+            alertasLecturasInicio = emptyList()
             tarjetasSensores?.limpiar()
             ocultarDispositivosInicio()
             galponTarjetas = galponId
@@ -896,6 +922,7 @@ class InicioFragment : BaseBottomNavFragment() {
                     val alertas = alertasConsultadas.orEmpty()
                     if (solicitudId != cargaDashboardId || _binding == null) return@supervisorScope
                     umbralesInicio = rangos
+                    alertasLecturasInicio = alertas
                     if (esPropietario() && (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
                             requireContext()
                         ))

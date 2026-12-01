@@ -75,9 +75,9 @@
         <ImageView
             android:id="@+id/imgWaveLia"
             android:layout_width="260dp"
-            android:layout_height="68dp"
+            android:layout_height="48dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="16dp"
             android:contentDescription="Onda de voz"
             android:src="@drawable/ic_lia_wave" />
         <!-- MENSAJE PRINCIPAL -->
@@ -93,8 +93,8 @@
             android:textStyle="bold" />
         <!-- MICRÓFONO CON HALO NEÓN -->
         <FrameLayout
-            android:layout_width="186dp"
-            android:layout_height="186dp"
+            android:layout_width="120dp"
+            android:layout_height="120dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="12dp">
             <!--
@@ -103,10 +103,11 @@
             -->
             <View
                 android:id="@+id/haloMicrofonoLia"
-                android:layout_width="186dp"
-                android:layout_height="186dp"
+                android:layout_width="120dp"
+                android:layout_height="120dp"
                 android:layout_gravity="center"
-                android:importantForAccessibility="no" />
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnHablarConLia"
@@ -134,7 +135,6 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="6dp"
-            android:visibility="gone"
             app:cardBackgroundColor="@color/adaptive_surface_ffffff"
             app:cardCornerRadius="22dp"
             app:cardElevation="0dp"
@@ -172,7 +172,7 @@
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="16dp"
             app:cardBackgroundColor="@color/adaptive_surface_ffffff"
             app:cardCornerRadius="14dp"
             app:cardElevation="0dp"

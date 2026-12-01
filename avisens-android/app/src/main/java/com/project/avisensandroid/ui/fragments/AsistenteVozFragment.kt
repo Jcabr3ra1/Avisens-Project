@@ -128,8 +128,8 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         binding.imgWaveLia.setImageDrawable(onda)
 
         // Halo verde difuminado alrededor del micrófono.
-        halo = HaloNeonDrawable()
-        binding.haloMicrofonoLia.background = halo
+        halo = null
+        binding.haloMicrofonoLia.background = null
 
         reiniciarOnda()
     }
@@ -932,9 +932,9 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         private val forma = Path()
 
         private val tonos = intArrayOf(
-            Color.rgb(45, 237, 191),
-            Color.rgb(84, 222, 248),
-            Color.rgb(223, 123, 242)
+            Color.rgb(47, 139, 94),
+            Color.rgb(87, 164, 123),
+            Color.rgb(126, 183, 151)
         )
 
         fun avanzar(): Boolean {
@@ -996,7 +996,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
                 pintura.color = tonos[capa]
 
                 // Capas superpuestas para el efecto neón.
-                for (pasada in 0..3) {
+                for (pasada in 3..3) {
                     val multiplicador = when (pasada) {
                         0 -> 6.2f
                         1 -> 3.6f

@@ -5,9 +5,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/adaptive_surface_f4f6f5"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:importantForAutofill="noExcludeDescendants"
     tools:context=".ui.LoginActivity">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/loginScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
@@ -144,7 +148,8 @@
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/txtHeroTitulo">
+                app:layout_constraintTop_toBottomOf="@id/txtHeroTitulo"
+                app:layout_constraintVertical_bias="0.5">
 
                 <!-- ===================================================== -->
                 <!-- ENCABEZADO                                             -->
@@ -198,11 +203,11 @@
                     android:layout_width="0dp"
                     android:layout_height="52dp"
                     android:layout_marginTop="8dp"
-                    android:autofillHints="username"
                     android:background="@drawable/bg_input_lavender"
                     android:contentDescription="Campo de nombre de usuario"
                     android:hint="Ingresa tu usuario"
                     android:imeOptions="actionNext"
+                    android:importantForAutofill="no"
                     android:inputType="textNoSuggestions"
                     android:paddingStart="44dp"
                     android:paddingEnd="12dp"
@@ -248,11 +253,11 @@
                     android:layout_width="0dp"
                     android:layout_height="52dp"
                     android:layout_marginTop="8dp"
-                    android:autofillHints="password"
                     android:background="@drawable/bg_input_lavender"
                     android:contentDescription="Campo de contraseña"
                     android:hint="Ingresa tu contraseña"
                     android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
                     android:inputType="textPassword"
                     android:paddingStart="44dp"
                     android:paddingEnd="44dp"

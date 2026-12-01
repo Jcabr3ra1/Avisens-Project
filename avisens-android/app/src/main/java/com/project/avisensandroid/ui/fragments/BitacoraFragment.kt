@@ -478,9 +478,12 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
         if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
             binding.btnRegistrarEvento.visibility = View.GONE
-            contenedor.addView(EstadoVacio.crear(contenedor, R.drawable.ic_nav_moderno_bitacora,
+            contenedor.addView(
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bitacora,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario.").apply { tag = "mortalidad:sinGalpon" })
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                ).apply { tag = "mortalidad:sinGalpon" })
             return
         }
         val sinFiltros =
@@ -493,11 +496,11 @@ class BitacoraFragment : BaseBottomNavFragment() {
             contenedor.addView(
                 EstadoVacio.crear(
                     contenedor, R.drawable.ic_nav_bitacora,
-                if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
-                if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
-                if (puedeCrear) "+ Registrar evento" else null,
-                if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
-            )
+                    if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
+                    if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
+                    if (puedeCrear) "+ Registrar evento" else null,
+                    if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
+                )
             )
             return
         }
@@ -635,19 +638,6 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
 
         // --------------------------------------------------------
-        // 1. NOMBRE DEL GALPÓN
-        // --------------------------------------------------------
-
-        detalles.addView(
-            crearTexto(
-                nombreGalpon,
-                14f,
-                "#345846",
-                true
-            )
-        )
-
-        // --------------------------------------------------------
         // 2. CANTIDAD DE AVES
         // --------------------------------------------------------
 
@@ -659,7 +649,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
         ).apply {
             setPadding(
                 0,
-                dp(9),
+                0,
                 0,
                 dp(5)
             )
@@ -802,8 +792,30 @@ class BitacoraFragment : BaseBottomNavFragment() {
                         val visor =
                             android.app.Dialog(contexto, android.R.style.Theme_Material_NoActionBar)
                         visor.setContentView(imagen)
-                        imagen.setOnClickListener { visor.dismiss() }
+                        var cerrando = false
+                        fun cerrarVisor() {
+                            if (cerrando) return
+                            cerrando = true
+                            imagen.animate().cancel()
+                            imagen.animate().alpha(0f).scaleX(0.88f).scaleY(0.88f)
+                                .setDuration(180L).withEndAction { visor.dismiss() }.start()
+                        }
+                        imagen.alpha = 0f
+                        imagen.scaleX = 0.88f
+                        imagen.scaleY = 0.88f
+                        imagen.setOnClickListener { cerrarVisor() }
+                        visor.setOnKeyListener { _, keyCode, event ->
+                            if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                                if (event.action == android.view.KeyEvent.ACTION_UP) cerrarVisor()
+                                true
+                            } else false
+                        }
                         visor.show()
+                        visor.window?.setWindowAnimations(0)
+                        imagen.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setDuration(240L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator())
+                            .start()
                         if (pendiente != null && pendiente.exists() && OfflineCache.hayInternet(
                                 contexto
                             )
@@ -837,7 +849,6 @@ class BitacoraFragment : BaseBottomNavFragment() {
     // FORMATEAR FECHA
     // Ejemplo: 2026-11-20 -> Viernes, 20 de noviembre de 2026
     // ============================================================
-
 
 
     private fun formatearFechaLarga(

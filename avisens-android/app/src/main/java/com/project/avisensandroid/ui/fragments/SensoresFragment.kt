@@ -45,7 +45,8 @@ import java.util.TimeZone
 class SensoresFragment : BaseBottomNavFragment() {
 
     companion object {
-        private const val INTERVALO_ACTUALIZACION_MS = 15_000L
+        private const val INTERVALO_ACTUALIZACION_MS = 5_000L
+        private const val INTERVALO_CATALOGO_MS = 15_000L
     }
 
     private var _binding: Po02SensoresOpBinding? = null
@@ -66,6 +67,9 @@ class SensoresFragment : BaseBottomNavFragment() {
     private var semanaActual: Int? = null
     private val detalleSensor = DetalleSensorModal()
     private val mutexLecturas = Mutex()
+    private var ultimoCatalogoMs: Long? = null
+    private var ultimoContextoMs: Long? = null
+    private var galponContexto: Int? = null
     private var tarjetasSensores: TarjetasSensores? = null
     private var actuadoresMostrados: List<ActuadorVista>? = null
     private var entradaSensores = AnimacionesTarjetas()
@@ -162,7 +166,11 @@ class SensoresFragment : BaseBottomNavFragment() {
 
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
-                    actualizarLecturasDelGalpon()
+                    if (OfflineCache.hayInternet(requireContext())) {
+                        actualizarLecturasDelGalpon()
+                    } else {
+                        actualizarLecturasDelGalpon(soloCache = true)
+                    }
                     delay(INTERVALO_ACTUALIZACION_MS)
                 }
             }
@@ -179,9 +187,7 @@ class SensoresFragment : BaseBottomNavFragment() {
         if (_binding == null || !isAdded) return
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                cargarCatalogos()
-                prepararSeleccionInicial()
-                actualizarLecturasDelGalpon()
+                actualizarLecturasDelGalpon(forzarContexto = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -426,13 +432,17 @@ class SensoresFragment : BaseBottomNavFragment() {
             if (aviso == null) View.GONE else View.VISIBLE
     }
 
-    private suspend fun actualizarLecturasDelGalpon(soloCache: Boolean = false) =
+    private suspend fun actualizarLecturasDelGalpon(
+        soloCache: Boolean = false, forzarContexto: Boolean = false
+    ) =
         mutexLecturas.withLock {
             if (_binding == null) return@withLock
             val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
-            if (!soloCache) {
+            val ahora = android.os.SystemClock.elapsedRealtime()
+            if (!soloCache && (forzarContexto || ultimoCatalogoMs?.let { ahora - it >= INTERVALO_CATALOGO_MS } != false)) {
                 try {
                     cargarCatalogos()
+                    ultimoCatalogoMs = android.os.SystemClock.elapsedRealtime()
                     if (_binding == null) return@withLock
                     prepararSeleccionInicial()
                 } catch (e: CancellationException) {
@@ -487,9 +497,21 @@ class SensoresFragment : BaseBottomNavFragment() {
                 // Una sola petición para el galpón: trae sensores y actuadores.
                 // La antigüedad la calcula el servidor; se cruza por sensor_id.
                 val todos = sensoresDelGalpon + actuadoresDelGalpon
+                val refrescarContexto = soloCache || forzarContexto || galponContexto != galponId ||
+                        ultimoContextoMs?.let { ahora - it >= INTERVALO_CATALOGO_MS } != false
                 val resultadosTodos = coroutineScope {
-                    val umbralesDef = async { consultarUmbralesSemanales(galponId, soloCache) }
-                    val alertasDef = async { consultarAlertasSensores(galponId, soloCache) }
+                    val umbralesDef = if (refrescarContexto) async {
+                        consultarUmbralesSemanales(
+                            galponId,
+                            soloCache
+                        )
+                    } else null
+                    val alertasDef = if (refrescarContexto) async {
+                        consultarAlertasSensores(
+                            galponId,
+                            soloCache
+                        )
+                    } else null
                     val lecturas = try {
                         val respuesta = api.listarUltimasLecturas(galponId)
                         val cuerpo = respuesta.body()
@@ -503,8 +525,12 @@ class SensoresFragment : BaseBottomNavFragment() {
                     } catch (_: Exception) {
                         LecturasSensores.conError(todos)
                     }
-                    umbralesDef.await()
-                    alertasActivasGalpon = alertasDef.await()
+                    umbralesDef?.await()
+                    if (alertasDef != null) alertasActivasGalpon = alertasDef.await()
+                    if (refrescarContexto && !soloCache) {
+                        galponContexto = galponId
+                        ultimoContextoMs = android.os.SystemClock.elapsedRealtime()
+                    }
                     lecturas
                 }
                 if (_binding == null || galponSeleccionadoId != galponId) return@withLock
@@ -1004,6 +1030,9 @@ class SensoresFragment : BaseBottomNavFragment() {
     private fun colorDe(colorRes: Int): Int = requireContext().getColor(colorRes)
 
     override fun onDestroyView() {
+        ultimoCatalogoMs = null
+        ultimoContextoMs = null
+        galponContexto = null
         detalleSensor.cerrar()
         tarjetasSensores = null
         actuadoresMostrados = null
