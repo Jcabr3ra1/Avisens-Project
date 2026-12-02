@@ -5,6 +5,9 @@
 # absolutas de esta máquina (~/.platformio/...), no sirve para el equipo.
 .vscode/
 
+# Preferencias locales de PlatformIO, como el entorno para las pruebas por USB.
+platformio.local.ini
+
 # Configuración local con credenciales reales (WiFi, tokens). Cada quien copia
 # config.example.h → config.h y pone sus valores. NUNCA se sube a git.
 include/config.h

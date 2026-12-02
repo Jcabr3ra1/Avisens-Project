@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { IngestController } from './ingest.controller';
 import { IngestService } from './ingest.service';
+import { InventarioService } from './inventario.service';
 import { DeviceTokenGuard } from '../../common/guards/device-token.guard';
 import { ObservabilityModule } from '../../common/observability/observability.module';
 import { AlertasModule } from '../alertas/alertas.module';
@@ -15,6 +16,6 @@ import { FirmwareModule } from '../firmware/firmware.module';
     FirmwareModule,
   ],
   controllers: [IngestController],
-  providers: [IngestService, DeviceTokenGuard],
+  providers: [IngestService, InventarioService, DeviceTokenGuard],
 })
 export class IngestModule {}

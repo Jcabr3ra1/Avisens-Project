@@ -60,6 +60,14 @@ bool guardarConfigDispositivo(const ConfigDispositivo &nueva) {
   return ok;
 }
 
+bool guardarTokenDispositivo(const String &token) {
+  Preferences prefs;
+  if (!prefs.begin(NAMESPACE_NVS, false)) return false;
+  const bool ok = prefs.putString("token", token) == token.length();
+  prefs.end();
+  return ok;
+}
+
 void borrarConfigDispositivo() {
   Preferences prefs;
   prefs.begin(NAMESPACE_NVS, false);
