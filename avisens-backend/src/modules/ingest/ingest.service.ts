@@ -10,7 +10,10 @@ import {
   OrdenesActuadoresService,
   type OrdenParaDispositivo,
 } from '../ordenes-actuadores/ordenes-actuadores.service';
-import { GPIO_DHT22 } from '../sensores/conexion-sensor';
+import {
+  GPIO_DHT22,
+  claveTipoConexion,
+} from '../sensores/conexion-sensor';
 import { esCanalRele, esReleControlable } from '../sensores/reles';
 import { FirmwareService } from '../firmware/firmware.service';
 
@@ -129,8 +132,8 @@ export class IngestService {
     const idPorCodigo = new Map(sensores.map((s) => [s.codigo, s.id]));
     const idPorConexion = new Map(
       sensores
-        .filter((s) => s.canal !== null && !esCanalRele(s.canal))
-        .map((s) => [`${s.tipo}:${s.canal}`, s.id]),
+        .filter((s) => typeof s.canal === 'string' && !esCanalRele(s.canal))
+        .map((s) => [`${claveTipoConexion(s.tipo)}:${s.canal}`, s.id]),
     );
     // Un relé se resuelve solo por canal: su `tipo` en la base es el nombre
     // visible y no participa en la identidad. Solo relés de ESTE ESP32 (el

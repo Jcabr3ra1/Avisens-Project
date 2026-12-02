@@ -1,4 +1,5 @@
 import {
+  claveTipoConexion,
   esConflictoConexion,
   validarConexionSensor,
 } from './conexion-sensor';
@@ -57,5 +58,29 @@ describe('esConflictoConexion', () => {
     expect(esConflictoConexion(p2002({ target: ['codigo'] }))).toBe(false);
     expect(esConflictoConexion(p2002())).toBe(false);
     expect(esConflictoConexion(new Error('otro'))).toBe(false);
+  });
+});
+
+describe('Conexión física por modelo', () => {
+  it.each([
+    ['gpio:35', 'calidad de aire', 'MQ-135'],
+    ['gpio:34', 'Calidad de aire', 'mq-135'],
+    ['gpio:34', 'nivel_agua', 'HC-SR04'],
+    ['gpio:35', 'nivel_agua', 'HC-SR04'],
+  ])('acepta %s %s %s', (canal, tipo, modelo) => {
+    expect(() => validarConexionSensor(canal, tipo, modelo)).not.toThrow();
+  });
+  it.each([
+    ['gpio:22', 'nivel_agua', 'HC-SR04'],
+    ['gpio:4', 'calidad de aire', 'MQ-135'],
+    ['gpio:35', 'calidad de aire', 'HC-SR04'],
+    ['gpio:34', 'nivel_agua', 'DHT22'],
+    ['gpio:035', 'nivel_agua', 'HC-SR04'],
+  ])('rechaza GPIO, tipo o modelo incompatible: %s %s %s', (canal, tipo, modelo) => {
+    expect(() => validarConexionSensor(canal, tipo, modelo)).toThrow();
+  });
+  it('claveTipoConexion une mayúsculas, tildes y espacios', () => {
+    expect(claveTipoConexion(' Calidad de aire ')).toBe('calidad_de_aire');
+    expect(claveTipoConexion('Nivel_agua')).toBe('nivel_agua');
   });
 });

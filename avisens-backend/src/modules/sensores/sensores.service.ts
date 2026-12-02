@@ -33,6 +33,7 @@ const UNIDAD_POR_TIPO: Record<string, string> = {
   amoniaco: 'ppm',
   co2: 'ppm',
   luminosidad: 'lux',
+  nivel_agua: 'cm',
 };
 
 function normalizarTipo(tipo: string) {

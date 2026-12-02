@@ -12,6 +12,7 @@ import {
 } from '../model/dispositivo'
 import { destinoDeLaPagina, provisionarTokenPorUsb, soportaProvisionUsb } from '../model/provisionUsb'
 import type { CrearDispositivoPayload, Dispositivo } from '../api/dispositivos'
+import { nombreControlador } from '../model/nombreControlador'
 import './DispositivosDeGalpon.css'
 
 function DispositivosDeGalpon({ galpon, onCambio }: {
@@ -56,6 +57,7 @@ function DispositivosDeGalpon({ galpon, onCambio }: {
     try {
       const payload: CrearDispositivoPayload = {
         galpon_id: galpon.id,
+        nombre: form.nombre.trim() || undefined,
         version_firmware: form.version_firmware.trim() || undefined,
         ip_local: form.ip_local.trim() || undefined,
       }
@@ -237,6 +239,15 @@ function DispositivosDeGalpon({ galpon, onCambio }: {
           {mostrarOpcionales && (
             <div className="dsp-grid">
               <label className="dsp-campo">
+                <span>Nombre <em>(opcional)</em></span>
+                <input
+                  value={form.nombre}
+                  onChange={(e) => campo('nombre', e.target.value)}
+                  placeholder="Nodo norte"
+                  maxLength={120}
+                />
+              </label>
+              <label className="dsp-campo">
                 <span>Firmware <em>(opcional)</em></span>
                 <input
                   value={form.version_firmware}
@@ -279,7 +290,7 @@ function DispositivosDeGalpon({ galpon, onCambio }: {
               <div className="dsp-item-cabecera">
                 <span className="dsp-item-icono" aria-hidden="true"><IcChip size={17} /></span>
                 <div className="dsp-item-info">
-                  <strong>{dispositivo.nombre}</strong>
+                  <strong>{nombreControlador(dispositivo, galpon.nombre)}</strong>
                   <div className="dsp-item-meta">
                     <code>{dispositivo.codigo_topic}</code>
                     <span>Firmware {dispositivo.version_firmware ? `v${dispositivo.version_firmware}` : 'sin reportar'}</span>
