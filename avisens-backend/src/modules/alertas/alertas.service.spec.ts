@@ -833,7 +833,7 @@ describe('AlertasService', () => {
             origen: 'automatica',
             criticidad: 'media',
             valor_detectado: 100,
-          }),
+          }) as unknown,
         }),
       );
     });
@@ -860,7 +860,7 @@ describe('AlertasService', () => {
       expect(prisma.alerta.create).not.toHaveBeenCalled();
       expect(prisma.alerta.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ tipo: 'sensor_sin_datos' }),
+          where: expect.objectContaining({ tipo: 'sensor_sin_datos' }) as unknown,
         }),
       );
     });
@@ -911,7 +911,7 @@ describe('AlertasService', () => {
           where: expect.objectContaining({
             sensor_id: 1,
             tipo: 'sensor_sin_datos',
-          }),
+          }) as unknown,
         }),
       );
       expect(
