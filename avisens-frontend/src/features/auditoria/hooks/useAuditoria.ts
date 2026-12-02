@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRefetchOnFocus } from '@shared/hooks/useRefetchOnFocus'
-import { listarAuditoria, opcionesAuditoria } from '../api/auditoria'
+import { listarAuditoria, opcionesAuditoria, revisarAuditoria } from '../api/auditoria'
 import { rangoValido, type FiltrosAuditoria, type OpcionesAuditoria, type RegistroAuditoria } from '../model/auditoria'
 
 export const REGISTROS_POR_PAGINA = 20
@@ -14,7 +14,9 @@ export function useAuditoria() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [filtros, setFiltros] = useState<FiltrosAuditoria>({})
-  const [opciones, setOpciones] = useState<OpcionesAuditoria>({ acciones: [], entidades: [], usuarios: [] })
+  const [opciones, setOpciones] = useState<OpcionesAuditoria>({
+    acciones: [], entidades: [], usuarios: [], organizaciones: [], roles: [],
+  })
   const filtrosRef = useRef(filtros)
   const paginaRef = useRef(pagina)
   const pedido = useRef(0)
@@ -24,6 +26,7 @@ export function useAuditoria() {
     filtrosPedidos: FiltrosAuditoria,
     silencioso = false,
   ) => {
+    paginaRef.current = paginaPedida
     const numero = ++pedido.current
     if (!silencioso) {
       setCargando(true)
@@ -46,7 +49,7 @@ export function useAuditoria() {
         setError('No se pudo cargar la bitácora de auditoría. Intenta de nuevo.')
       }
     } finally {
-      if (numero === pedido.current && !silencioso) setCargando(false)
+      if (numero === pedido.current) setCargando(false)
     }
   }, [])
 
@@ -85,6 +88,17 @@ export function useAuditoria() {
     void cargar(1, {})
   }, [cargar])
 
+  async function revisar(id: number) {
+    await revisarAuditoria(id)
+    setRegistros((actuales) => actuales.map((registro) => (
+      registro.id === id ? { ...registro, revisado: true } : registro
+    )))
+    if (rangoValido(filtrosRef.current)) {
+      void cargar(paginaRef.current, filtrosRef.current, true)
+    }
+    opcionesAuditoria().then(setOpciones).catch(() => undefined)
+  }
+
   return {
     registros,
     pagina,
@@ -99,6 +113,7 @@ export function useAuditoria() {
     cambiarPagina,
     cambiarFiltros,
     limpiarFiltros,
+    revisar,
     recargar: () => void cargar(paginaRef.current, filtrosRef.current),
   }
 }

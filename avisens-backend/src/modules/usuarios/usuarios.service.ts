@@ -14,7 +14,8 @@ import { UpdateUsuarioDto } from './dto/update-usuario.dto';
 import { RestablecerPasswordDto } from './dto/restablecer-password.dto';
 import { PaginationQueryDto } from '../../common/pagination/pagination-query.dto';
 import { paginate } from '../../common/pagination/paginate';
-import { normalizarUsername } from '../../common/auth/username';
+import { normalizarUsername, usernameDesdeNombre } from '../../common/auth/username';
+import { VIGENCIA_CREDENCIALES_INICIALES_MS, type CredencialesInicialesPreparadas } from '../../common/auth/credenciales-iniciales';
 import { ROLES } from '../../common/auth/roles';
 import { esPropietario } from '../../common/auth/acceso';
 import type { Solicitante } from '../../common/auth/acceso';
@@ -222,9 +223,9 @@ export class UsuariosService {
    */
   async altaDeUsuario(
     tx: Prisma.TransactionClient,
-    dto: CreateUsuarioDto,
+    dto: Omit<CreateUsuarioDto, 'username' | 'password'> & Partial<Pick<CreateUsuarioDto, 'username' | 'password'>>,
     solicitante: Solicitante,
-    password_hash: string,
+    password: string | CredencialesInicialesPreparadas,
   ) {
     let rolId = dto.rol_id;
     let organizacionId: number | undefined;
@@ -282,22 +283,45 @@ export class UsuariosService {
 
     if (nuevaOrganizacion) {
       const organizacion = await tx.organizacion.create({
-        data: { nombre: nuevaOrganizacion },
+        data: {
+          nombre: nuevaOrganizacion,
+          ...(dto.organizacion_nit !== undefined ? { nit: dto.organizacion_nit } : {}),
+          ...(dto.organizacion_plan !== undefined ? { plan: dto.organizacion_plan } : {}),
+        },
         select: { id: true },
       });
       organizacionId = organizacion.id;
     }
 
+    const credenciales = typeof password === 'string' ? null : password;
+    let username = credenciales
+      ? usernameDesdeNombre(dto.nombre_completo)
+      : normalizarUsername(dto.username!);
+    if (credenciales) {
+      while (await tx.usuario.findUnique({ where: { username }, select: { id: true } })) {
+        username = usernameDesdeNombre(dto.nombre_completo, randomBytes(4).toString('hex'));
+      }
+    }
+    const credencialesIniciales = credenciales ? {
+      username,
+      password_temporal: credenciales.password_temporal,
+      expira_en: new Date(Date.now() + VIGENCIA_CREDENCIALES_INICIALES_MS),
+    } : undefined;
+
     const usuario = await tx.usuario.create({
       data: {
         nombre_completo: dto.nombre_completo,
         cedula: dto.cedula,
-        username: normalizarUsername(dto.username),
+        username,
         email: dto.email?.trim().toLowerCase() || null,
-        password_hash,
+        password_hash: typeof password === 'string' ? password : password.password_hash,
         telefono: dto.telefono,
         rol_id: rolId,
         organizacion_id: organizacionId,
+        ...(credencialesIniciales ? { seguridad_cuenta: { create: {
+          debe_cambiar_password: true,
+          password_temporal_expira_en: credencialesIniciales.expira_en,
+        } } } : {}),
       },
       select: USUARIO_SELECT,
     });
@@ -313,13 +337,14 @@ export class UsuariosService {
           },
         });
       }
-      return tx.usuario.findUniqueOrThrow({
+      const creado = await tx.usuario.findUniqueOrThrow({
         where: { id: usuario.id },
         select: USUARIO_CON_GALPONES_SELECT,
       });
+      return { ...creado, credenciales_iniciales: credencialesIniciales };
     }
 
-    return usuario;
+    return { ...usuario, credenciales_iniciales: credencialesIniciales };
   }
 
   async crear(dto: CreateUsuarioDto, solicitante: Solicitante) {

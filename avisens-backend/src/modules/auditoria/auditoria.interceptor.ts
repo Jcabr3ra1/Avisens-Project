@@ -50,7 +50,10 @@ export class AuditoriaInterceptor implements NestInterceptor {
     const segmentos = req.path.split('/').filter((s) => s && s !== 'v1');
     const entidad = segmentos[0] ?? '';
 
-    if (!accionBase || entidad === 'ingest') {
+    // El servicio registra esta revisión dentro de su propia transacción.
+    const revision = req.method === 'POST' && entidad === 'auditoria' &&
+      segmentos.length === 3 && segmentos[2] === 'revisar';
+    if (!accionBase || entidad === 'ingest' || revision) {
       return next.handle();
     }
 

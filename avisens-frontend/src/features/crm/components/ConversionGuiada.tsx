@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import Modal from '@shared/ui/Modal/Modal'
-import { Icon, IcArrowRight, IcBuilding, IcCheck, IcRefresh } from '@shared/ui/icons/icons'
+import { Icon, IcArrowRight, IcBuilding, IcCheck } from '@shared/ui/icons/icons'
 import { mensajeDeError } from '@shared/utils/errores'
 import type { ProspectoConvertido, ProspectoDetalle } from '../api/prospectos'
 import {
   campoSenalado,
-  contrasenaSugerida,
   prellenarDesde,
+  PLANES_ORGANIZACION,
   type FormularioConversion as Datos,
 } from '../model/conversion'
-import { PASO_DE_CAMPO, PASOS, errorDelPaso, usuarioSugerido } from '../model/conversionGuiada'
+import { PASO_DE_CAMPO, PASOS, errorDelPaso } from '../model/conversionGuiada'
 import './ConversionGuiada.css'
 
 type Props = {
@@ -38,23 +38,14 @@ function primerNombre(nombre: string | null): string {
 
 const ID_FORMULARIO = 'conversion-guiada'
 
-function datosIniciales(prospecto: ProspectoDetalle): Datos {
-  const base = prellenarDesde(prospecto)
-  return {
-    ...base,
-    username: base.username || usuarioSugerido(base.nombre_completo),
-    password: base.password || contrasenaSugerida(),
-  }
-}
-
 function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
-  const [form, setForm] = useState<Datos>(() => datosIniciales(prospecto))
+  const [form, setForm] = useState<Datos>(() => prellenarDesde(prospecto))
   const [indice, setIndice] = useState(0)
   const [direccion, setDireccion] = useState(1)
   const [error, setError] = useState<ErrorCampo | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [resultado, setResultado] = useState<ProspectoConvertido | null>(null)
-  const campos = useRef<Partial<Record<keyof Datos, HTMLInputElement | null>>>({})
+  const campos = useRef<Partial<Record<keyof Datos, HTMLInputElement | HTMLSelectElement | null>>>({})
   const paso = PASOS[indice]
 
   useEffect(() => {
@@ -63,6 +54,11 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
     const espera = window.setTimeout(() => campos.current[campoConError]?.focus(), 240)
     return () => window.clearTimeout(espera)
   }, [error])
+
+  function cerrar() {
+    setResultado(null)
+    onCerrar()
+  }
 
   function cambiar<K extends keyof Datos>(campo: K, valor: Datos[K]) {
     setForm((actual) => ({ ...actual, [campo]: valor }))
@@ -144,17 +140,18 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
   }
 
   if (resultado) {
-    const acceso = `Usuario: ${resultado.usuario.username}\nContraseña: ${form.password}`
+    const credenciales = resultado.credenciales_iniciales
+    const acceso = `Usuario: ${credenciales.username}\nContraseña temporal: ${credenciales.password_temporal}\nVence: ${new Date(credenciales.expira_en).toLocaleString('es-CO')}`
     return (
       <Modal
         titulo="Cliente creado"
         variante="lateral"
         icono={<IcCheck size={20} />}
-        onCerrar={onCerrar}
+        onCerrar={cerrar}
         acciones={(
           <>
-            <button type="button" className="modal-btn" onClick={onCerrar}>Cerrar</button>
-            <Link className="modal-btn modal-btn--primary conv-enlace" to={`/organizaciones/${resultado.usuario.organizacion.id}`}>
+            <button type="button" className="modal-btn" onClick={cerrar}>Cerrar</button>
+            <Link className="modal-btn modal-btn--primary conv-enlace" to={`/organizaciones/${resultado.usuario.organizacion.id}`} onClick={cerrar}>
               Abrir su organización <IcArrowRight size={16} aria-hidden="true" />
             </Link>
           </>
@@ -167,11 +164,12 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
           <h3>{resultado.usuario.nombre_completo} ya es cliente</h3>
           <p>Se creó <strong>{resultado.usuario.organizacion.nombre}</strong> con su primera granja. Entrégale sus datos de acceso:</p>
           <dl className="conv-credenciales">
-            <div><dt>Usuario</dt><dd>{resultado.usuario.username}</dd></div>
-            <div><dt>Contraseña</dt><dd>{form.password}</dd></div>
+            <div><dt>Usuario</dt><dd>{credenciales.username}</dd></div>
+            <div><dt>Vence</dt><dd>{new Date(credenciales.expira_en).toLocaleString('es-CO')}</dd></div>
+            <div><dt>Contraseña temporal</dt><dd>{credenciales.password_temporal}</dd></div>
           </dl>
           <button type="button" className="modal-btn conv-copiar-acceso" onClick={() => void copiar(acceso, 'Datos de acceso copiados')}><IcCopiar size={16} />Copiar usuario y contraseña</button>
-          <small>La contraseña no se volverá a mostrar. El cliente puede cambiarla al entrar.</small>
+          <small>La contraseña se muestra una sola vez y vence en 24 horas. No se envía por correo. El cliente deberá cambiarla al primer ingreso.</small>
         </div>
       </Modal>
     )
@@ -183,13 +181,13 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
       subtitulo="Crearemos su organización, su primera granja y su acceso a Avisens."
       variante="lateral"
       icono={<IcBuilding size={20} />}
-      onCerrar={guardando ? () => undefined : onCerrar}
+      onCerrar={guardando ? () => undefined : cerrar}
       acciones={(
         <div className="conv-pie">
           {indice > 0 ? (
             <button type="button" className="modal-btn" onClick={() => irA(indice - 1)} disabled={guardando}>Atrás</button>
           ) : (
-            <button type="button" className="modal-btn conv-cancelar" onClick={onCerrar}>Cancelar</button>
+            <button type="button" className="modal-btn conv-cancelar" onClick={cerrar}>Cancelar</button>
           )}
           <button type="submit" form={ID_FORMULARIO} className="modal-btn modal-btn--primary conv-siguiente" disabled={guardando}>
             {paso.id === 'confirmar' ? (guardando ? 'Creando cliente…' : 'Crear cliente') : 'Continuar'}
@@ -252,6 +250,28 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
                   ayuda: 'La empresa cliente. Si la dejas vacía, se llama como el propietario.',
                 })}
                 <div className="conv-fila">
+                  {campo('organizacion_nit', 'NIT', { maxLength: 15, ayuda: 'Entre 6 y 10 dígitos, con dígito de verificación opcional (900123456-7).' })}
+                  <div className="conv-campo">
+                    <label htmlFor="conv-organizacion_plan">Plan</label>
+                    <div className="conv-campo-control">
+                      <select
+                        id="conv-organizacion_plan"
+                        ref={(elemento) => { campos.current.organizacion_plan = elemento }}
+                        value={form.organizacion_plan}
+                        onChange={(evento) => cambiar('organizacion_plan', evento.target.value)}
+                        required
+                        aria-invalid={error?.campo === 'organizacion_plan'}
+                        aria-describedby={error?.campo === 'organizacion_plan' ? 'conv-organizacion_plan-error' : undefined}
+                        className={error?.campo === 'organizacion_plan' ? 'is-error' : undefined}
+                      >
+                        <option value="">Selecciona un plan</option>
+                        {PLANES_ORGANIZACION.map((plan) => <option key={plan.valor} value={plan.valor}>{plan.etiqueta}</option>)}
+                      </select>
+                    </div>
+                    {error?.campo === 'organizacion_plan' && <small id="conv-organizacion_plan-error" className="conv-error" role="alert">{error.mensaje}</small>}
+                  </div>
+                </div>
+                <div className="conv-fila">
                   {campo('granja_nombre', 'Nombre de la granja', { maxLength: 120, ayuda: 'La finca, no la empresa. Sin ella entra a un sistema vacío.' })}
                   {campo('granja_municipio', 'Municipio', { opcional: true, maxLength: 100 })}
                 </div>
@@ -260,29 +280,7 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
 
             {paso.id === 'acceso' && (
               <>
-                {campo('username', 'Usuario de acceso', {
-                  maxLength: 30,
-                  ayuda: 'Lo sugerimos con su nombre. 3 a 30 caracteres: letras sin tildes, números, punto o guion.',
-                  extra: (
-                    <button type="button" className="conv-accion-campo" onClick={() => cambiar('username', usuarioSugerido(form.nombre_completo))} title="Sugerir a partir del nombre">
-                      <IcRefresh size={15} aria-hidden="true" /><span>Sugerir</span>
-                    </button>
-                  ),
-                })}
-                {campo('password', 'Contraseña inicial', {
-                  maxLength: 72,
-                  ayuda: 'Sin caracteres que se confundan al dictarla. Se la entregarás al final.',
-                  extra: (
-                    <>
-                      <button type="button" className="conv-accion-campo" onClick={() => cambiar('password', contrasenaSugerida())} title="Generar otra contraseña">
-                        <IcRefresh size={15} aria-hidden="true" /><span>Otra</span>
-                      </button>
-                      <button type="button" className="conv-accion-campo" onClick={() => void copiar(form.password, 'Contraseña copiada')} disabled={!form.password} title="Copiar contraseña">
-                        <IcCopiar size={15} /><span>Copiar</span>
-                      </button>
-                    </>
-                  ),
-                })}
+                <p>El servidor generará el usuario y una contraseña temporal válida durante 24 horas. Se mostrarán una sola vez al crear la cuenta.</p>
                 {campo('email', 'Correo', { opcional: true, tipo: 'email', inputMode: 'email', autoComplete: 'email', ayuda: 'Solo como dato de contacto.' })}
               </>
             )}
@@ -291,8 +289,8 @@ function ConversionGuiada({ prospecto, onConvertir, onCerrar }: Props) {
               <div className="conv-resumen">
                 {[
                   { titulo: 'Propietario', destino: 0, filas: [['Nombre', form.nombre_completo], ['Cédula', form.cedula], ['Teléfono', form.telefono]] },
-                  { titulo: 'Granja', destino: 1, filas: [['Organización', form.organizacion_nombre.trim() || `Organización de ${form.nombre_completo.trim()}`], ['Granja', form.granja_nombre], ['Municipio', form.granja_municipio]] },
-                  { titulo: 'Acceso', destino: 2, filas: [['Usuario', form.username.trim().toLowerCase()], ['Correo', form.email]] },
+                  { titulo: 'Granja', destino: 1, filas: [['Organización', form.organizacion_nombre.trim() || `Organización de ${form.nombre_completo.trim()}`], ['NIT', form.organizacion_nit], ['Plan', PLANES_ORGANIZACION.find((plan) => plan.valor === form.organizacion_plan)?.etiqueta ?? form.organizacion_plan], ['Granja', form.granja_nombre], ['Municipio', form.granja_municipio]] },
+                  { titulo: 'Acceso', destino: 2, filas: [['Acceso', 'Generado automáticamente al crear la cuenta'], ['Correo', form.email]] },
                 ].map((bloque) => (
                   <section key={bloque.titulo}>
                     <header>

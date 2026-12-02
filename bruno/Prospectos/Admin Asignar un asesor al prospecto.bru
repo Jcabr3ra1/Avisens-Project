@@ -25,16 +25,9 @@ body:json {
 }
 
 docs {
-  LA REVISION HUMANA. El chatbot califica pero NO asigna: `finalizar` deja
-  `asesor_asignado_id` en null a proposito. Que un lead entre a la cola de un
-  vendedor lo decide una persona, no el resultado de un cuestionario.
-
-  Guardas:
-    400  el prospecto no esta en estado 'calificado' (abandono el cuestionario)
-    404  el prospecto no existe
-    404  el asesor no existe o esta INACTIVO (evita asignar leads a alguien que
-         ya no trabaja ahi: no revienta nunca y cuesta ventas)
-
-  Al asignar, el prospecto pasa a `estado: asignado` y desaparece del filtro
-  `sin_asignar=true`.
+  Solo Administrador. La calificación comercial asigna automáticamente por
+  turnos a los administradores activos. Esta ruta permite asignar o reasignar
+  manualmente un prospecto calificado o asignado.
+  400: estado no elegible o asesor sin rol Administrador; 404: prospecto o
+  administrador inexistente/inactivo. La respuesta incluye asesor_asignado_id.
 }

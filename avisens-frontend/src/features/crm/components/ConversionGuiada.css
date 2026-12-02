@@ -76,9 +76,11 @@
 .conv-campo-control { display: flex; align-items: stretch; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-base); transition: border-color var(--motion-base) var(--ease-standard), box-shadow var(--motion-base) var(--ease-standard); }
 .conv-campo-control:hover { border-color: var(--border-strong); }
 .conv-campo-control:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
-.conv-campo-control:has(input.is-error) { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent); }
-.conv-campo-control input { flex: 1; min-width: 0; height: 44px; padding: 0 .85rem; border: 0; background: transparent; color: var(--text-primary); font-size: .92rem; }
-.conv-campo-control input:focus-visible { outline: none; }
+.conv-campo-control:has(input.is-error, select.is-error) { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent); }
+.conv-campo-control input,
+.conv-campo-control select { flex: 1; min-width: 0; height: 44px; padding: 0 .85rem; border: 0; background: transparent; color: var(--text-primary); font-size: .92rem; }
+.conv-campo-control input:focus-visible,
+.conv-campo-control select:focus-visible { outline: none; }
 .conv-accion-campo { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .35rem; padding: 0 .75rem; border-left: 1px solid var(--border-subtle); color: var(--avisens-deep); font-size: .8rem; font-weight: 650; transition: background var(--motion-fast) var(--ease-standard); }
 .conv-accion-campo:hover:not(:disabled) { background: var(--primary-soft); }
 .conv-accion-campo:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

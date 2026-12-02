@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { ProspectoDetalle } from '../api/prospectos'
 import {
   campoSenalado,
-  contrasenaSugerida,
   errorDeConversion,
   payloadDeConversion,
   prellenarDesde,
@@ -26,13 +25,13 @@ function formulario(cambios: Partial<FormularioConversion> = {}): FormularioConv
   return {
     nombre_completo: 'Juan Alberto',
     cedula: '1234567890',
-    username: 'juan.alberto',
     email: 'juan@ejemplo.com',
     telefono: '3001234567',
     organizacion_nombre: 'La Esperanza',
+    organizacion_nit: '900123456-7',
+    organizacion_plan: 'basic',
     granja_nombre: 'La Esperanza',
     granja_municipio: 'Montería',
-    password: 'Abcd2345efgh',
     ...cambios,
   }
 }
@@ -69,10 +68,6 @@ describe('errorDeConversion', () => {
     expect(errorDeConversion(formulario({ cedula: '' }))).toMatch(/pídesela al cliente/)
   })
 
-  it('rechaza una contraseña corta', () => {
-    expect(errorDeConversion(formulario({ password: 'abc' }))).toMatch(/8 caracteres/)
-  })
-
   it('rechaza correos incompletos', () => {
     expect(errorDeConversion(formulario({ email: 'juan.ejemplo.com' }))).toMatch(/no parece válido/)
     expect(errorDeConversion(formulario({ email: 'juan@' }))).toMatch(/no parece válido/)
@@ -89,7 +84,6 @@ describe('primerCampoInvalido', () => {
     expect(primerCampoInvalido(formulario({ cedula: '' }))).toBe('cedula')
     expect(primerCampoInvalido(formulario({ email: 'sin-arroba' }))).toBe('email')
     expect(primerCampoInvalido(formulario({ granja_nombre: '' }))).toBe('granja_nombre')
-    expect(primerCampoInvalido(formulario({ password: 'abc' }))).toBe('password')
   })
 
   it('gana el primer campo en el orden visual del formulario', () => {
@@ -110,6 +104,12 @@ describe('primerCampoInvalido', () => {
 })
 
 describe('payloadDeConversion', () => {
+  it('envía el NIT normalizado y el plan de la organización', () => {
+    expect(payloadDeConversion(formulario({ organizacion_nit: ' 900.123.456-7 ' }))).toMatchObject({
+      organizacion_nit: '900123456-7',
+      organizacion_plan: 'basic',
+    })
+  })
   it('normaliza el correo y omite los opcionales vacíos', () => {
     const payload = payloadDeConversion(
       formulario({ email: '  Juan@Ejemplo.COM ', telefono: '  ' }),
@@ -121,17 +121,6 @@ describe('payloadDeConversion', () => {
   it('no manda el rol: un prospecto convertido es siempre Propietario', () => {
     const payload = payloadDeConversion(formulario())
     expect('rol_id' in payload).toBe(false)
-  })
-})
-
-describe('contrasenaSugerida', () => {
-  it('no usa caracteres que se confunden al dictarla', () => {
-    const clave = contrasenaSugerida(200)
-    expect(clave).not.toMatch(/[lI1O0]/)
-  })
-
-  it('tiene el largo pedido', () => {
-    expect(contrasenaSugerida(12)).toHaveLength(12)
   })
 })
 
@@ -150,8 +139,30 @@ describe('campoDuplicado', () => {
     expect(campoSenalado('')).toBeNull()
   })
 
-  it('ignora un campo que el formulario no tiene', () => {
-    expect(campoSenalado('Ya existe un registro con ese valor en: nit')).toBeNull()
+  it('señala el NIT de la organización cuando está duplicado', () => {
+    expect(campoSenalado('Ya existe un registro con ese valor en: nit')).toBe('organizacion_nit')
+  })
+})
+
+describe('organización del cliente (HU-42.1)', () => {
+  it.each(['', 'abc', '123'])('rechaza el NIT inválido %s', (organizacion_nit) => {
+    const form = formulario({ organizacion_nit })
+    expect(errorDeConversion(form)).toMatch(/NIT/)
+    expect(primerCampoInvalido(form)).toBe('organizacion_nit')
+  })
+
+  it.each(['', 'premium'])('rechaza un plan no permitido %s', (organizacion_plan) => {
+    const form = formulario({ organizacion_plan })
+    expect(errorDeConversion(form)).toMatch(/plan/)
+    expect(primerCampoInvalido(form)).toBe('organizacion_plan')
+  })
+
+  it.each(['free', 'basic', 'pro', 'enterprise'])('acepta el plan %s', (organizacion_plan) => {
+    expect(errorDeConversion(formulario({ organizacion_plan }))).toBe('')
+  })
+
+  it('no inventa NIT ni plan a partir del lead', () => {
+    expect(prellenarDesde(prospecto())).toMatchObject({ organizacion_nit: '', organizacion_plan: '' })
   })
 })
 
@@ -202,22 +213,18 @@ describe('campoSenalado con el 400 de class-validator', () => {
   })
 })
 
-describe('credenciales por usuario', () => {
+describe('credenciales generadas por el servidor', () => {
   it('permite convertir sin correo de contacto', () => {
-    const form = formulario({ email: '', username: ' MARIA.LOPEZ ' })
+    const form = formulario({ email: '' })
     expect(errorDeConversion(form)).toBe('')
     expect(primerCampoInvalido(form)).toBeNull()
-    expect(payloadDeConversion(form)).toMatchObject({ username: 'maria.lopez', email: null })
+    expect(payloadDeConversion(form)).toMatchObject({ email: null })
+    expect(payloadDeConversion(form)).not.toHaveProperty('username')
+    expect(payloadDeConversion(form)).not.toHaveProperty('password')
   })
 
-  it.each(['', 'ab', 'a'.repeat(31), 'con espacio', 'con@correo.com', 'maría'])('rechaza el usuario %s', (username) => {
-    const form = formulario({ username })
-    expect(errorDeConversion(form)).toMatch(/usuario/)
-    expect(primerCampoInvalido(form)).toBe('username')
-  })
-
-  it('señala un usuario duplicado y deja su elección al asesor', () => {
-    expect(campoSenalado('Ya existe un registro con ese valor en: username')).toBe('username')
-    expect(prellenarDesde(prospecto()).username).toBe('')
+  it('no señala los errores de credenciales generadas por el servidor', () => {
+    expect(campoSenalado('Ya existe un registro con ese valor en: username')).toBeNull()
+    expect(campoSenalado('password must be strong')).toBeNull()
   })
 })

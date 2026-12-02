@@ -6,6 +6,8 @@ export class UpdateUsuarioDto extends PartialType(
   OmitType(CreateUsuarioDto, [
     'organizacion_id',
     'organizacion_nombre',
+    'organizacion_nit',
+    'organizacion_plan',
     'password',
   ] as const),
   { skipNullProperties: false },

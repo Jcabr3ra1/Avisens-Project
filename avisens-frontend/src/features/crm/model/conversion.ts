@@ -2,6 +2,7 @@ import {
   PATRON_CEDULA,
   validarNombreEntidad,
   validarNombrePersona,
+  validarNit,
   validarTelefonoPublico,
 } from '@shared/utils/validacion'
 import type { ConvertirProspectoPayload } from '../api/prospectos'
@@ -10,13 +11,13 @@ import type { ProspectoDetalle } from '../api/prospectos'
 export interface FormularioConversion {
   nombre_completo: string
   cedula: string
-  username: string
   email: string
   telefono: string
   organizacion_nombre: string
+  organizacion_nit: string
+  organizacion_plan: string
   granja_nombre: string
   granja_municipio: string
-  password: string
 }
 
 // Se reutilizan los datos que el prospecto ya entregó; los que el chatbot no
@@ -25,15 +26,15 @@ export function prellenarDesde(prospecto: ProspectoDetalle): FormularioConversio
   return {
     nombre_completo: prospecto.nombre ?? '',
     cedula: prospecto.documento ?? '',
-    username: '',
     email: prospecto.email ?? '',
     telefono: prospecto.telefono ?? '',
     organizacion_nombre: prospecto.nombre_granja?.trim() || nombreDeOrganizacion(prospecto.nombre),
+    organizacion_nit: '',
+    organizacion_plan: '',
     // La granja y el municipio ya no los recoge el chatbot: no se inventan al
     // convertir, porque el asesor debe confirmar el dato real.
     granja_nombre: '',
     granja_municipio: '',
-    password: '',
   }
 }
 
@@ -62,14 +63,14 @@ export function errorDeConversion(form: FormularioConversion): string {
   if (errorGranja) return errorGranja
   const errorOrg = validarNombreEntidad(form.organizacion_nombre, 'La organización', { requerido: false, max: 150 })
   if (errorOrg) return errorOrg
+  const errorNit = validarNit(form.organizacion_nit, true)
+  if (errorNit) return errorNit
+  if (!PLANES_ORGANIZACION.some((plan) => plan.valor === form.organizacion_plan)) return 'Selecciona un plan válido para la organización.'
   const errorMunicipio = validarNombreEntidad(form.granja_municipio, 'El municipio', { requerido: false, max: 100 })
   if (errorMunicipio) return errorMunicipio
   const errorTel = validarTelefonoPublico(form.telefono)
   if (errorTel) return errorTel
-  if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(form.username.trim().toLowerCase())) return 'El usuario debe tener de 3 a 30 caracteres: letras sin tildes, números, punto, guion o guion bajo.'
   if (form.email.trim() && !correoValido(form.email)) return 'Ese correo no parece válido.'
-  if (form.password.length < 8) return 'La contraseña debe tener al menos 8 caracteres.'
-  if (form.password.length > 128) return 'La contraseña no puede superar 128 caracteres.'
   return ''
 }
 
@@ -90,19 +91,26 @@ export function primerCampoInvalido(
   if (validarNombreEntidad(form.organizacion_nombre, 'La organización', { requerido: false, max: 150 })) {
     return 'organizacion_nombre'
   }
+  if (validarNit(form.organizacion_nit, true)) return 'organizacion_nit'
+  if (!PLANES_ORGANIZACION.some((plan) => plan.valor === form.organizacion_plan)) return 'organizacion_plan'
   if (validarNombreEntidad(form.granja_municipio, 'El municipio', { requerido: false, max: 100 })) {
     return 'granja_municipio'
   }
   if (validarTelefonoPublico(form.telefono)) return 'telefono'
-  if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(form.username.trim().toLowerCase())) return 'username'
   if (form.email.trim() && !correoValido(form.email)) return 'email'
-  if (form.password.length < 8 || form.password.length > 128) return 'password'
   return null
 }
 
 function correoValido(correo: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())
 }
+
+export const PLANES_ORGANIZACION = [
+  { valor: 'free', etiqueta: 'Free' },
+  { valor: 'basic', etiqueta: 'Basic' },
+  { valor: 'pro', etiqueta: 'Pro' },
+  { valor: 'enterprise', etiqueta: 'Enterprise' },
+] as const
 
 // La conversión siempre crea un Propietario. El formulario no expone ni envía
 // un rol para evitar crear por accidente una cuenta administrativa.
@@ -112,10 +120,10 @@ export function payloadDeConversion(
   const payload: ConvertirProspectoPayload = {
     nombre_completo: form.nombre_completo.trim(),
     cedula: form.cedula.trim(),
-    username: form.username.trim().toLowerCase(),
     email: form.email.trim().toLowerCase() || null,
-    password: form.password,
     granja_nombre: form.granja_nombre.trim(),
+    organizacion_nit: form.organizacion_nit.trim().replace(/[.\s]/g, ''),
+    organizacion_plan: form.organizacion_plan,
   }
   if (form.telefono.trim()) payload.telefono = form.telefono.trim()
   if (form.organizacion_nombre.trim()) {
@@ -127,24 +135,16 @@ export function payloadDeConversion(
   return payload
 }
 
-const SIN_AMBIGUOS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
-
-export function contrasenaSugerida(largo = 12): string {
-  const valores = new Uint32Array(largo)
-  crypto.getRandomValues(valores)
-  return Array.from(valores, (n) => SIN_AMBIGUOS[n % SIN_AMBIGUOS.length]).join('')
-}
-
 const CAMPOS: readonly string[] = [
   'nombre_completo',
   'cedula',
-  'username',
   'email',
   'telefono',
   'organizacion_nombre',
+  'organizacion_nit',
+  'organizacion_plan',
   'granja_nombre',
   'granja_municipio',
-  'password',
 ]
 
 // El backend puede responder un 409 por duplicado o un 400 de class-validator.
@@ -153,9 +153,9 @@ export function campoSenalado(mensaje: string): keyof FormularioConversion | nul
   const duplicado = /ese valor en:\s*([a-z_]+)/i.exec(mensaje)
   if (duplicado) {
     const campo = duplicado[1].toLowerCase()
-    if (campo === 'username') return 'username'
     if (campo === 'cedula') return 'cedula'
     if (campo === 'email' || campo === 'correo') return 'email'
+    if (campo === 'nit' || campo === 'organizacion_nit') return 'organizacion_nit'
     return null
   }
 

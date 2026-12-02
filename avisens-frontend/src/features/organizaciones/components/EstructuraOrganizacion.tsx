@@ -27,6 +27,7 @@ import { useFormularioLote } from '@features/lotes/hooks/useFormularioLote'
 import type { GranjaOrganizacionDetalle, OrganizacionDetalle } from '../api/organizaciones'
 import { useEstructuraOrganizacion } from '../hooks/useEstructuraOrganizacion'
 import MonitoreoGranja from './MonitoreoGranja'
+import ZonasGalpon from './ZonasGalpon'
 import './EstructuraOrganizacion.css'
 
 type Props = {
@@ -62,6 +63,7 @@ function aGranja(granja: GranjaOrganizacionDetalle): Granja {
 function EstructuraOrganizacion({ detalle, granjaActivaId, onSeleccionarGranja, recargarDetalle }: Props) {
   const estructura = useEstructuraOrganizacion(detalle.granjas.map((granja) => granja.id))
   const [monitoreo, setMonitoreo] = useState<{ id: number; nombre: string } | null>(null)
+  const [galponZonas, setGalponZonas] = useState<Galpon | null>(null)
   const propietarios = detalle.usuarios
     .filter((usuario) => usuario.rol.nombre === ROL_PROPIETARIO)
     .map((usuario) => ({ id: usuario.id, nombre_completo: usuario.nombre_completo, activo: usuario.activo }))
@@ -271,6 +273,7 @@ function EstructuraOrganizacion({ detalle, granjaActivaId, onSeleccionarGranja, 
                     controladores={controladores}
                     habilitado={habilitado}
                     onEditarGalpon={() => formGalpon.abrirEditar(galpon)}
+                    onZonas={() => setGalponZonas(galpon)}
                     onIniciarLote={() => formLote.abrirCrear(galpon.id)}
                     onEditarLote={(item) => formLote.abrirEditar(item)}
                   />
@@ -284,6 +287,7 @@ function EstructuraOrganizacion({ detalle, granjaActivaId, onSeleccionarGranja, 
       {monitoreo && (
         <MonitoreoGranja granjaId={monitoreo.id} granjaNombre={monitoreo.nombre} onCerrar={() => setMonitoreo(null)} />
       )}
+      {galponZonas && <ZonasGalpon galpon={galponZonas} onCerrar={() => setGalponZonas(null)} onGuardar={recargarTodo} />}
 
       {formGranja.abierto && (
         <FormularioGranja
@@ -339,6 +343,7 @@ function TarjetaGalpon({
   controladores,
   habilitado,
   onEditarGalpon,
+  onZonas,
   onIniciarLote,
   onEditarLote,
 }: {
@@ -348,6 +353,7 @@ function TarjetaGalpon({
   controladores: number
   habilitado: boolean
   onEditarGalpon: () => void
+  onZonas: () => void
   onIniciarLote: () => void
   onEditarLote: (lote: Lote) => void
 }) {
@@ -357,7 +363,9 @@ function TarjetaGalpon({
         <div className="est-card-ident">
           <div className="est-card-titulo-fila">
             <h3>{galpon.nombre}</h3>
-            {!galpon.activo && <span className="est-etiqueta est-etiqueta--inactivo">Inactivo</span>}
+            <span className={`est-etiqueta ${galpon.activo ? 'est-etiqueta--activo' : 'est-etiqueta--inactivo'}`}>
+              {galpon.activo ? 'Activo' : 'Inactivo'}
+            </span>
           </div>
           <p className="est-card-sub">
             <code className="est-codigo">{galpon.codigo}</code>
@@ -429,6 +437,7 @@ function TarjetaGalpon({
       </div>
 
       <footer className="est-card-pie">
+        <button type="button" className="est-card-editar" onClick={onZonas}>Zonas</button>
         <div className="est-card-iot">
           <span className={controladores > 0 ? 'is-activo' : ''}>
             <IcChip size={14} aria-hidden="true" /> {controladores} {controladores === 1 ? 'controlador' : 'controladores'}

@@ -1,4 +1,3 @@
-import { usernameDePrueba } from '../../test/soporte/username';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ProspectosService } from '../modules/prospectos/prospectos.service';
@@ -20,6 +19,7 @@ describe('convertir un prospecto en cliente', () => {
   let service: ProspectosService;
 
   const tx = {
+    $queryRaw: jest.fn(),
     prospecto: { update: jest.fn() },
     granja: { create: jest.fn() },
   };
@@ -38,11 +38,11 @@ describe('convertir un prospecto en cliente', () => {
   const datos = {
     nombre_completo: 'María López',
     cedula: '1098765432',
-    username: usernameDePrueba('maria@granja.com'),
     email: 'maria@granja.com',
-    password: 'Clave123Seg',
     telefono: '573001234567',
     organizacion_nombre: 'Avícola La Esperanza',
+    organizacion_nit: '900123456-7',
+    organizacion_plan: 'pro',
     granja_nombre: 'Granja La Esperanza',
     granja_municipio: 'Tuluá',
   };
@@ -59,6 +59,7 @@ describe('convertir un prospecto en cliente', () => {
 
     prisma.prospecto.findUnique.mockResolvedValue(calificado);
     prisma.rol.findUnique.mockResolvedValue({ id: 2 });
+    tx.$queryRaw.mockResolvedValue([{ estado: 'asignado' }]);
     usuarios.altaDeUsuario.mockResolvedValue({
       id: 42,
       email: datos.email,
@@ -85,7 +86,10 @@ describe('convertir un prospecto en cliente', () => {
       tx,
       expect.objectContaining({ cedula: '1098765432', rol_id: 2 }),
       solicitante,
-      expect.any(String),
+      expect.objectContaining({
+        password_hash: expect.any(String) as string,
+        password_temporal: expect.any(String) as string,
+      }),
     );
     expect(tx.prospecto.update).toHaveBeenCalled();
     expect(r.usuario.id).toBe(42);
@@ -120,11 +124,12 @@ describe('convertir un prospecto en cliente', () => {
     await service.convertir(7, datos, solicitante);
 
     const llamadas = usuarios.altaDeUsuario.mock.calls as Array<
-      [unknown, unknown, unknown, string]
+      [unknown, unknown, unknown, { password_hash: string; password_temporal: string }]
     >;
-    const hash = llamadas[0][3];
-    expect(hash).not.toBe(datos.password);
-    expect(hash.length).toBeGreaterThan(20);
+    const credenciales = llamadas[0][3];
+    expect(credenciales.password_temporal).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(credenciales.password_hash).not.toBe(credenciales.password_temporal);
+    expect(credenciales.password_hash.length).toBeGreaterThan(20);
   });
 
   // Sin granja no hay galpones, sin galpones no hay lotes, y el cliente entra a

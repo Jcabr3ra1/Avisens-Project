@@ -571,6 +571,8 @@ en [`FLUJO-DE-TRABAJO.md`](FLUJO-DE-TRABAJO.md).
 Las cuentas se entregan con **usuario y contraseña**. El correo es un dato de
 contacto opcional. Las cuentas anteriores reciben inicialmente `usuario.<id>`;
 se puede consultar y editar en Personas. Las contraseñas existentes se conservan.
-Consulta [el contrato, migración y comprobaciones](INGRESO-POR-USUARIO.md).
+Al convertir un prospecto, el servidor genera un usuario y una contraseña
+temporal aleatoria; se muestran una sola vez al administrador y vencen en 24
+horas. El propietario debe reemplazar la contraseña temporal al iniciar sesión.
 Para instalar desde cero define `ADMIN_USERNAME` y `ADMIN_PASSWORD`;
 `ADMIN_EMAIL` es opcional.

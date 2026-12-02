@@ -4,6 +4,7 @@ import { ChatbotService } from './chatbot.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CotizacionesService } from '../cotizaciones/cotizaciones.service';
 import { InterpreteRespuestaService } from './interprete-respuesta.service';
+import { RotacionAsesoresService } from './rotacion-asesores.service';
 
 import {
   A14_DOLOR,
@@ -18,8 +19,11 @@ describe('ChatbotService', () => {
   let service: ChatbotService;
 
   const prisma = {
-    prospecto: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
-    usuario: { findUnique: jest.fn() },
+    $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
+    prospecto: { create: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+    usuario: { findUnique: jest.fn(), findMany: jest.fn() },
+    bitacoraAuditoria: { findFirst: jest.fn(), create: jest.fn() },
     preguntaChatbot: { findFirst: jest.fn(), count: jest.fn() },
     respuestaChatbot: { create: jest.fn(), aggregate: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     matrizCalificacion: { findUnique: jest.fn() },
@@ -55,6 +59,7 @@ describe('ChatbotService', () => {
     sesion_id: '3f8a1c22-0b5e-4a71-9f3d-6c2b8e1d4a90',
     pregunta_actual: 'A1',
     consentimiento_habeas_data: true,
+    asesor_asignado_id: null,
   };
 
   // Por defecto no interpreta: las pruebas de siempre siguen siendo
@@ -73,6 +78,7 @@ describe('ChatbotService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatbotService,
+        RotacionAsesoresService,
         { provide: PrismaService, useValue: prisma },
         { provide: CotizacionesService, useValue: cotizaciones },
         { provide: InterpreteRespuestaService, useValue: interprete },
@@ -81,7 +87,18 @@ describe('ChatbotService', () => {
     service = module.get<ChatbotService>(ChatbotService);
 
     prisma.prospecto.findUnique.mockResolvedValue(enCurso);
-    prisma.prospecto.update.mockResolvedValue(enCurso);
+    prisma.prospecto.update.mockImplementation(({ data }: { data: object }) => ({
+      ...enCurso,
+      ...data,
+    }));
+    prisma.$transaction.mockImplementation(
+      (operacion: (tx: typeof prisma) => Promise<unknown>) => operacion(prisma),
+    );
+    prisma.$queryRaw.mockResolvedValue([{ id: 1 }]);
+    prisma.usuario.findMany.mockResolvedValue([]);
+    prisma.bitacoraAuditoria.findFirst.mockResolvedValue(null);
+    prisma.bitacoraAuditoria.create.mockResolvedValue({ id: 1 });
+    prisma.prospecto.findFirst.mockResolvedValue(null);
     prisma.respuestaChatbot.create.mockResolvedValue({});
     prisma.respuestaChatbot.findMany.mockResolvedValue([]);
     prisma.respuestaChatbot.count.mockResolvedValue(0);
@@ -300,7 +317,66 @@ describe('ChatbotService', () => {
       const datos = ultimosDatos(prisma.prospecto.update);
       expect(datos.estado).toBe('calificado');
       expect(datos.pregunta_actual).toBe('FIN');
-      expect(datos.asesor_asignado_id).toBeUndefined();
+      expect(datos.asesor_asignado_id).toBeNull();
+    });
+
+    it('guarda la calificación y el turno en la misma actualización', async () => {
+      prisma.usuario.findMany.mockResolvedValue([{ id: 12 }]);
+      prisma.prospecto.findUnique.mockResolvedValue({
+        ...enCurso,
+        pregunta_actual: 'CONFIRMAR',
+      });
+      prisma.respuestaChatbot.findMany.mockResolvedValue([
+        { bloque: 'A', codigo_pregunta: 'A20', respuesta_texto: 'Sí' },
+      ]);
+
+      await finalizarCon(14);
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(ultimosDatos(prisma.prospecto.update)).toMatchObject({
+        estado: 'asignado',
+        asesor_asignado_id: 12,
+        pregunta_actual: 'FIN',
+        clasificacion: 'caliente',
+      });
+    });
+
+    it('una conversación cancelada no inicia la rotación', async () => {
+      prisma.prospecto.findUnique.mockResolvedValue({
+        ...enCurso,
+        pregunta_actual: 'FIN',
+        estado: 'cancelado',
+      });
+
+      await expect(finalizarCon(14)).rejects.toThrow(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('radica soporte PQRS sin iniciar la rotación', async () => {
+      prisma.prospecto.findUnique.mockResolvedValue({
+        ...enCurso,
+        pregunta_actual: 'S3',
+      });
+      prisma.preguntaChatbot.findFirst.mockResolvedValue(
+        pregunta({ codigo: 'S3', bloque: 'S', tipo: 'texto_libre', siguiente: 'FIN' }),
+      );
+      prisma.respuestaChatbot.aggregate.mockResolvedValue({
+        _sum: { puntaje_obtenido: null },
+      });
+      prisma.respuestaChatbot.findMany.mockResolvedValue([
+        { bloque: 'S', codigo_pregunta: 'S2', respuesta_texto: 'Sugerencia' },
+        { bloque: 'S', codigo_pregunta: 'S3', respuesta_texto: 'Detalle' },
+      ]);
+      prisma.solicitudPqrs.create.mockResolvedValue({ id: 12 });
+
+      const resultado = await service.responder({
+        sesion_id: enCurso.sesion_id,
+        respuesta: 'Detalle',
+      });
+
+      expect(resultado.clasificacion).toBe('pqrs');
+      expect(prisma.solicitudPqrs.create).toHaveBeenCalledTimes(1);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
   describe('interpretacion de la respuesta', () => {
@@ -514,6 +590,7 @@ describe('ChatbotService', () => {
 
       const datos = ultimosDatos(prisma.prospecto.update);
       expect(datos.estado).toBe('sin_consentimiento');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(datos.puntaje_total).toBeUndefined();
     });
 
@@ -583,6 +660,7 @@ describe('ChatbotService', () => {
 
       expect(r.finalizado).toBe(true);
       expect(r.clasificacion).toBe('consulta_atendida');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(r.puntaje_total).toBeNull();
       // Ya no se radica nada: el bloque B quedo reducido a preguntas
       // frecuentes de preventa, sin soporte posventa.
