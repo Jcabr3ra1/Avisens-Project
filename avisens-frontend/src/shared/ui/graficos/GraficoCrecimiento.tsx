@@ -3,6 +3,8 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { formatearPeso } from '@features/guia-crecimiento/model/proyeccion'
+import { recomendacionPeso } from '@features/bitacora/model/resumenBitacora'
+import { desvioDelPesaje, pesajeFueraDeCurva } from './desvioPesaje'
 import { marcasDePeso } from './escalas'
 import './GraficoCrecimiento.css'
 
@@ -31,6 +33,27 @@ type Props = {
 
 type PuntoGrafico = PuntoCurvaCrecimiento & { banda: [number, number]; comparacion_g: number | null }
 
+type PropsPunto = { cx?: number; cy?: number; payload?: PuntoGrafico; index?: number }
+
+function PuntoPesaje({ cx, cy, payload, index }: PropsPunto) {
+  if (cx === undefined || cy === undefined || !payload || payload.real_g === null) {
+    return <g key={`pesaje-${index ?? 0}`} />
+  }
+  const fuera = pesajeFueraDeCurva(payload)
+  return (
+    <circle
+      key={`pesaje-${index ?? 0}`}
+      cx={cx}
+      cy={cy}
+      r={fuera ? 6 : 5}
+      fill={fuera ? 'var(--danger)' : 'var(--primary-hover, #0f172a)'}
+      stroke="var(--surface-base, #ffffff)"
+      strokeWidth={2}
+      data-fuera-de-curva={fuera ? 'si' : undefined}
+    />
+  )
+}
+
 function movimientoReducido() {
   return typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
@@ -54,6 +77,14 @@ function Detalle({ active, payload, etiquetaEstandar, etiquetaMarca, mostrarProy
         <span className="gc-detalle-fila gc-detalle-fila--real">
           Pesaje <b>{formatearPeso(punto.real_g)}</b>
         </span>
+      )}
+      {punto.real_g !== null && desvioDelPesaje(punto) !== null && (
+        <span className={`gc-detalle-desvio${pesajeFueraDeCurva(punto) ? ' gc-detalle-desvio--fuera' : ''}`}>
+          {(desvioDelPesaje(punto) ?? 0) > 0 ? '+' : ''}{(desvioDelPesaje(punto) ?? 0).toLocaleString('es-CO')} % frente a la curva
+        </span>
+      )}
+      {punto.real_g !== null && pesajeFueraDeCurva(punto) && (
+        <span className="gc-detalle-recomendacion">{recomendacionPeso(desvioDelPesaje(punto))}</span>
       )}
       {mostrarProyeccion && <>
         <span className="gc-detalle-fila gc-detalle-fila--proyeccion">
@@ -201,7 +232,7 @@ function GraficoCrecimiento({
             />}
             <Line
               dataKey="real_g" stroke="transparent" isAnimationActive={animar}
-              dot={{ r: 5, fill: 'var(--primary-hover, #0f172a)', stroke: 'var(--surface-base, #ffffff)', strokeWidth: 2 }}
+              dot={(props: PropsPunto) => <PuntoPesaje {...props} />}
               activeDot={{ r: 7, fill: 'var(--primary)', stroke: 'var(--surface-base, #ffffff)', strokeWidth: 2 }}
             />
             {pesoObjetivoG !== null && (

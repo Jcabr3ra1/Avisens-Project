@@ -140,7 +140,11 @@ function GestionConsumos({ loteFijo = null, completo = false }: Props) {
       <p>{loteFijo === null ? 'Prueba otra búsqueda o lote.' : 'Prueba otra búsqueda.'}</p>
     </div>
   ) : (
-    <TablaConsumos consumos={visibles} permisos={permisos} onEditar={abrirEditar} onEliminar={eliminar} />
+    <TablaConsumos
+      consumos={visibles}
+      avesIniciales={gestion.avesIniciales}
+      mortalidad={gestion.mortalidad}
+      permisos={permisos} onEditar={abrirEditar} onEliminar={eliminar} />
   )
   const modal = abierto && (
     <FormularioConsumo

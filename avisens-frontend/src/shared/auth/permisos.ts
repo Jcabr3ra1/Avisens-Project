@@ -144,6 +144,14 @@ export function permisosDePlan(rol: string | null): PermisosPlan {
   return { registrar: rol === ROL_ADMIN || rol === ROL_PROPIETARIO }
 }
 
+// Recalcular a demanda los indicadores de un lote (POST /indicadores/calcular)
+// y generar su plan de alimento: el backend lo permite solo al Administrador
+// y al Propietario. Para el Operario los recalcula el job de cada noche; no se
+// intenta, porque el 403 queda en la auditoría como acceso denegado (HU-40).
+export function puedeRecalcularLote(rol: string | null): boolean {
+  return rol === ROL_ADMIN || rol === ROL_PROPIETARIO
+}
+
 // Cierre y liquidación del lote (HU-51).
 // Permitido al Administrador y al Propietario (dueño del galpón).
 export function puedeCerrarLote(rol: string | null): boolean {

@@ -19,6 +19,29 @@ export type FilaRegistro = {
   detalle: string
   tieneFoto?: boolean
   puedeFinalizar?: boolean
+  // Caso sanitario raíz: se puede consultar su evolución (HU-57, escenario 2).
+  esCaso?: boolean
+  // Nombre de quien hizo el registro (HU-27, escenario 3).
+  registradoPor?: string
+  // Pesaje fuera de la curva objetivo (HU-26, escenario 2): se pinta en rojo.
+  fueraDeCurva?: boolean
+  recomendacion?: string
+}
+
+// HU-26: desviación del peso real frente al objetivo de su semana. Más de
+// ±7 % se considera desviación significativa.
+export const TOLERANCIA_PESO_PCT = 7
+
+export function desviacionPeso(pesoG: number, objetivoG: number | null): number | null {
+  if (objetivoG === null || !Number.isFinite(objetivoG) || objetivoG <= 0 || !Number.isFinite(pesoG)) return null
+  return Math.round(((pesoG - objetivoG) / objetivoG) * 1000) / 10
+}
+
+export function recomendacionPeso(desviacion: number | null): string | undefined {
+  if (desviacion === null || Math.abs(desviacion) <= TOLERANCIA_PESO_PCT) return undefined
+  return desviacion < 0
+    ? 'Por debajo de la curva: revisa la ración, los comederos, el agua y la temperatura del galpón.'
+    : 'Por encima de la curva: revisa la ración servida y vigila problemas de patas y golpe de calor.'
 }
 
 export type EventoRecienteBitacora = {
@@ -100,12 +123,23 @@ export function crearFilasRegistro(
   sanitarios: EventoSanitario[],
 ): FilaRegistro[] {
   if (vista === 'peso') {
-    return pesajes.map((registro) => ({
-      id: registro.id,
-      fecha: registro.fecha,
-      principal: formatearPeso(registro.peso_promedio_g),
-      detalle: registro.observaciones || 'Sin observaciones',
-    }))
+    return pesajes.map((registro) => {
+      const desviacion = desviacionPeso(registro.peso_promedio_g, registro.peso_objetivo_g)
+      const partes: string[] = []
+      if (desviacion !== null && registro.peso_objetivo_g !== null) {
+        const signo = desviacion > 0 ? '+' : ''
+        partes.push(`Objetivo ${formatearPeso(registro.peso_objetivo_g)} · ${signo}${desviacion.toLocaleString('es-CO')} %`)
+      }
+      partes.push(registro.observaciones || (partes.length ? '' : 'Sin observaciones'))
+      const recomendacion = recomendacionPeso(desviacion)
+      return {
+        id: registro.id,
+        fecha: registro.fecha,
+        principal: formatearPeso(registro.peso_promedio_g),
+        detalle: partes.filter(Boolean).join(' · '),
+        ...(recomendacion ? { fueraDeCurva: true, recomendacion } : {}),
+      }
+    })
   }
 
   if (vista === 'mortalidad') {
@@ -115,6 +149,7 @@ export function crearFilasRegistro(
       principal: `${registro.cantidad_aves} aves`,
       detalle: registro.causa_presuntiva || 'Sin causa registrada',
       tieneFoto: Boolean(registro.foto_mime_type),
+      ...(registro.usuario?.nombre_completo ? { registradoPor: registro.usuario.nombre_completo } : {}),
     }))
   }
 
@@ -142,6 +177,7 @@ export function crearFilasRegistro(
         principal: registro.tipo,
         detalle: partes.join(' · ') || 'Sin detalle',
         puedeFinalizar: !registro.evento_padre_id && registro.estado !== 'finalizado',
+        esCaso: !registro.evento_padre_id,
       }
     })
   }

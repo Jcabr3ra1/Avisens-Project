@@ -7,6 +7,7 @@ import {
   setUsuario,
 } from './tokens'
 import type { LoginPayload, LoginResponse } from './types'
+import { guardarUltimaActividad } from '@shared/auth/inactividad'
 
 // Funciones de autenticación contra el módulo `auth` del backend.
 
@@ -26,6 +27,9 @@ export async function login(payload: LoginPayload): Promise<LoginResponse> {
   nuevaGeneracion()
   setTokens(data.access_token, data.refresh_token)
   setUsuario(data.usuario)
+  // La sesión nueva empieza activa: sin esto, la marca de inactividad de la
+  // sesión anterior la cerraría apenas se abre el panel (HU-14).
+  guardarUltimaActividad(Date.now())
   return data
 }
 

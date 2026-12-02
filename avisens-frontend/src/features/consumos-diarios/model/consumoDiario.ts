@@ -12,6 +12,8 @@ export type ConsumoDiario = {
   fecha_registro: string
   lote: { id: number; codigo: string }
   tipo_alimento: { id: number; nombre: string } | null
+  // Quién hizo el registro (HU-28, escenario 3). Opcional: respuestas viejas no lo traen.
+  usuario?: { id: number; nombre_completo: string } | null
 }
 
 export type CrearConsumoDiarioPayload = {
@@ -68,4 +70,58 @@ export function errorDeConsumo(form: FormularioConsumo): string {
     }
   }
   return ''
+}
+
+// HU-28, escenario 1: con cada registro se calcula el consumo por ave y la
+// relación agua/alimento. Las aves del día son las alojadas menos las muertas
+// antes de esa fecha, igual que la gráfica «Consumo diario por ave» de la guía.
+export type MuerteRegistrada = { lote_id: number; fecha: string; cantidad_aves: number }
+
+export function avesAlDia(
+  loteId: number,
+  fecha: string,
+  cantidadInicial: number | undefined,
+  mortalidad: MuerteRegistrada[],
+): number | null {
+  if (!cantidadInicial || cantidadInicial <= 0) return null
+  const dia = fecha.slice(0, 10)
+  const muertas = mortalidad
+    .filter((m) => m.lote_id === loteId && m.fecha.slice(0, 10) < dia)
+    .reduce((total, m) => total + m.cantidad_aves, 0)
+  const vivas = cantidadInicial - muertas
+  return vivas > 0 ? vivas : null
+}
+
+export type IndicadoresConsumo = {
+  alimentoGramosPorAve: number | null
+  aguaMililitrosPorAve: number | null
+  relacionAguaAlimento: number | null
+}
+
+export function indicadoresConsumo(
+  consumo: Pick<ConsumoDiario, 'alimento_kg' | 'agua_litros'>,
+  aves: number | null,
+): IndicadoresConsumo {
+  const alimento = consumo.alimento_kg === null ? null : Number(consumo.alimento_kg)
+  const agua = consumo.agua_litros === null ? null : Number(consumo.agua_litros)
+  const porAve = (valor: number | null) =>
+    valor !== null && Number.isFinite(valor) && valor > 0 && aves ? Math.round((valor * 1000) / aves) : null
+  const relacion =
+    alimento !== null && agua !== null && alimento > 0 && agua > 0
+      ? Math.round((agua / alimento) * 100) / 100
+      : null
+  return {
+    alimentoGramosPorAve: porAve(alimento),
+    aguaMililitrosPorAve: porAve(agua),
+    relacionAguaAlimento: relacion,
+  }
+}
+
+// En pollo de engorde el ave bebe cerca de 1,6 a 2,2 litros por kilo de
+// alimento. Fuera de ese rango conviene revisar bebederos o desperdicio.
+export const RELACION_AGUA_ALIMENTO_MINIMA = 1.6
+export const RELACION_AGUA_ALIMENTO_MAXIMA = 2.2
+
+export function relacionFueraDeRango(relacion: number | null): boolean {
+  return relacion !== null && (relacion < RELACION_AGUA_ALIMENTO_MINIMA || relacion > RELACION_AGUA_ALIMENTO_MAXIMA)
 }

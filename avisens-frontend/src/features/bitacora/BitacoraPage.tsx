@@ -13,6 +13,7 @@ import AccionesRapidasBitacora from './components/AccionesRapidasBitacora'
 import ActividadRecienteBitacora from './components/ActividadRecienteBitacora'
 import FormularioRegistro from './components/FormularioRegistro'
 import HistorialRegistros from './components/HistorialRegistros'
+import ModalEvolucionCaso from './components/ModalEvolucionCaso'
 import ModalFotoMortalidad from './components/ModalFotoMortalidad'
 import ResumenLote from './components/ResumenLote'
 import { subirFotoMortalidad } from './api/bitacora'
@@ -101,6 +102,7 @@ function BitacoraPage() {
   const [form, setForm] = useState<DatosFormulario>(FORMULARIO_INICIAL)
   const [fotoMortalidad, setFotoMortalidad] = useState<File | null>(null)
   const [mortalidadFotoId, setMortalidadFotoId] = useState<number | null>(null)
+  const [casoEvolucionId, setCasoEvolucionId] = useState<number | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [errorForm, setErrorForm] = useState('')
 
@@ -186,6 +188,17 @@ function BitacoraPage() {
     setErrorForm('')
     setEditandoId(null)
     setModal(tipo)
+  }
+
+  // HU-57, escenario 2: el seguimiento queda ligado al caso desde su evolución.
+  const abrirSeguimiento = (casoId: number) => {
+    const caso = sanitarios.find((item) => item.id === casoId)
+    setCasoEvolucionId(null)
+    setForm({ ...FORMULARIO_INICIAL, tipo: caso?.tipo ?? FORMULARIO_INICIAL.tipo, evento_padre_id: String(casoId) })
+    setFotoMortalidad(null)
+    setErrorForm('')
+    setEditandoId(null)
+    setModal('sanitario')
   }
 
   const abrirEdicion = (tipo: TipoRegistro, id: number) => {
@@ -523,6 +536,7 @@ function BitacoraPage() {
                 onEliminar={(id) => borrar(vista, id)}
                 onVerFoto={vista === 'mortalidad' ? (id) => setMortalidadFotoId(id) : undefined}
                 onFinalizar={vista === 'sanitario' ? (id) => void finalizarCaso(id) : undefined}
+                onVerEvolucion={vista === 'sanitario' ? (id) => setCasoEvolucionId(id) : undefined}
                 resaltadoId={vista === 'peso' ? pesajes.find((item) => item.peso_promedio_g > 10000)?.id ?? null : null}
               />
             )}
@@ -557,6 +571,18 @@ function BitacoraPage() {
           onErrorFoto={modal === 'mortalidad' ? setErrorForm : undefined}
         />
       )}
+
+      {casoEvolucionId !== null && (() => {
+        const caso = sanitarios.find((item) => item.id === casoEvolucionId)
+        if (!caso) return null
+        return (
+          <ModalEvolucionCaso
+            caso={caso}
+            onNuevoSeguimiento={() => abrirSeguimiento(caso.id)}
+            onCerrar={() => setCasoEvolucionId(null)}
+          />
+        )
+      })()}
 
       {mortalidadFotoId !== null && (() => {
         const registroFoto = mortalidad.find((item) => item.id === mortalidadFotoId)
