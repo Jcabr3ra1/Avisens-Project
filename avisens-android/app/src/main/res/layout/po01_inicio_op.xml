@@ -10,7 +10,7 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipToPadding="false"
-        android:paddingBottom="16dp"
+        android:paddingBottom="92dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -218,20 +218,6 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAbrirLia"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="16dp"
-                android:text="Hablar con Lía"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                app:backgroundTint="@color/green_accent"
-                app:cornerRadius="12dp"
-                app:rippleColor="#245F42" />
-
             <!-- Acceso a Guía de peso con el mismo estilo del botón principal de Inicio -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGuiaPeso"
@@ -253,9 +239,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:visibility="gone">
 
                 <LinearLayout
+                    android:id="@+id/cabeceraSensoresInicio"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -299,12 +287,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcTemperaturaInicio"
@@ -370,11 +352,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcHumedadInicio"
@@ -445,12 +422,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcCalidadAireInicio"
                                 android:layout_width="match_parent"
@@ -516,12 +487,6 @@
                         <FrameLayout
                             android:layout_width="88dp"
                             android:layout_height="88dp">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
 
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcLuminosidadInicio"
@@ -595,12 +560,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcPesoInicio"
                                 android:layout_width="match_parent"
@@ -669,12 +628,6 @@
                             android:layout_width="88dp"
                             android:layout_height="88dp">
 
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription=""
-                                android:src="@drawable/bg_ring_track" />
-
                             <com.project.avisensandroid.ui.views.SensorArcView
                                 android:id="@+id/arcNivelAguaInicio"
                                 android:layout_width="match_parent"
@@ -725,6 +678,141 @@
 
                 </LinearLayout>
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_stat_card"
+                        android:gravity="top|center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="14dp">
+
+                        <FrameLayout
+                            android:layout_width="88dp"
+                            android:layout_height="88dp">
+
+                            <com.project.avisensandroid.ui.views.SensorArcView
+                                android:id="@+id/arcCo2Inicio"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="Concentración de CO₂" />
+
+                            <TextView
+                                android:id="@+id/txtCo2Inicio"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textColor="@color/text_primary"
+                                android:textSize="19sp"
+                                android:textStyle="bold" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/txtLabelCo2Inicio"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:minLines="2"
+                            android:text="CO₂"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/txtEstadoCo2Inicio"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:background="@drawable/bg_badge_regular"
+                            android:gravity="center"
+                            android:minLines="2"
+                            android:paddingStart="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="4dp"
+                            android:text="Sin datos"
+                            android:textColor="@color/orange_badge_text"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="12dp"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_stat_card"
+                        android:gravity="top|center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="14dp">
+
+                        <FrameLayout
+                            android:layout_width="88dp"
+                            android:layout_height="88dp">
+
+                            <com.project.avisensandroid.ui.views.SensorArcView
+                                android:id="@+id/arcAmoniacoInicio"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="Concentración de amoníaco" />
+
+                            <TextView
+                                android:id="@+id/txtAmoniacoInicio"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textColor="@color/text_primary"
+                                android:textSize="19sp"
+                                android:textStyle="bold" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/txtLabelAmoniacoInicio"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:minLines="2"
+                            android:text="NH₃"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/txtEstadoAmoniacoInicio"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="7dp"
+                            android:background="@drawable/bg_badge_regular"
+                            android:gravity="center"
+                            android:minLines="2"
+                            android:paddingStart="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="4dp"
+                            android:text="Sin datos"
+                            android:textColor="@color/orange_badge_text"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
                 <!-- Sensores activos que no se pudieron asociar sin ambigüedad
                          a una variable: se listan para corregirlos, sin valores. -->
                 <TextView
@@ -741,6 +829,7 @@
                 <!-- Actuadores (relés K1-K4 y motores): salida que reportó el ESP32, en
                      solo lectura. El backend actual no informa el modo ni admite órdenes. -->
                 <TextView
+                    android:id="@+id/tituloActuadoresInicio"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="22dp"
@@ -1184,4 +1273,21 @@
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+    <!-- Acceso flotante al asistente de voz; fuera del contenido desplazable. -->
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/btnAbrirLia"
+        android:layout_width="70dp"
+        android:layout_height="70dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:contentDescription="Hablar con Lía, asistente de voz"
+        android:elevation="2dp"
+        android:focusable="true"
+        android:padding="0dp"
+        android:scaleType="fitCenter"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:srcCompat="@drawable/mascota_asistente_avisens" />
 </androidx.constraintlayout.widget.ConstraintLayout>

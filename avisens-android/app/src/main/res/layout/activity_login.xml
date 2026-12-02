@@ -5,9 +5,14 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/adaptive_surface_f4f6f5"
+
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:importantForAutofill="noExcludeDescendants"
     tools:context=".ui.LoginActivity">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/loginScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
@@ -41,7 +46,22 @@
                 android:alpha="0.60"
                 android:contentDescription="@null"
                 android:scaleType="centerCrop"
-                android:src="@drawable/login"
+
+                android:src="@drawable/login_video_poster"
+                app:layout_constraintBottom_toBottomOf="@id/heroBackground"
+                app:layout_constraintEnd_toEndOf="@id/heroBackground"
+                app:layout_constraintStart_toStartOf="@id/heroBackground"
+                app:layout_constraintTop_toTopOf="@id/heroBackground" />
+
+
+            <TextureView
+                android:id="@+id/videoHeroLogin"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:alpha="0"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no"
                 app:layout_constraintBottom_toBottomOf="@id/heroBackground"
                 app:layout_constraintEnd_toEndOf="@id/heroBackground"
                 app:layout_constraintStart_toStartOf="@id/heroBackground"
@@ -71,7 +91,8 @@
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="55dp"
                 android:contentDescription="Logo Avisens"
-                android:src="@drawable/logo_avisens"
+
+                android:src="@drawable/logo_avisens_login_web"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
@@ -105,7 +126,7 @@
                 android:layout_marginTop="45dp"
                 android:layout_marginEnd="20dp"
                 android:lineSpacingExtra="2dp"
-                android:text="Tu granja,\nsiempre bajo control."
+                android:text="Tu granja, siempre\n bajo control."
                 android:textColor="@android:color/white"
                 android:textSize="30sp"
                 android:textStyle="bold"
@@ -131,13 +152,16 @@
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/txtHeroTitulo">
+
+                app:layout_constraintTop_toBottomOf="@id/txtHeroTitulo"
+                app:layout_constraintVertical_bias="0.5">
 
                 <!-- ===================================================== -->
                 <!-- ENCABEZADO                                             -->
                 <!-- ===================================================== -->
 
                 <TextView
+
                     android:id="@+id/txtEyebrow"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -151,8 +175,9 @@
 
                 <TextView
                     android:id="@+id/txtIniciarSesion"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+
                     android:layout_marginTop="6dp"
                     android:text="Bienvenido a AVISENS"
                     android:textColor="@color/adaptive_text_17211d"
@@ -165,8 +190,10 @@
                     android:id="@+id/txtSubtitulo"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Ingresa con tu cuenta para supervisar tu granja en tiempo real."
+
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:text="Ingresa tus credenciales y supervisa tu granja en tiempo real."
                     android:textColor="@color/adaptive_text_426058"
                     android:textSize="14sp"
                     app:layout_constraintEnd_toEndOf="parent"
@@ -182,6 +209,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
+
                     android:text="Nombre de usuario"
                     android:textColor="@color/adaptive_text_17211d"
                     android:textSize="14sp"
@@ -194,12 +222,12 @@
                     android:layout_width="0dp"
                     android:layout_height="52dp"
                     android:layout_marginTop="8dp"
-                    android:autofillHints="username"
                     android:background="@drawable/bg_input_lavender"
                     android:contentDescription="Campo de nombre de usuario"
-                    android:hint="username"
+                    android:hint="Ingresa tu usuario"
                     android:imeOptions="actionNext"
-                    android:inputType="textEmailAddress"
+                    android:importantForAutofill="no"
+                    android:inputType="textNoSuggestions"
                     android:paddingStart="44dp"
                     android:paddingEnd="12dp"
                     android:textColor="@color/adaptive_text_17211d"
@@ -217,7 +245,8 @@
                     android:layout_height="18dp"
                     android:layout_marginStart="14dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_email"
+
+                    android:src="@drawable/ic_person_outline"
                     app:layout_constraintBottom_toBottomOf="@id/etCorreo"
                     app:layout_constraintStart_toStartOf="@id/etCorreo"
                     app:layout_constraintTop_toTopOf="@id/etCorreo"
@@ -244,11 +273,11 @@
                     android:layout_width="0dp"
                     android:layout_height="52dp"
                     android:layout_marginTop="8dp"
-                    android:autofillHints="password"
                     android:background="@drawable/bg_input_lavender"
                     android:contentDescription="Campo de contraseña"
                     android:hint="Ingresa tu contraseña"
                     android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
                     android:inputType="textPassword"
                     android:paddingStart="44dp"
                     android:paddingEnd="44dp"
@@ -280,13 +309,15 @@
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="2dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="Mostrar u ocultar contraseña"
+                    android:foreground="@null"
                     android:src="@drawable/ic_eye_off"
                     app:layout_constraintBottom_toBottomOf="@id/etContrasena"
                     app:layout_constraintEnd_toEndOf="@id/etContrasena"
                     app:layout_constraintTop_toTopOf="@id/etContrasena"
                     app:tint="@color/adaptive_text_00695c" />
+
 
                 <!-- ===================================================== -->
                 <!-- RECORDARME                                              -->
@@ -336,7 +367,7 @@
                     android:id="@+id/btnEntrar"
                     android:layout_width="0dp"
                     android:layout_height="52dp"
-                    android:layout_marginTop="20dp"
+                    android:layout_marginTop="8dp"
                     android:background="@drawable/bg_button_gradient_green"
                     android:stateListAnimator="@null"
                     android:text="Entrar a mi granja"
@@ -348,6 +379,7 @@
                     app:cornerRadius="12dp"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
+
                     app:layout_constraintTop_toBottomOf="@id/accionesCredenciales"
                     app:rippleColor="#33FFFFFF" />
 

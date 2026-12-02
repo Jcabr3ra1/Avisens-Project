@@ -4,6 +4,7 @@ import com.project.avisensandroid.ui.estiloCancelar
 
 import android.app.DatePickerDialog
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.*
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
@@ -28,6 +29,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     private var _binding: Po09BitacoraPesajesOpBinding? = null
     private val b get() = _binding!!
     private var lote: LoteResponse? = null
+    private var opcionesLote = emptyList<LoteResponse>()
+    private var todosLotes = emptyList<LoteResponse>()
+    private var curvasPorLote = emptyMap<Int, List<PuntoPesoObjetivo>>()
     private var curva = emptyList<PuntoPesoObjetivo>()
     private var pesajes = emptyList<PesajeResponse>()
     private var carga: Job? = null
@@ -37,6 +41,17 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     private var desde: String? = null
     private var hasta: String? = null
     private val anim = AnimacionesTarjetas()
+    private val clavesAnimadas = mutableSetOf<String>()
+    private var animacionHasta = 0L
+
+    private fun animarRegistro(vista: View, clave: String, texto: Boolean = false) {
+        if (vista.visibility == View.VISIBLE && clavesAnimadas.add(clave)) {
+            // El retraso máximo de AnimacionesTarjetas es 640 ms, más 900 ms.
+            animacionHasta = SystemClock.uptimeMillis() + 1540L
+        }
+        anim.mostrar(vista, clave, texto)
+    }
+
     private val activityMain get() = requireActivity() as MainActivity
     private fun formato() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC"); isLenient = false
@@ -59,9 +74,10 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
 
     private fun objetivo(l: LoteResponse, fecha: String): Double? {
         val d = dia(l, fecha)
-        val validos = curva.filter { it.peso_esperado_g != null }
+        val puntos = curvasPorLote[l.id].orEmpty()
+        val validos = puntos.filter { it.peso_esperado_g != null }
         if (validos.isEmpty() || d !in validos.first().dia..validos.last().dia) return null
-        return curva.lastOrNull { it.dia <= d }?.peso_esperado_g?.takeIf { it > 0 }
+        return puntos.lastOrNull { it.dia <= d }?.peso_esperado_g?.takeIf { it > 0 }
     }
 
     private fun desvio(p: Double, o: Double?) = o?.takeIf { it > 0 }?.let { (p - it) / it * 100 }
@@ -77,7 +93,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     override fun onViewCreated(view: View, state: Bundle?) {
         aplicarFuente(view)
         configurarBottomNav(R.id.nav_bitacora)
-        anim.reiniciar(); firma = ""
+        anim.reiniciar(); clavesAnimadas.clear(); animacionHasta = 0L; firma = ""
+        animarBuscadorBitacora(b.edtBuscarPeso.parent as View)
         animarPestanaBitacora(b.tabsBitacora, 2)
         b.tabM.setOnClickListener { abrirPestanaBitacora(BitacoraFragment(), 2) }
         b.tabE.setOnClickListener { abrirPestanaBitacora(BitacoraEnfermoFragment(), 2) }
@@ -96,9 +113,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             b.panelFiltrosPeso.visibility =
                 if (b.panelFiltrosPeso.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        b.spinnerFechaPeso.adapter = ArrayAdapter(
+        b.spinnerFechaPeso.adapter = FiltroSpinnerAdapter(
             requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
             listOf(
                 "Todas las fechas",
                 "Hoy",
@@ -108,9 +124,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 "Personalizado"
             )
         )
-        b.spinnerDesvioPeso.adapter = ArrayAdapter(
+        b.spinnerDesvioPeso.adapter = FiltroSpinnerAdapter(
             requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
             listOf("Todos", "Fuera de rango", "En rango")
         )
         b.btnAplicarPeso.setOnClickListener {
@@ -118,7 +133,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 filtro = b.spinnerDesvioPeso.selectedItemPosition
                 desde = inicio; hasta = fin; firma = ""; pintar()
                 b.panelFiltrosPeso.visibility = View.GONE
-                b.filtroPeso.text = if (filtro != 0 || desde != null) "Filtros •" else "Filtros ▾"
+                b.filtroPeso.contentDescription =
+                    if (filtro != 0 || desde != null) "Filtros activos" else "Filtros"
+                b.filtroPeso.alpha = if (filtro != 0 || desde != null) 0.65f else 1f
             }
             when (b.spinnerFechaPeso.selectedItemPosition) {
                 1 -> aplicar(hoy(), hoy())
@@ -137,7 +154,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                 else -> aplicar(null, null)
             }
         }
-        b.registrarPeso.setOnClickListener { formulario(null) }
+        b.registrarPeso.setOnClickListener { formulario() }
         b.registrarPeso.isEnabled = false
         Hu56OfflineQueue.programar(requireContext())
         viewLifecycleOwner.lifecycleScope.launch {
@@ -148,7 +165,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     val actual = Hu56OfflineQueue.registros(requireContext())
                         .filter { it.optString("tipo") == "pesaje" }.toString()
                     if (cola != actual || ciclos % 10 == 0) {
-                        cola = actual; actualizarSilenciosamente()
+                        val cambioCola = cola != actual
+                        cola = actual; actualizarSilenciosamente(forzar = cambioCola)
                     }
                     ciclos++
                     delay(1500)
@@ -172,44 +190,58 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         return lista
     }
 
-    fun actualizarSilenciosamente() {
-        if (_binding == null || carga?.isActive == true) return
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
+        if (_binding == null || (!forzar && carga?.isActive == true)) return
+        if (forzar) carga?.cancel()
         carga = viewLifecycleOwner.lifecycleScope.launch {
             val galpon = activityMain.obtenerGalponSeleccionadoId()
             if (galpon == null) {
-                b.lotePesaje.visibility = View.VISIBLE; b.lotePesaje.text =
-                    "Selecciona primero un galpón"; b.registrarPeso.isEnabled = false; return@launch
+                lote = null; todosLotes = emptyList(); opcionesLote = emptyList(); curvasPorLote =
+                    emptyMap(); curva = emptyList(); pesajes = emptyList(); pintar(); return@launch
             }
             suspend fun cargar(cache: Boolean) {
                 val api = if (cache) RetrofitClient.apiCache else RetrofitClient.api
-                val l = paginas {
-                    api.listarLotesCompletos(
+                val todos =
+                    paginas { api.listarLotesCompletos(it, 100) }.filter { it.galpon.id == galpon }
+                        .distinctBy { it.id }
+                val activos = todos.filter { it.estado.equals("activo", true) }
+                val l = activos.firstOrNull()
+                val datos = paginas {
+                    api.listarPesajes(
                         it,
                         100
                     )
-                }.filter { it.galpon.id == galpon && it.estado.equals("activo", true) }
-                    .maxByOrNull { it.fecha_ingreso }
+                }.filter { p -> todos.any { it.id == p.lote_id } }
+                val curvas = todos.groupBy {
+                    (it.marca_alimento?.lowercase(Locale.ROOT) ?: "italcol") to (it.sexo?.lowercase(
+                        Locale.ROOT
+                    ) ?: "mixto")
+                }.flatMap { (clave, grupo) ->
+                    val puntos = try {
+                        paginas {
+                            api.curvaObjetivo(
+                                clave.first,
+                                clave.second,
+                                it,
+                                100
+                            )
+                        }.sortedBy { it.dia }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    grupo.map { it.id to puntos }
+                }.toMap()
                 if (activityMain.obtenerGalponSeleccionadoId() != galpon) return
-                if (l == null) {
-                    lote = null; curva = emptyList(); pesajes = emptyList(); pintar(); return
+                // No destruir las tarjetas mientras termina su aparición inicial.
+                // Las consultas continúan normalmente; solo se difiere el repintado.
+                while (animacionHasta > SystemClock.uptimeMillis()) {
+                    delay((animacionHasta - SystemClock.uptimeMillis()).coerceAtLeast(1L))
                 }
-                val datos = paginas { api.listarPesajes(it, 100) }.filter { it.lote_id == l.id }
-                val puntos = try {
-                    paginas {
-                        api.curvaObjetivo(
-                            l.marca_alimento?.lowercase(Locale.ROOT) ?: "italcol",
-                            l.sexo?.lowercase(Locale.ROOT) ?: "mixto",
-                            it,
-                            100
-                        )
-                    }.sortedBy { it.dia }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                if (activityMain.obtenerGalponSeleccionadoId() != galpon) return
-                lote = l; pesajes = datos; curva = puntos; pintar()
+                if (_binding == null || activityMain.obtenerGalponSeleccionadoId() != galpon) return
+                todosLotes = todos; opcionesLote = activos; curvasPorLote = curvas; lote =
+                    l; pesajes = datos; pintar()
                 b.estadoPesaje.text = ""
                 b.estadoPesaje.visibility = View.GONE
             }
@@ -258,12 +290,32 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         ))
     }
 
+    fun actualizarColaVisible() {
+        if (_binding != null) pintar()
+    }
+
     private fun pintar() {
+        if (activityMain.obtenerGalponSeleccionadoId() == null) {
+            firma = ""
+            b.registrarPeso.visibility = View.GONE
+            b.registrarPeso.isEnabled = false
+            b.lotePesaje.visibility = View.GONE
+            b.estadoPesaje.visibility = View.GONE
+            b.listaPeso.removeAllViews()
+            b.listaPeso.addView(
+                EstadoVacio.crear(
+                    b.listaPeso, R.drawable.ic_sensor_balanza,
+                    "No hay galpón seleccionado",
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                )
+            )
+            return
+        }
         val l = lote
         b.registrarPeso.isEnabled = l != null
         b.lotePesaje.visibility = if (l == null) View.VISIBLE else View.GONE
         b.lotePesaje.text = if (l == null) "No hay lote activo" else ""
-        val pendientes = Hu56OfflineQueue.registros(requireContext())
+        val pendientes = Hu56OfflineQueue.registrosVisibles(requireContext())
             .filter { it.optString("tipo") == "pesaje" && it.optString("estado") != "SINCRONIZADO" }
             .mapNotNull { item ->
                 runCatching {
@@ -272,8 +324,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                         PesajeRequest::class.java
                     )
                 }.getOrNull()
-            }.filter { it.second.lote_id == l?.id }
-        val nueva = "$l|$curva|$pesajes|$pendientes"
+            }.filter { todosLotes.any { lote -> lote.id == it.second.lote_id } }
+        val nueva = "$todosLotes|$curvasPorLote|$pesajes|$pendientes"
         if (firma == nueva) return
         firma = nueva
         b.listaPeso.removeAllViews(); anim.comenzar()
@@ -282,13 +334,26 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             detalle: String,
             estado: String,
             clave: String,
-            click: (() -> Unit)? = null
+            usuarioId: Int? = null,
+            observaciones: String? = null,
+            codigoLote: String = ""
         ) {
             val item = ItemPesajeBinding.inflate(layoutInflater, b.listaPeso, false)
             aplicarFuente(item.root)
             item.itemPesoTitulo.text = titulo; item.itemPesoDetalle.text =
                 detalle; item.itemPesoEstado.text = estado
-            click?.let { item.root.setOnClickListener { it() } }; b.listaPeso.addView(item.root); anim.mostrar(
+            val loteTexto = android.widget.TextView(requireContext()).apply {
+                text = codigoLote
+                textSize = 13f
+                setTextColor(item.itemPesoDetalle.currentTextColor)
+                typeface = item.itemPesoDetalle.typeface
+            }
+            item.root.addView(loteTexto, 0)
+            val nota = observaciones?.trim().orEmpty()
+            item.itemPesoObservaciones.text = "Observaciones: $nota"
+            item.itemPesoObservaciones.visibility = if (nota.isBlank()) View.GONE else View.VISIBLE
+            usuarioId?.let { item.root.agregarAutorRegistro(it) }
+            b.listaPeso.addView(item.root); animarRegistro(
                 item.root,
                 clave
             )
@@ -297,37 +362,58 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         val filas = mutableListOf<Pair<String, () -> Unit>>()
         pendientes.filter { (_, p) ->
             coincide(
-                p.fecha, l?.let { desvio(p.peso_promedio_g, objetivo(it, p.fecha)) },
+                p.fecha,
+                todosLotes.firstOrNull { it.id == p.lote_id }
+                    ?.let { desvio(p.peso_promedio_g, objetivo(it, p.fecha)) },
                 "${p.fecha} ${numero(p.peso_promedio_g)} ${p.cantidad_aves_pesadas} ${p.observaciones}"
             )
         }.forEach { (item, p) ->
             filas.add(p.fecha.take(10) to {
-                fila(
-                    "${numero(p.peso_promedio_g)} g",
-                    p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
-                    when (item.optString("estado")) {
-                        "REVISAR" -> "Envío por confirmar, no repetir"
-                        "ERROR" -> item.optString("error")
-                        else -> "Pendiente de sincronización"
-                    }, item.optString("id"))
+                val datos = org.json.JSONObject(item.getString("payload"))
+                val tarjeta = TarjetaRegistroPendiente.crear(
+                    b.listaPeso, item, datos, l?.galpon?.nombre ?: "Galpón no disponible"
+                )
+                b.listaPeso.addView(tarjeta)
+                animarRegistro(tarjeta, item.optString("id"))
             })
         }
         pesajes.filter { p ->
             coincide(
                 p.fecha,
-                l?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) },
+                todosLotes.firstOrNull { it.id == p.lote_id }
+                    ?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) },
                 "${p.fecha} ${numero(p.peso_promedio_g)} ${p.cantidad_aves_pesadas} ${p.observaciones}"
             )
         }.forEach { p ->
             val dd =
-                l?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) }
+                todosLotes.firstOrNull { it.id == p.lote_id }
+                    ?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) }
             filas.add(p.fecha.take(10) to {
                 fila(
                     "${numero(p.peso_promedio_g)} g",
                     p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
                     dd?.let { "Desviación: ${numero(it)} %" } ?: "Sin referencia",
-                    "p${p.id}") { opciones(p) }
+                    "p${p.id}",
+                    p.usuario_id,
+                    p.observaciones,
+                    todosLotes.firstOrNull { it.id == p.lote_id }?.codigo ?: "#${p.lote_id}"
+                )
             })
+        }
+        val filtrado = busqueda.isNotBlank() || filtro != 0
+        val puedeCrear = l != null && !filtrado && filas.isEmpty()
+        b.registrarPeso.visibility = if (puedeCrear) View.GONE else View.VISIBLE
+        if (filas.isEmpty()) {
+            b.lotePesaje.visibility = View.GONE
+            b.listaPeso.addView(
+                EstadoVacio.crear(
+                    b.listaPeso, R.drawable.ic_sensor_balanza,
+                    if (l == null) "No hay lote activo" else if (filtrado) "No hay coincidencias" else "Aún no hay pesajes",
+                    if (l == null) "Selecciona un galpón con un lote activo." else if (filtrado) "Prueba con otros filtros." else "Registra el primer peso para seguir el crecimiento del lote.",
+                    if (puedeCrear) "+ Registrar peso" else null,
+                    if (puedeCrear) ({ formulario() }) else null
+                )
+            )
         }
         filas.groupBy { it.first }.toSortedMap(compareByDescending<String> { it })
             .forEach { (fecha, registros) ->
@@ -354,7 +440,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     )
                 }
                 b.listaPeso.addView(encabezado)
-                anim.mostrar(encabezado, "fecha-$fecha")
+                animarRegistro(encabezado, "fecha-$fecha", texto = true)
                 registros.forEach { it.second.invoke() }
             }
         if (b.listaPeso.childCount == 0) fila(
@@ -365,88 +451,121 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         )
     }
 
-    private fun opciones(p: PesajeResponse) {
-        val propietario = UserSession.role(requireContext()) == UserRole.PROPIETARIO
-        val opciones = if (propietario) arrayOf("Editar", "Eliminar") else arrayOf("Editar")
-        AlertDialog.Builder(requireContext()).setTitle("Pesaje ${p.fecha.take(10)}")
-            .setItems(opciones) { _, i ->
-                if (i == 0) formulario(p) else AlertDialog.Builder(requireContext())
-                    .setMessage("¿Eliminar este pesaje?").setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Eliminar") { _, _ ->
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            try {
-                                val r =
-                                    RetrofitClient.api.eliminarPesaje(p.id); check(r.isSuccessful); actualizarSilenciosamente()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                mensaje("No se pudo eliminar el pesaje")
-                            }
-                        }
-                    }.show().estiloCancelar()
-            }.show()
-    }
-
     private fun mensaje(s: String) = Toast.makeText(requireContext(), s, Toast.LENGTH_LONG).show()
-    private fun formulario(p: PesajeResponse?) {
-        val l = lote ?: return
-        val f = R09RegistrarPesajeBinding.inflate(layoutInflater).also { aplicarFuente(it.root) }
-        f.fechaPeso.setText(p?.fecha?.take(10) ?: hoy()); f.fechaPeso.isFocusable = false
-        f.promedioPeso.setText(
-            p?.peso_promedio_g?.toString() ?: ""
-        ); f.muestraPeso.setText(p?.cantidad_aves_pesadas?.toString() ?: "")
-        f.minPeso.setText(
-            p?.peso_minimo_g?.toString() ?: ""
-        ); f.maxPeso.setText(p?.peso_maximo_g?.toString() ?: ""); f.obsPeso.setText(
-            p?.observaciones ?: ""
+    private fun formulario() {
+        val inicial = lote ?: return
+        if (inicial.galpon.id != activityMain.obtenerGalponSeleccionadoId()) {
+            mensaje("El registro no pertenece al ciclo activo del galpón"); return
+        }
+        val f = R09RegistrarPesajeBinding.inflate(layoutInflater)
+        var fechaSeleccionada = hoy()
+        fun fechaVisible() = fechaSeleccionada.split("-").reversed().joinToString("/")
+        f.tituloPesaje.text = "Registrar pesaje"
+        val opciones = opcionesLote.toList()
+        val desplazamiento = 1
+        val spinner = f.loteFormularioPeso
+        spinner.adapter = MainActivity.SpinnerAdapterEstilizado(
+            requireContext(),
+            ((if (desplazamiento == 1) listOf("Seleccionar lote") else emptyList()) + opciones.map { it.codigo }).toMutableList()
         )
+        spinner.isEnabled = opciones.isNotEmpty()
+        spinner.setBackgroundResource(if (opciones.isNotEmpty()) R.drawable.bg_spinner_bitacora else R.drawable.bg_input_event)
+        fun elegido() = opciones.getOrNull(spinner.selectedItemPosition - desplazamiento)
+        f.fechaPeso.setText(fechaVisible()); f.fechaPeso.isFocusable = false
+        f.promedioPeso.setText("")
+        f.muestraPeso.setText("")
+        f.minPeso.setText("")
+        f.maxPeso.setText("")
+        f.obsPeso.setText("")
         fun preview() {
+            val l = elegido() ?: run {
+                f.objetivoManual.setText(""); f.previewPeso.text = "Seleccionar lote"; return
+            }
             f.objetivoManual.setText(runCatching {
                 objetivo(
                     l,
-                    f.fechaPeso.text.toString()
+                    fechaSeleccionada
                 )
             }.getOrNull()?.toString() ?: ""); f.previewPeso.text =
                 "Peso objetivo: " + (runCatching {
                     objetivo(
                         l,
-                        f.fechaPeso.text.toString()
+                        fechaSeleccionada
                     )
                 }.getOrNull()?.let { numero(it) + " g" } ?: "Sin referencia")
         }
+        spinner.onItemSelectedListener =
+            object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    preview()
+                }
+            }
         preview()
-        p?.peso_objetivo_g?.let { f.objetivoManual.setText(it.toString()) }
         f.fechaPeso.setOnClickListener {
-            val c = Calendar.getInstance(); DatePickerDialog(
-            requireContext(),
-            { _, y, m, d ->
-                f.fechaPeso.setText(
-                    String.format(
+            val hoy = Calendar.getInstance(TimeZone.getTimeZone("America/Bogota"))
+            val c = Calendar.getInstance(hoy.timeZone)
+            val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = hoy.timeZone; isLenient = false
+            }
+            runCatching { formatoFecha.parse(fechaSeleccionada) }.getOrNull()?.let { c.time = it }
+            val limite = Calendar.getInstance().apply {
+                clear()
+                set(
+                    hoy.get(Calendar.YEAR),
+                    hoy.get(Calendar.MONTH),
+                    hoy.get(Calendar.DAY_OF_MONTH),
+                    23,
+                    59,
+                    59
+                )
+            }
+            DatePickerDialog(
+                requireContext(),
+                { _, y, m, d ->
+                    fechaSeleccionada = String.format(
                         Locale.US,
                         "%04d-%02d-%02d",
                         y,
                         m + 1,
                         d
                     )
-                ); preview()
-            },
-            c.get(Calendar.YEAR),
-            c.get(Calendar.MONTH),
-            c.get(Calendar.DAY_OF_MONTH)
-        ).show()
+                    f.fechaPeso.setText(fechaVisible()); preview()
+                },
+                c.get(Calendar.YEAR),
+                c.get(Calendar.MONTH),
+                c.get(Calendar.DAY_OF_MONTH)
+            ).apply { datePicker.maxDate = limite.timeInMillis }.show()
         }
         val dialog = AlertDialog.Builder(requireContext())
-            .setTitle(if (p == null) "Registrar pesaje" else "Editar pesaje").setView(f.root)
-            .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
+            .setView(f.root)
+            .create()
         dialog.setOnShowListener {
-            dialog.estiloCancelar()
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT
+            )
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            f.btnCancelarEvento.setOnClickListener { dialog.dismiss() }
+            f.btnGuardarEvento.text = "Guardar registro"
+            f.btnGuardarEvento.setOnClickListener {
+                val l =
+                    elegido() ?: run { mensaje("Selecciona un lote"); return@setOnClickListener }
+                if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || opcionesLote.none { it.id == l.id }) {
+                    mensaje("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener
+                }
                 fun valor(e: EditText) = e.text.toString().replace(',', '.').toDoubleOrNull()
                 val peso = valor(f.promedioPeso);
                 val muestra = f.muestraPeso.text.toString().toIntOrNull();
                 val min = valor(f.minPeso);
                 val max = valor(f.maxPeso);
-                val fecha = f.fechaPeso.text.toString()
+                val fecha = fechaSeleccionada
                 val valida = runCatching {
                     formato().format(formato().parse(fecha)!!) == fecha && dia(
                         l,
@@ -470,28 +589,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     objetivoManual,
                     f.obsPeso.text.toString().trim()
                 )
-                if (p == null) {
-                    if (Hu56OfflineQueue.guardar(requireContext(), "pesaje", req)) {
-                        dialog.dismiss(); pintar(); actualizarSilenciosamente()
-                    } else mensaje("No se pudo guardar")
-                } else {
-                    if (!OfflineCache.hayInternet(requireContext())) {
-                        mensaje("Necesitas conexión para editar"); return@setOnClickListener
-                    };
-                    val boton = dialog.getButton(AlertDialog.BUTTON_POSITIVE); boton.isEnabled =
-                        false; viewLifecycleOwner.lifecycleScope.launch {
-                        try {
-                            val r = RetrofitClient.api.editarPesaje(
-                                p.id,
-                                req
-                            ); check(r.isSuccessful); dialog.dismiss(); actualizarSilenciosamente()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            mensaje("No se pudo editar"); boton.isEnabled = true
-                        }
-                    }
-                }
+                if (Hu56OfflineQueue.guardar(requireContext(), "pesaje", req)) {
+                    dialog.dismiss(); pintar(); actualizarSilenciosamente(forzar = true)
+                } else mensaje("No se pudo guardar")
             }
         }; dialog.show()
     }
@@ -513,6 +613,7 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     }
 
     override fun onDestroyView() {
-        carga?.cancel(); _binding = null; super.onDestroyView()
+        carga?.cancel(); clavesAnimadas.clear(); animacionHasta = 0L; _binding =
+            null; super.onDestroyView()
     }
 }

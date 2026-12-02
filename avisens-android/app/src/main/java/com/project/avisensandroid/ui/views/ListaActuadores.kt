@@ -25,6 +25,19 @@ object ListaActuadores {
     fun pintar(contenedor: LinearLayout, txtVacio: TextView, vistas: List<ActuadorVista>) {
         contenedor.removeAllViews()
         txtVacio.visibility = if (vistas.isEmpty()) View.VISIBLE else View.GONE
+        if (vistas.isEmpty() && txtVacio.text.toString()
+                .startsWith("No hay actuadores registrados")
+        ) {
+            txtVacio.visibility = View.GONE
+            contenedor.addView(
+                com.project.avisensandroid.ui.fragments.EstadoVacio.crear(
+                    contenedor,
+                    R.drawable.ic_devices,
+                    "No hay actuadores registrados",
+                    "Los actuadores del galpón aparecerán aquí."
+                )
+            )
+        }
         vistas.forEach { contenedor.addView(crearFila(contenedor, it)) }
     }
 

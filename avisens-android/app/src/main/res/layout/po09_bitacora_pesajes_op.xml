@@ -84,6 +84,7 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
+
         </LinearLayout>
 
         <TextView
@@ -119,6 +120,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <EditText
@@ -127,8 +130,11 @@
                     android:layout_height="48dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_input_event"
+                    android:drawableStart="@drawable/ic_buscar_compacto"
+                    android:drawablePadding="8dp"
                     android:fontFamily="sans-serif"
                     android:hint="Buscar registro..."
+                    android:importantForAutofill="no"
                     android:inputType="text"
                     android:letterSpacing="0"
                     android:paddingStart="12dp"
@@ -140,18 +146,17 @@
 
                 <TextView
                     android:id="@+id/filtroPeso"
-                    android:layout_width="wrap_content"
+                    android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_bitacora_button"
-                    android:fontFamily="sans-serif"
+                    android:background="@drawable/bg_input_event"
+                    android:clickable="true"
+                    android:contentDescription="Filtros"
+                    android:drawableTop="@drawable/ic_filtro_compacto"
+                    android:focusable="true"
                     android:gravity="center"
-                    android:letterSpacing="0"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="Filtros ▾"
-                    android:textColor="@android:color/white"
-                    android:textStyle="bold" />
+                    android:padding="12dp" />
+
             </LinearLayout>
 
             <LinearLayout
@@ -178,8 +183,10 @@
                     android:id="@+id/spinnerFechaPeso"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:background="@drawable/bg_spinner_bitacora"
-                    android:popupBackground="@drawable/bg_spinner_dropdown" />
+                    android:background="@drawable/bg_spinner_avisens"
+                    android:dropDownWidth="match_parent"
+                    android:popupBackground="@drawable/bg_spinner_dropdown"
+                    android:spinnerMode="dropdown" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -195,8 +202,10 @@
                     android:id="@+id/spinnerDesvioPeso"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:background="@drawable/bg_spinner_bitacora"
-                    android:popupBackground="@drawable/bg_spinner_dropdown" />
+                    android:background="@drawable/bg_spinner_avisens"
+                    android:dropDownWidth="match_parent"
+                    android:popupBackground="@drawable/bg_spinner_dropdown"
+                    android:spinnerMode="dropdown" />
 
                 <TextView
                     android:id="@+id/btnAplicarPeso"
@@ -211,6 +220,7 @@
                     android:text="Aplicar filtros"
                     android:textColor="@android:color/white"
                     android:textStyle="bold" />
+
             </LinearLayout>
 
             <TextView

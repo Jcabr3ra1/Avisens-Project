@@ -1,0 +1,5 @@
+<resources>
+    <color name="refactor_dialog_fecha">#285C40</color>
+    <color name="refactor_dialog_descripcion">#66756D</color>
+    <color name="refactor_dialog_hint">#8A9890</color>
+</resources>

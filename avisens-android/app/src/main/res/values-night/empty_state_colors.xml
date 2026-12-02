@@ -1,0 +1,8 @@
+<resources>
+    <color name="empty_surface">#202F27</color>
+    <color name="empty_border">#3C5044</color>
+    <color name="empty_icon_bg">#2B4235</color>
+    <color name="empty_icon">#A0D5B3</color>
+    <color name="empty_description">#B6C5BC</color>
+    <color name="empty_action">#23794F</color>
+</resources>

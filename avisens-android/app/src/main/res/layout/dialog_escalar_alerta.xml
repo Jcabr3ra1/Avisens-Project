@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_dialog_cierre_alerta"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Escalar alerta"
+        android:textColor="@color/adaptive_text_183c2e"
+        android:textSize="21sp"
+        android:fontFamily="sans-serif-medium"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/alertaEstado"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:paddingVertical="20dp"
+        android:text="Cargando..."
+        android:textColor="@color/refactor_dialog_descripcion"
+        android:textSize="14sp" />
+
+    <Spinner
+        android:id="@+id/alertaUsuarios"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_spinner_bitacora"
+        android:popupBackground="@drawable/bg_spinner_dropdown"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/alertaCancelar"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="Cancelar"
+            android:textAllCaps="false"
+            android:textColor="@color/cancel_text"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/cancel_background"
+            app:cornerRadius="9dp"
+            app:strokeColor="@color/cancel_stroke"
+            app:strokeWidth="1dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/alertaConfirmar"
+            android:visibility="gone"
+            android:enabled="false"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="Confirmar"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="#176747"
+            app:cornerRadius="9dp"
+            app:strokeColor="@color/cancel_stroke"
+            app:strokeWidth="0dp" />
+    </LinearLayout>
+</LinearLayout>

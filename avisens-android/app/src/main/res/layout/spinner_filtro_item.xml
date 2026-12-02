@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fontFamily="sans-serif-medium"
+    android:gravity="center_vertical"
+    android:paddingStart="0dp"
+    android:paddingEnd="0dp"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:textColor="@color/adaptive_text_171d1a"
+    android:textSize="13sp"
+    android:drawableEnd="@drawable/ic_filtro_spinner_flecha"
+    android:drawablePadding="8dp" />

@@ -36,8 +36,10 @@ import com.project.avisensandroid.controller.Hu56OfflineQueue
 import com.project.avisensandroid.controller.OfflineCache
 import com.project.avisensandroid.controller.RetrofitClient
 import com.project.avisensandroid.controller.SesionExpirada
+import com.project.avisensandroid.databinding.Co05AparienciaBinding
 import com.project.avisensandroid.databinding.Co01ConfiguracionOpBinding
 import com.project.avisensandroid.databinding.Co02NotificacionesOpBinding
+import com.project.avisensandroid.controller.PushAvisens
 import com.project.avisensandroid.databinding.Co03PerfilOpBinding
 import com.project.avisensandroid.databinding.Co04SeguridadOpBinding
 import com.project.avisensandroid.databinding.R01RegistrarGalponBinding
@@ -66,10 +68,6 @@ import com.project.avisensandroid.ui.fragments.PropietarioFragment
 import com.project.avisensandroid.ui.fragments.GestionOperariosFragment
 import com.project.avisensandroid.ui.fragments.SensoresFragment
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import com.project.avisensandroid.controller.NotificacionesLocales
 import android.Manifest
 import android.os.Build
 import androidx.core.app.ActivityCompat
@@ -79,8 +77,6 @@ import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : AperturaReanudableActivity() {
-
-    private var monitoreoNotificaciones: Job? = null
 
 
     companion object {
@@ -93,17 +89,20 @@ class MainActivity : AperturaReanudableActivity() {
     // BINDINGS
     // =========================================================
 
+    private var aparienciaBinding: Co05AparienciaBinding? = null
     private lateinit var configuracionBinding: Co01ConfiguracionOpBinding
     private lateinit var perfilBinding: Co03PerfilOpBinding
-    private lateinit var notificacionesBinding: Co02NotificacionesOpBinding
     private lateinit var seguridadBinding: Co04SeguridadOpBinding
+    private lateinit var notificacionesBinding: Co02NotificacionesOpBinding
+
 
     // =========================================================
     // COLORES DE SPINNER
     // =========================================================
 
-    private val spinnerTextoSeleccionado get() =
-        ColoresAdaptativos.texto(this, "#171D1A")
+    private val spinnerTextoSeleccionado
+        get() =
+            ColoresAdaptativos.texto(this, "#171D1A")
 
     private val spinnerTextoDropdown =
         0xFFFFFFFF.toInt()
@@ -117,9 +116,11 @@ class MainActivity : AperturaReanudableActivity() {
 
     object CausasMortalidad {
         const val OTRA = "Otra causa"
-        val opciones = listOf("Golpe de calor", "Estrés por frío", "Enfermedad respiratoria",
+        val opciones = listOf(
+            "Golpe de calor", "Estrés por frío", "Enfermedad respiratoria",
             "Enfermedad digestiva", "Deshidratación", "Aplastamiento", "Lesiones físicas",
-            "Problemas de alimentación", "Causa desconocida")
+            "Problemas de alimentación", "Causa desconocida"
+        )
     }
 
     class SpinnerAdapterEstilizado(
@@ -243,25 +244,26 @@ class MainActivity : AperturaReanudableActivity() {
     private var fotoMortalidadVistaPrevia: android.widget.ImageView? = null
     private var fotoMortalidadBotonAdjuntar: View? = null
     private var fotoMortalidadContenedorPrevia: View? = null
-    private val capturarFotoMortalidad = registerForActivityResult(ActivityResultContracts.TakePicture()) { exito ->
-        fotoMortalidadTomada = exito && fotoMortalidadTemporal?.exists() == true
-        val archivo = fotoMortalidadTemporal
-        if (fotoMortalidadTomada && archivo != null) {
-            fotoMortalidadVistaPrevia?.apply {
-                setImageURI(null)
-                setImageURI(Uri.fromFile(archivo))
-                visibility = View.VISIBLE
+    private val capturarFotoMortalidad =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { exito ->
+            fotoMortalidadTomada = exito && fotoMortalidadTemporal?.exists() == true
+            val archivo = fotoMortalidadTemporal
+            if (fotoMortalidadTomada && archivo != null) {
+                fotoMortalidadVistaPrevia?.apply {
+                    setImageURI(null)
+                    setImageURI(Uri.fromFile(archivo))
+                    visibility = View.VISIBLE
+                }
+                fotoMortalidadBotonAdjuntar?.visibility = View.GONE
+                fotoMortalidadContenedorPrevia?.visibility = View.VISIBLE
+            } else {
+                fotoMortalidadVistaPrevia?.visibility = View.GONE
+                fotoMortalidadBotonAdjuntar?.visibility = View.VISIBLE
+                fotoMortalidadContenedorPrevia?.visibility = View.GONE
+                archivo?.delete()
+                fotoMortalidadTemporal = null
             }
-            fotoMortalidadBotonAdjuntar?.visibility = View.GONE
-            fotoMortalidadContenedorPrevia?.visibility = View.VISIBLE
-        } else {
-            fotoMortalidadVistaPrevia?.visibility = View.GONE
-            fotoMortalidadBotonAdjuntar?.visibility = View.VISIBLE
-            fotoMortalidadContenedorPrevia?.visibility = View.GONE
-            archivo?.delete()
-            fotoMortalidadTemporal = null
         }
-    }
 
     // El indicador es exclusivo de la reconexión, nunca del sondeo cada 15 s.
     private var indicadorReconexion: View? = null
@@ -319,7 +321,8 @@ class MainActivity : AperturaReanudableActivity() {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = revisarConexion()
         override fun onLost(network: Network) = revisarConexion()
-        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = revisarConexion()
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+            revisarConexion()
     }
 
     private fun revisarConexion() {
@@ -327,7 +330,8 @@ class MainActivity : AperturaReanudableActivity() {
             if (!observandoConexion) return@post
             val red = networkManager.activeNetwork
             val caps = red?.let { networkManager.getNetworkCapabilities(it) }
-            val conectada = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            val conectada =
+                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             val anterior = ultimaConexionValidada
             ultimaConexionValidada = conectada
             if (!conectada) {
@@ -346,22 +350,33 @@ class MainActivity : AperturaReanudableActivity() {
         if (!observandoConexion || supportFragmentManager.isStateSaved) return
         if (!com.project.avisensandroid.controller.OfflineCache.hayInternet(this)) return
         // Actualizar el fragmento existente, sin destruirlo ni cambiar de apartado.
-        val visible = supportFragmentManager.fragments.lastOrNull { it.isAdded && it.isVisible }
+        val contenedor = if (rolActual == UserRole.PROPIETARIO)
+            R.id.propietarioFragmentContainer else R.id.mainFragmentContainer
+        val visible = supportFragmentManager.findFragmentById(contenedor)
+            ?.takeIf { it.isAdded && it.isVisible }
         if (!silenciosa && visible is InicioFragment ||
             !silenciosa && visible is SensoresFragment ||
             !silenciosa && visible is BodegaFragment ||
             !silenciosa && visible is BitacoraFragment ||
-            !silenciosa && visible is AlertasFragment) {
+            !silenciosa && visible is AlertasFragment
+        ) {
             mostrarCargaReconexion()
         }
         when (visible) {
             is InicioFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
-            is SensoresFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
+            is SensoresFragment -> if (!silenciosa) visible.actualizarAlRecuperarInternet()
             // Bodega ya tiene su propio progressInsumos para la carga inicial.
             // En reconexión se usa únicamente el indicador superior común.
-            is BodegaFragment -> visible.actualizarSilenciosamente()
-            is com.project.avisensandroid.ui.fragments.BitacoraPesajesFragment -> visible.actualizarSilenciosamente()
-            is com.project.avisensandroid.ui.fragments.BitacoraConsumoFragment -> visible.actualizarSilenciosamente()
+            is BodegaFragment -> visible.actualizarSilenciosamente(forzar = !silenciosa)
+            is com.project.avisensandroid.ui.fragments.BitacoraPesajesFragment -> visible.actualizarSilenciosamente(
+                forzar = !silenciosa
+            )
+
+            is com.project.avisensandroid.ui.fragments.BitacoraConsumoFragment -> visible.actualizarSilenciosamente(
+                forzar = !silenciosa
+            )
+
+            is BitacoraEnfermoFragment -> visible.actualizarSilenciosamente(forzar = !silenciosa)
             is BitacoraFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
             is GestionOperariosFragment -> visible.actualizarSilenciosamente()
             is AlertasFragment -> if (silenciosa) visible.actualizarSilenciosamente() else visible.actualizarAlRecuperarInternet()
@@ -376,6 +391,7 @@ class MainActivity : AperturaReanudableActivity() {
     fun obtenerGranjaSeleccionadaId(): Int? = granjaSeleccionadaId
 
     fun seleccionarGranja(granjaId: Int) {
+        if (granjaSeleccionadaId == granjaId) return
         granjaSeleccionadaId = granjaId
         preferenciasSeleccion().edit().putInt(claveSeleccion("granja"), granjaId).apply()
     }
@@ -383,6 +399,7 @@ class MainActivity : AperturaReanudableActivity() {
     fun obtenerGalponSeleccionadoId(): Int? = galponSeleccionadoId
 
     fun seleccionarGalpon(galponId: Int) {
+        if (galponSeleccionadoId == galponId) return
         galponSeleccionadoId = galponId
         preferenciasSeleccion().edit().putInt(claveSeleccion("galpon"), galponId).apply()
     }
@@ -423,7 +440,12 @@ class MainActivity : AperturaReanudableActivity() {
                         androidx.core.view.WindowInsetsCompat.Type.displayCutout()
             )
             val teclado = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
-            v.setPadding(barras.left, barras.top, barras.right, maxOf(barras.bottom, teclado.bottom))
+            v.setPadding(
+                barras.left,
+                barras.top,
+                barras.right,
+                maxOf(barras.bottom, teclado.bottom)
+            )
             // Evita que los fragments y BottomNavigationView sumen otra vez los márgenes.
             androidx.core.view.WindowInsetsCompat.CONSUMED
         }
@@ -433,7 +455,12 @@ class MainActivity : AperturaReanudableActivity() {
     override fun onCreate(
         savedInstanceState: Bundle?
     ) {
-        super.onCreate(if (savedInstanceState?.getBoolean("configuracion_abierta") == true) null else savedInstanceState)
+        super.onCreate(
+            if (savedInstanceState?.getBoolean("configuracion_abierta") == true || savedInstanceState?.getBoolean(
+                    "apariencia_abierta"
+                ) == true || savedInstanceState?.getBoolean("notificaciones_abiertas") == true
+            ) null else savedInstanceState
+        )
 
         configurarMargenesSistema()
 
@@ -454,6 +481,16 @@ class MainActivity : AperturaReanudableActivity() {
 
         if (!UserSession.isLoggedIn(this) || rolActual == null) {
             irALogin()
+            return
+        }
+
+        if (savedInstanceState?.getBoolean("notificaciones_abiertas") == true) {
+            mostrarNotificaciones()
+            return
+        }
+
+        if (savedInstanceState?.getBoolean("apariencia_abierta") == true) {
+            mostrarApariencia()
             return
         }
 
@@ -504,23 +541,23 @@ class MainActivity : AperturaReanudableActivity() {
 
         SesionExpirada.registrar(alExpirarSesion)
         if (UserSession.isLoggedIn(this)) {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            if (PushAvisens.habilitado(this) && Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
             ) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 712)
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    712
+                )
             }
-            NotificacionesLocales.programar(applicationContext)
-            monitoreoNotificaciones?.cancel()
-            monitoreoNotificaciones = lifecycleScope.launch {
-                while (isActive) {
-                    try { NotificacionesLocales.revisar(applicationContext) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { /* Sin red: reintentar en la siguiente vuelta. */ }
-                    delay(15_000L)
-                }
-            }
+            com.project.avisensandroid.controller.PushAvisens.programar(applicationContext)
+
         }
-        ultimaConexionValidada = com.project.avisensandroid.controller.OfflineCache.hayInternet(this)
+        ultimaConexionValidada =
+            com.project.avisensandroid.controller.OfflineCache.hayInternet(this)
         if (!ultimaConexionValidada!!) reconexionPendiente = true
         try {
             networkManager.registerDefaultNetworkCallback(networkCallback)
@@ -542,6 +579,72 @@ class MainActivity : AperturaReanudableActivity() {
     override fun onPostResume() {
         super.onPostResume()
         abrirAvisoPendiente()
+        observarRechazosBitacora()
+    }
+
+    private var trabajoRechazos: kotlinx.coroutines.Job? = null
+    private var dialogRechazo: Dialog? = null
+
+    private fun observarRechazosBitacora() {
+        trabajoRechazos?.cancel()
+        trabajoRechazos = lifecycleScope.launch {
+            while (UserSession.isLoggedIn(this@MainActivity)) {
+                if (dialogRechazo?.isShowing != true && !isFinishing && !isDestroyed) {
+                    Hu56OfflineQueue.rechazoPendiente(this@MainActivity)?.let { item ->
+                        val id = item.getString("id")
+                        // Quitar el registro local rechazado de la pantalla antes del aviso.
+                        actualizarColaBitacoraVisible()
+                        mostrarRechazoRegistro(Hu56OfflineQueue.motivoRechazo(item.optString("error"))) {
+                            Hu56OfflineQueue.descartarRechazo(this@MainActivity, id)
+                        }
+                    }
+                }
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
+    }
+
+    override fun onPause() {
+        trabajoRechazos?.cancel()
+        trabajoRechazos = null
+        dialogRechazo?.dismiss()
+        dialogRechazo = null
+        super.onPause()
+    }
+
+    private fun actualizarColaBitacoraVisible() {
+        val contenedor = if (rolActual == UserRole.PROPIETARIO)
+            R.id.propietarioFragmentContainer else R.id.mainFragmentContainer
+        when (val fragmento = supportFragmentManager.findFragmentById(contenedor)) {
+            is com.project.avisensandroid.ui.fragments.BitacoraConsumoFragment -> fragmento.actualizarColaVisible()
+            is com.project.avisensandroid.ui.fragments.BitacoraPesajesFragment -> fragmento.actualizarColaVisible()
+            is BitacoraEnfermoFragment -> fragmento.actualizarColaVisible()
+        }
+    }
+
+    private fun mostrarRechazoRegistro(motivo: String, aceptar: () -> Boolean = { true }) {
+        if (isFinishing || isDestroyed) return
+        if (dialogRechazo?.isShowing == true) return
+        val d = Dialog(this)
+        d.setContentView(R.layout.dialog_registro_rechazado)
+        d.setCancelable(false)
+        d.findViewById<TextView>(R.id.txtMotivoRechazo).text = motivo
+        d.findViewById<View>(R.id.btnAceptarRechazo).setOnClickListener {
+            if (aceptar()) d.dismiss()
+            else Toast.makeText(
+                this,
+                "No se pudo eliminar el rechazo local. Intenta de nuevo.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        d.setOnDismissListener { if (dialogRechazo === d) dialogRechazo = null }
+        dialogRechazo = d
+        d.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        d.show()
+        d.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.9f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -552,44 +655,48 @@ class MainActivity : AperturaReanudableActivity() {
 
     private fun abrirAvisoPendiente() {
         val aviso = intent ?: return
-        val id = aviso.getIntExtra(NotificacionesLocales.EXTRA_NOTIFICACION, -1)
-        if (id <= 0 || supportFragmentManager.isStateSaved) return
-        val usuario = aviso.getIntExtra(NotificacionesLocales.EXTRA_USUARIO, -1)
-        val alerta = aviso.getBooleanExtra(NotificacionesLocales.EXTRA_ALERTA, false)
-        aviso.removeExtra(NotificacionesLocales.EXTRA_NOTIFICACION)
-        if (!UserSession.isLoggedIn(this) || UserSession.userId(this) != usuario) return
-        if (rolActual != UserRole.PROPIETARIO && rolActual != UserRole.OPERARIO) return
-        if (findViewById<SlidingBottomNavigationView>(R.id.bottomNav) == null) volverAlInicio()
-        if (alerta) {
-            mostrarFragment(AlertasFragment())
-        } else {
-            volverAlInicio()
-        }
-        lifecycleScope.launch {
-            try {
-                if (UserSession.userId(this@MainActivity) == usuario) {
-                    RetrofitClient.api.marcarNotificacionLeida(id)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { }
+        if (supportFragmentManager.isStateSaved) return
+        if (com.project.avisensandroid.controller.PushAvisens.esAviso(aviso)) {
+            val alertaPush = aviso.getStringExtra("referencia_tipo").equals("alerta", true)
+            val usuarioPush = aviso.getIntExtra("push_usuario", -1)
+            com.project.avisensandroid.controller.PushAvisens.limpiarAviso(aviso)
+            if (!UserSession.isLoggedIn(this) ||
+                (usuarioPush > 0 && UserSession.userId(this) != usuarioPush)
+            ) return
+            if (rolActual != UserRole.PROPIETARIO && rolActual != UserRole.OPERARIO) return
+            if (findViewById<SlidingBottomNavigationView>(R.id.bottomNav) == null) volverAlInicio()
+            if (alertaPush) mostrarFragment(AlertasFragment()) else abrirCentroNotificaciones()
+            return
         }
     }
 
     override fun onStop() {
-        monitoreoNotificaciones?.cancel()
-        monitoreoNotificaciones = null
         observandoConexion = false
         mainHandler.removeCallbacks(reconectarRunnable)
         mainHandler.removeCallbacks(actualizacionPeriodica)
         ocultarCargaReconexion()
-        try { networkManager.unregisterNetworkCallback(networkCallback) } catch (_: Exception) { }
+        try {
+            networkManager.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+        }
         SesionExpirada.quitar(alExpirarSesion)
         super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean("configuracion_abierta", ::configuracionBinding.isInitialized && configuracionBinding.root.isAttachedToWindow)
+        outState.putBoolean(
+            "configuracion_abierta",
+            ::configuracionBinding.isInitialized && configuracionBinding.root.isAttachedToWindow
+        )
+        outState.putBoolean(
+            "notificaciones_abiertas",
+            ::notificacionesBinding.isInitialized && notificacionesBinding.root.isAttachedToWindow
+        )
+        outState.putBoolean(
+            "apariencia_abierta",
+            aparienciaBinding?.root?.isAttachedToWindow == true
+        )
         outState.putInt(STATE_GRANJA_ID, granjaSeleccionadaId ?: 0)
         outState.putInt(STATE_GALPON_ID, galponSeleccionadoId ?: 0)
     }
@@ -631,16 +738,24 @@ class MainActivity : AperturaReanudableActivity() {
      * (POST /v1/auth/logout). La revocación remota no bloquea ni puede
      * impedir el cierre local si no hay red.
      */
+    private var cerrandoSesionPush = false
+
     private fun cerrarSesion() {
-        val refreshToken = UserSession.refreshToken(this)
+        if (cerrandoSesionPush) return
+        cerrandoSesionPush = true
         preferenciasSeleccion().edit().remove(claveSeleccion("granja"))
             .remove(claveSeleccion("galpon")).apply()
-        UserSession.clear(this)
-        NotificacionesLocales.cancelar(applicationContext)
-        if (!refreshToken.isNullOrBlank()) {
-            RetrofitClient.cerrarSesionRemota(refreshToken)
+        lifecycleScope.launch {
+            try {
+                com.project.avisensandroid.controller.PushAvisens.desactivar(applicationContext)
+            } finally {
+                val refreshToken = UserSession.refreshToken(this@MainActivity)
+                UserSession.clear(this@MainActivity)
+                androidx.core.app.NotificationManagerCompat.from(applicationContext).cancelAll()
+                if (!refreshToken.isNullOrBlank()) RetrofitClient.cerrarSesionRemota(refreshToken)
+                irALogin()
+            }
         }
-        irALogin()
     }
 
     // =========================================================
@@ -668,9 +783,9 @@ class MainActivity : AperturaReanudableActivity() {
             R.id.propietarioFragmentContainer else R.id.mainFragmentContainer
         val actual = supportFragmentManager.findFragmentById(contenedor)
         if (actual is BodegaFragment && destino is BodegaFragment && actual.view != null) {
-            actual.actualizarSilenciosamente()
+            actual.actualizarSilenciosamente(forzar = true)
         } else if (actual is BitacoraFragment && destino is BitacoraFragment && actual.view != null) {
-            actual.actualizarSilenciosamente()
+            actual.actualizarSilenciosamente(forzar = true)
         } else mostrarFragment(destino)
     }
 
@@ -819,6 +934,30 @@ class MainActivity : AperturaReanudableActivity() {
      * seleccionado. Se usa para que las bitácoras muestren únicamente los
      * registros del galpón activo.
      */
+    suspend fun obtenerIdsLotesActivosDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> =
+        obtenerLotesActivosDeGalponSeleccionado(soloCache).map { it.id }.toSet()
+
+    suspend fun obtenerLotesActivosDeGalponSeleccionado(soloCache: Boolean = false): List<com.project.avisensandroid.model.LoteResponse> {
+        val galpon = galponSeleccionadoId ?: return emptyList()
+        val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
+        val lotes = mutableListOf<com.project.avisensandroid.model.LoteResponse>()
+        var pagina = 1
+        do {
+            val respuesta = api.listarLotesCompletos(pagina, 100)
+            check(respuesta.isSuccessful)
+            val datos = checkNotNull(respuesta.body())
+            lotes.addAll(datos.data.filter {
+                it.galpon.id == galpon && it.estado.equals(
+                    "activo",
+                    true
+                )
+            })
+            pagina++
+        } while (pagina <= datos.meta.totalPages)
+        check(galponSeleccionadoId == galpon)
+        return lotes.distinctBy { it.id }
+    }
+
     suspend fun obtenerIdsLotesDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> {
         val galponId = galponSeleccionadoId ?: return emptySet()
         val todosLosLotes = mutableListOf<LoteSelectorResponse>()
@@ -826,10 +965,11 @@ class MainActivity : AperturaReanudableActivity() {
         var totalPaginas = 1
 
         do {
-            val response = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarLotes(
-                page = pagina,
-                limit = 100
-            )
+            val response =
+                (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarLotes(
+                    page = pagina,
+                    limit = 100
+                )
 
             if (!response.isSuccessful) {
                 throw IllegalStateException(
@@ -873,7 +1013,7 @@ class MainActivity : AperturaReanudableActivity() {
     private fun irALogin(sesionExpirada: Boolean = false, adminNoPermitido: Boolean = false) {
 
         if (isFinishing) return
-        NotificacionesLocales.cancelar(applicationContext)
+        androidx.core.app.NotificationManagerCompat.from(applicationContext).cancelAll()
 
         // Limpia la tarea para que Atrás no regrese a pantallas sin sesión.
         startActivity(
@@ -891,6 +1031,10 @@ class MainActivity : AperturaReanudableActivity() {
     }
 
     // =========================================================
+    // RECUPERACIÓN DE CONTRASEÑA
+    // =========================================================
+
+    // =========================================================
     // CONFIGURACIÓN
     // =========================================================
 
@@ -903,7 +1047,10 @@ class MainActivity : AperturaReanudableActivity() {
         val manager = supportFragmentManager
         manager.executePendingTransactions()
         if (manager.backStackEntryCount > 0) {
-            manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+            manager.popBackStackImmediate(
+                null,
+                androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE
+            )
         }
         if (manager.fragments.isNotEmpty()) {
             val transaction = manager.beginTransaction()
@@ -920,9 +1067,17 @@ class MainActivity : AperturaReanudableActivity() {
             configuracionBinding.root
         )
 
+        configuracionBinding.btnConfiguracionApariencia.setOnClickListener {
+            mostrarApariencia()
+        }
+
         configuracionBinding.switchModoOscuro.isChecked = AvisensApplication.oscuro(this)
         configuracionBinding.switchModoOscuro.setOnCheckedChangeListener { _, checked ->
             AvisensApplication.cambiar(this, checked)
+        }
+
+        configuracionBinding.btnConfiguracionSeguridad.setOnClickListener {
+            mostrarSeguridad()
         }
 
         configuracionBinding
@@ -939,12 +1094,6 @@ class MainActivity : AperturaReanudableActivity() {
                 mostrarNotificaciones()
             }
 
-        configuracionBinding
-            .btnConfiguracionSeguridad
-            .setOnClickListener {
-
-                mostrarSeguridad()
-            }
 
         configuracionBinding
             .btnCerrarConfiguracion
@@ -970,87 +1119,140 @@ class MainActivity : AperturaReanudableActivity() {
     //
     // =========================================================
 
-    private fun mostrarSeguridad() {
-
-        seguridadBinding =
-            Co04SeguridadOpBinding.inflate(
-                layoutInflater
-            )
-
-        setContentView(
-            seguridadBinding.root
-        )
-
-        // -----------------------------------------------------
-        // VOLVER
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnVolver
-            .setOnClickListener {
-
+    private fun mostrarApariencia() {
+        if (rolActual != UserRole.OPERARIO && rolActual != UserRole.PROPIETARIO) return
+        val b = Co05AparienciaBinding.inflate(layoutInflater)
+        aparienciaBinding = b
+        setContentView(b.root)
+        val volver = object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                remove()
+                aparienciaBinding = null
                 mostrarConfiguracion()
             }
+        }
+        onBackPressedDispatcher.addCallback(this, volver)
+        b.btnVolverApariencia.setOnClickListener { volver.handleOnBackPressed() }
+        val opciones = listOf(
+            AvisensApplication.CLARO to b.temaClaro,
+            AvisensApplication.OSCURO to b.temaOscuro,
+            AvisensApplication.SISTEMA to b.temaSistema
+        )
 
-        // -----------------------------------------------------
-        // VERIFICACIÓN EN DOS PASOS
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnVerificacionDosPasos
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La verificación en dos pasos estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
+        fun pintarTema() {
+            val seleccionado = AvisensApplication.tema(this)
+            opciones.forEach { (modo, vista) ->
+                val activo = modo == seleccionado
+                vista.isSelected = activo
+                vista.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 12f * resources.displayMetrics.density
+                    setColor(android.graphics.Color.TRANSPARENT)
+                    setStroke(
+                        (resources.displayMetrics.density * if (activo) 2 else 1).toInt()
+                            .coerceAtLeast(1),
+                        androidx.core.content.ContextCompat.getColor(
+                            this@MainActivity,
+                            if (activo) R.color.green_accent else R.color.text_secondary
+                        )
+                    )
+                }
+            }
+        }
+        opciones.forEach { (modo, vista) ->
+            vista.setOnClickListener {
+                if (AvisensApplication.tema(this) != modo) {
+                    AvisensApplication.cambiarTema(this, modo)
+                    pintarTema()
+                }
+            }
+        }
+        pintarTema()
+        val nombres = listOf("Pequeño", "Normal", "Grande", "Muy grande")
+        val indiceInicial = AvisensApplication.indiceFuente(this)
+        val escalaInicial = AvisensApplication.escalas[indiceInicial]
+        fun vistaPrevia(indice: Int) {
+            b.lblTamano.text = nombres[indice]
+            val factor = AvisensApplication.escalas[indice] / escalaInicial
+            b.previewTitulo.textSize = 15f * factor
+            b.previewValor.textSize = 24f * factor
+            b.previewDetalle.textSize = 13f * factor
+        }
+        // La preferencia persistida es la única fuente de verdad del selector.
+        b.sliderFuente.isSaveEnabled = false
+        b.sliderFuente.progress = indiceInicial
+        vistaPrevia(indiceInicial)
+        var arrastrando = false
+        fun guardarFuente(indice: Int) {
+            if (indice == AvisensApplication.indiceFuente(this)) return
+            AvisensApplication.guardarFuente(this, indice)
+            recreate()
+        }
+        b.sliderFuente.setOnSeekBarChangeListener(object :
+            android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar) {
+                arrastrando = true
             }
 
-        // -----------------------------------------------------
-        // CAMBIAR CONTRASEÑA
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnCambiarContrasena
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La opción de cambiar contraseña estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
+            override fun onProgressChanged(
+                seekBar: android.widget.SeekBar,
+                progress: Int,
+                fromUser: Boolean
+            ) {
+                vistaPrevia(progress)
+                if (fromUser && !arrastrando) guardarFuente(progress)
             }
 
-        // -----------------------------------------------------
-        // SESIONES ACTIVAS
-        // -----------------------------------------------------
-
-        seguridadBinding
-            .btnSesionesActivas
-            .setOnClickListener {
-
-                Toast.makeText(
-                    this,
-                    "La gestión de sesiones estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar) {
+                arrastrando = false
+                guardarFuente(seekBar.progress)
             }
+        })
+        b.btnRestablecerApariencia.setOnClickListener {
+            val cambiarFuente = AvisensApplication.indiceFuente(this) != 1
+            AvisensApplication.guardarFuente(this, 1)
+            b.sliderFuente.progress = 1
+            vistaPrevia(1)
+            AvisensApplication.cambiarTema(this, AvisensApplication.SISTEMA)
+            pintarTema()
+            if (cambiarFuente) recreate()
+        }
+    }
 
-        // -----------------------------------------------------
-        // CERRAR SESIONES
-        // -----------------------------------------------------
 
-        seguridadBinding
-            .btnCerrarSesiones
-            .setOnClickListener {
+    private fun mostrarSeguridad() {
+        if (rolActual != UserRole.OPERARIO && rolActual != UserRole.PROPIETARIO) return
+        seguridadBinding = Co04SeguridadOpBinding.inflate(layoutInflater)
+        setContentView(seguridadBinding.root)
 
-                Toast.makeText(
-                    this,
-                    "La gestión de sesiones estará disponible próximamente",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+        seguridadBinding.btnVolver.setOnClickListener { mostrarConfiguracion() }
+        seguridadBinding.btnVerificacionDosPasos.setOnClickListener {
+            Toast.makeText(
+                this,
+                "La verificación en dos pasos estará disponible próximamente",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        seguridadBinding.btnCambiarContrasena.setOnClickListener {
+            Toast.makeText(
+                this,
+                "La opción de cambiar contraseña estará disponible próximamente",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        seguridadBinding.btnSesionesActivas.setOnClickListener {
+            Toast.makeText(
+                this,
+                "La gestión de sesiones estará disponible próximamente",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        seguridadBinding.btnCerrarSesiones.setOnClickListener {
+            Toast.makeText(
+                this,
+                "La gestión de sesiones estará disponible próximamente",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     // =========================================================
@@ -1062,27 +1264,78 @@ class MainActivity : AperturaReanudableActivity() {
     }
 
     private fun mostrarNotificaciones() {
+        val b = Co02NotificacionesOpBinding.inflate(layoutInflater)
+        notificacionesBinding = b
+        setContentView(b.root)
 
-        notificacionesBinding =
-            Co02NotificacionesOpBinding.inflate(
-                layoutInflater
-            )
-
-        setContentView(
-            notificacionesBinding.root
-        )
-
-        notificacionesBinding
-            .btnCerrarNotificaciones
-            .setOnClickListener {
-
-                mostrarConfiguracion()
+        fun actualizar(animar: Boolean = false) {
+            val activo = PushAvisens.habilitado(this)
+            if (animar) android.transition.TransitionManager.beginDelayedTransition(b.contenidoNotificaciones)
+            b.estadoDesactivado.visibility = if (activo) View.GONE else View.VISIBLE
+            b.switchPush.isChecked = activo
+            val permiso =
+                androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+            b.txtEstadoPush.text = when {
+                !activo -> "Notificaciones push desactivadas."
+                !permiso -> "Permiso de notificaciones no concedido."
+                PushAvisens.pendiente(this) -> "Cambio pendiente de sincronización con el servidor."
+                else -> "Recibe alertas en tu dispositivo."
             }
+        }
+
+        actualizar()
+        b.switchPush.setOnCheckedChangeListener { _, activo ->
+            if (activo != PushAvisens.habilitado(this)) {
+                PushAvisens.cambiarPreferencia(this, activo)
+                if (activo && Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        712
+                    )
+                }
+                actualizar(true)
+            }
+        }
+        val volver = object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                remove()
+                if (b.root.isAttachedToWindow) mostrarConfiguracion()
+                else onBackPressedDispatcher.onBackPressed()
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, volver)
+        b.btnCerrarNotificaciones.setOnClickListener { volver.handleOnBackPressed() }
+        // Actualizar el estado al volver de ajustes y cuando el worker confirme el cambio.
+        lifecycleScope.launch {
+            while (b.root.isAttachedToWindow && !isFinishing) {
+                actualizar()
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
     }
 
     // =========================================================
     // PERFIL
     // =========================================================
+
+    // La foto de perfil no necesita decodificarse a resolución de cámara.
+    private fun decodificarFotoPerfil(body: okhttp3.ResponseBody): android.graphics.Bitmap? {
+        val bytes = body.bytes()
+        val opciones = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)
+        if (opciones.outWidth <= 0 || opciones.outHeight <= 0) return null
+        var muestra = 1
+        while (maxOf(opciones.outWidth, opciones.outHeight) / muestra > 512) muestra *= 2
+        opciones.inJustDecodeBounds = false
+        opciones.inSampleSize = muestra
+        return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)
+    }
 
     private var fotoInicio: android.graphics.Bitmap? = null
     private var fotoInicioUsuario: Int? = null
@@ -1099,78 +1352,112 @@ class MainActivity : AperturaReanudableActivity() {
         fun pintar() {
             val foto = fotoInicio
             val medida = if (foto == null) (22 * resources.displayMetrics.density).toInt() else -1
-            icono.layoutParams = android.widget.FrameLayout.LayoutParams(medida, medida, android.view.Gravity.CENTER)
+            icono.layoutParams =
+                android.widget.FrameLayout.LayoutParams(medida, medida, android.view.Gravity.CENTER)
             icono.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             contenedor.clipToOutline = true
-            if (foto == null) icono.setImageResource(R.drawable.ic_person) else icono.setImageBitmap(foto)
+            if (foto == null) icono.setImageResource(R.drawable.ic_person) else icono.setImageBitmap(
+                foto
+            )
         }
         pintar()
         val version = versionFotoInicio
         lifecycleScope.launch {
             try {
                 for (api in listOf(RetrofitClient.apiCache, RetrofitClient.api)) {
-                    val r = try { api.consultarFotoPerfil() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { continue }
-                    val imagen = if (r.isSuccessful) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        r.body()?.use { android.graphics.BitmapFactory.decodeStream(it.byteStream()) }
-                    } else {
-                        r.errorBody()?.close()
-                        if (r.code() != 404) return@launch
-                        null
+                    val r = try {
+                        api.consultarFotoPerfil()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        continue
                     }
+                    val imagen =
+                        if (r.isSuccessful) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            r.body()
+                                ?.use { decodificarFotoPerfil(it) }
+                        } else {
+                            r.errorBody()?.close()
+                            if (r.code() != 404) return@launch
+                            null
+                        }
                     if (version != versionFotoInicio || UserSession.userId(this@MainActivity) != usuario) return@launch
                     fotoInicio = imagen
                     if (contenedor.isAttachedToWindow) pintar()
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { }
-        }
-    }
-
-    private var perfilFotoOcupada = false
-    private val elegirFotoPerfil = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && ::perfilBinding.isInitialized && perfilBinding.root.isAttachedToWindow) {
-            val b = perfilBinding
-            operarFotoPerfil(b) {
-                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val salida = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            require(salida.size() + n <= 3 * 1024 * 1024) { "La foto supera 3 MB" }
-                            salida.write(buffer, 0, n)
-                        }
-                        salida.toByteArray()
-                    } ?: error("No se pudo abrir la foto")
-                }
-                val tipo = contentResolver.getType(uri)
-                require(tipo in listOf("image/jpeg", "image/png", "image/webp")) { "Selecciona JPG, PNG o WebP" }
-                val respuesta = RetrofitClient.api.subirFotoPerfil(bytes.toRequestBody(tipo!!.toMediaType()))
-                check(respuesta.isSuccessful) { "No se pudo subir la foto (${respuesta.code()})" }
-                cargarFotoPerfil(b)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
         }
     }
 
+    private var perfilFotoOcupada = false
+    private val elegirFotoPerfil =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null && ::perfilBinding.isInitialized && perfilBinding.root.isAttachedToWindow) {
+                val b = perfilBinding
+                operarFotoPerfil(b) {
+                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            val salida = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                require(salida.size() + n <= 3 * 1024 * 1024) { "La foto supera 3 MB" }
+                                salida.write(buffer, 0, n)
+                            }
+                            salida.toByteArray()
+                        } ?: error("No se pudo abrir la foto")
+                    }
+                    val tipo = contentResolver.getType(uri)
+                    require(
+                        tipo in listOf(
+                            "image/jpeg",
+                            "image/png",
+                            "image/webp"
+                        )
+                    ) { "Selecciona JPG, PNG o WebP" }
+                    val respuesta =
+                        RetrofitClient.api.subirFotoPerfil(bytes.toRequestBody(tipo!!.toMediaType()))
+                    check(respuesta.isSuccessful) { "No se pudo subir la foto (${respuesta.code()})" }
+                    cargarFotoPerfil(b)
+                }
+            }
+        }
+
     private fun operarFotoPerfil(b: Co03PerfilOpBinding, accion: suspend () -> Unit) {
         if (perfilFotoOcupada) return
         if (!OfflineCache.hayInternet(this)) {
-            Toast.makeText(this, "Necesitas conexión para modificar la foto", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Necesitas conexión para modificar la foto", Toast.LENGTH_SHORT)
+                .show()
             return
         }
         perfilFotoOcupada = true
         lifecycleScope.launch {
-            try { accion() }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { Toast.makeText(this@MainActivity, e.message ?: "No se pudo actualizar la foto", Toast.LENGTH_LONG).show() }
-            finally { perfilFotoOcupada = false }
+            try {
+                accion()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    e.message ?: "No se pudo actualizar la foto",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                perfilFotoOcupada = false
+            }
         }
     }
 
     private suspend fun cargarFotoPerfil(b: Co03PerfilOpBinding, soloCache: Boolean = false) {
-        val respuesta = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).consultarFotoPerfil()
-        if (!b.root.isAttachedToWindow) { respuesta.body()?.close(); respuesta.errorBody()?.close(); return }
+        val respuesta =
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).consultarFotoPerfil()
+        if (!b.root.isAttachedToWindow) {
+            respuesta.body()?.close(); respuesta.errorBody()?.close(); return
+        }
         if (respuesta.code() == 404) {
             fotoInicio = null
             fotoInicioUsuario = UserSession.userId(this)
@@ -1183,7 +1470,7 @@ class MainActivity : AperturaReanudableActivity() {
         }
         check(respuesta.isSuccessful) { "No se pudo consultar la foto" }
         val imagen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            respuesta.body()?.use { android.graphics.BitmapFactory.decodeStream(it.byteStream()) }
+            respuesta.body()?.use { decodificarFotoPerfil(it) }
         }
         if (imagen != null && b.root.isAttachedToWindow) {
             fotoInicio = imagen
@@ -1196,7 +1483,9 @@ class MainActivity : AperturaReanudableActivity() {
         }
     }
 
-    private fun inicialesPerfil(nombre: String): String = nombre.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "U" }
+    private fun inicialesPerfil(nombre: String): String =
+        nombre.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.take(1).uppercase() }.ifBlank { "U" }
 
     private fun mostrarPerfil() {
         val b = Co03PerfilOpBinding.inflate(layoutInflater)
@@ -1211,7 +1500,11 @@ class MainActivity : AperturaReanudableActivity() {
         b.btnCambiarFotoPerfil.setOnClickListener {
             if (perfilFotoOcupada) return@setOnClickListener
             val tieneFoto = b.imgFotoPerfil.visibility == View.VISIBLE
-            val opciones = if (tieneFoto) arrayOf("Ver foto", "Cambiar foto", "Eliminar foto") else arrayOf("Elegir foto")
+            val opciones = if (tieneFoto) arrayOf(
+                "Ver foto",
+                "Cambiar foto",
+                "Eliminar foto"
+            ) else arrayOf("Elegir foto")
             androidx.appcompat.app.AlertDialog.Builder(this).setItems(opciones) { _, indice ->
                 when (opciones[indice]) {
                     "Ver foto" -> {
@@ -1220,8 +1513,10 @@ class MainActivity : AperturaReanudableActivity() {
                             adjustViewBounds = true
                             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                         }
-                        androidx.appcompat.app.AlertDialog.Builder(this).setView(imagen).setPositiveButton("Cerrar", null).show()
+                        androidx.appcompat.app.AlertDialog.Builder(this).setView(imagen)
+                            .setPositiveButton("Cerrar", null).show()
                     }
+
                     "Eliminar foto" -> androidx.appcompat.app.AlertDialog.Builder(this)
                         .setMessage("¿Eliminar tu foto de perfil?")
                         .setNegativeButton("Cancelar", null)
@@ -1236,6 +1531,7 @@ class MainActivity : AperturaReanudableActivity() {
                                 b.txtInicialPerfil.visibility = View.VISIBLE
                             }
                         }.show().estiloCancelar()
+
                     else -> elegirFotoPerfil.launch("image/*")
                 }
             }.show()
@@ -1247,24 +1543,34 @@ class MainActivity : AperturaReanudableActivity() {
                 if (!soloCache && !OfflineCache.hayInternet(this@MainActivity)) break
                 try {
                     if (!perfilFotoOcupada) {
-                        try { cargarFotoPerfil(b, soloCache) }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (_: Exception) { }
+                        try {
+                            cargarFotoPerfil(b, soloCache)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
                     }
-                    val r = (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).consultarPerfil()
+                    val r =
+                        (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).consultarPerfil()
                     val datos = r.body() ?: continue
                     if (!b.root.isAttachedToWindow || usuario != UserSession.userId(this@MainActivity)) break
-                    fun dato(clave: String) = datos.get(clave)?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+                    fun dato(clave: String) =
+                        datos.get(clave)?.takeUnless { it.isJsonNull }?.asString.orEmpty()
                     b.txtNombrePerfil.text = dato("nombre_completo")
                     b.txtInicialPerfil.text = inicialesPerfil(dato("nombre_completo"))
                     b.edtCorreoPerfil.setText(dato("email").ifBlank { "No registrado" })
                     b.edtTelefonoPerfil.setText(dato("telefono").ifBlank { "No registrado" })
-                    b.txtDetallePerfil.text = dato("rol").lowercase().replaceFirstChar { it.uppercase() }
+                    b.txtDetallePerfil.text =
+                        dato("rol").lowercase().replaceFirstChar { it.uppercase() }
                     b.txtUsuarioPerfil.text = dato("username").ifBlank { "No registrado" }
-                    b.txtOrganizacionPerfil.text = datos.get("organizacion")?.takeIf { it.isJsonObject }?.asJsonObject?.get("nombre")?.takeUnless { it.isJsonNull }?.asString ?: "No registrada"
+                    b.txtOrganizacionPerfil.text = datos.get("organizacion")
+                        ?.takeIf { it.isJsonObject }?.asJsonObject?.get("nombre")
+                        ?.takeUnless { it.isJsonNull }?.asString ?: "No registrada"
 
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -1345,11 +1651,6 @@ class MainActivity : AperturaReanudableActivity() {
                     return@setOnClickListener
                 }
 
-                Toast.makeText(
-                    this,
-                    "Datos del galpón validados",
-                    Toast.LENGTH_SHORT
-                ).show()
 
                 dialog.dismiss()
             }
@@ -1452,21 +1753,23 @@ class MainActivity : AperturaReanudableActivity() {
         }
         binding.spinnerUnidadInsumo.onItemSelectedListener =
             object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?,
-                                            view: View?, position: Int, id: Long) {
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?, position: Int, id: Long
+                ) {
                     actualizarCamposUnidad(unidadesMedida.getOrNull(position) == "Bultos")
                 }
+
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {
                     actualizarCamposUnidad(false)
                 }
             }
 
-        cargarTiposAlimentoParaInsumo(
-            tiposAlimento,
-            nombresTipos,
-            adapterTipos,
-            binding
+        val cargaTipos = cargarTiposAlimentoParaInsumo(
+            tiposAlimento, nombresTipos, adapterTipos, binding
         )
+        dialog.setOnDismissListener { cargaTipos.cancel() }
+
 
         binding.btnCancelarInsumo.setOnClickListener {
             dialog.dismiss()
@@ -1489,7 +1792,8 @@ class MainActivity : AperturaReanudableActivity() {
             var primerError: View? = null
             val faltanSelecciones = mutableListOf<String>()
             if (minimoTexto.isNotBlank() &&
-                (stockMinimo == null || stockMinimo <= 0.0 || !stockMinimo.isFinite())) {
+                (stockMinimo == null || stockMinimo <= 0.0 || !stockMinimo.isFinite())
+            ) {
                 binding.edtStockMinimoInsumo.error = "Ingresa un mínimo mayor que 0"
                 primerError = primerError ?: binding.edtStockMinimoInsumo
             }
@@ -1511,9 +1815,11 @@ class MainActivity : AperturaReanudableActivity() {
                 return@setOnClickListener
             }
 
+
             val tipoAlimentoValidado = tipoAlimento ?: return@setOnClickListener
             val cantidadValidada = cantidad ?: return@setOnClickListener
-            val total = if (esBultos) cantidadValidada * (numeroBultos ?: return@setOnClickListener) else cantidadValidada
+            val total = if (esBultos) cantidadValidada * (numeroBultos
+                ?: return@setOnClickListener) else cantidadValidada
             if (!total.isFinite()) {
                 binding.edtCantidadInsumo.error = "La cantidad total no es válida"
                 return@setOnClickListener
@@ -1526,6 +1832,7 @@ class MainActivity : AperturaReanudableActivity() {
                 categoria = "alimento",
                 cantidad = total,
                 unidad = if (esBultos) "Kg" else unidad,
+                proveedorId = null,
                 stockMinimo = stockMinimo
             )
         }
@@ -1536,68 +1843,62 @@ class MainActivity : AperturaReanudableActivity() {
         nombres: MutableList<String>,
         adapter: ArrayAdapter<String>,
         binding: R03NuevoInsumoBinding
-    ) {
-        lifecycleScope.launch {
-            try {
-                val todos = mutableListOf<TipoAlimentoResponse>()
-                var page = 1
-                var totalPages = 1
+    ): kotlinx.coroutines.Job = lifecycleScope.launch {
+        binding.btnAgregarInsumo.isEnabled = false
+        suspend fun consultar(api: com.project.avisensandroid.controller.ApiService): List<TipoAlimentoResponse> {
+            val todos = mutableListOf<TipoAlimentoResponse>()
+            var page = 1
+            do {
+                val response = api.listarTiposAlimento(page = page, limit = 100)
+                check(response.isSuccessful) { "Código ${response.code()}" }
+                val body = checkNotNull(response.body())
+                todos += body.data.filter { it.activo }
+                page++
+            } while (page <= body.meta.totalPages)
+            return todos.distinctBy { it.id }
+        }
 
-                do {
-                    val response = RetrofitClient.api.listarTiposAlimento(
-                        page = page,
-                        limit = 100
-                    )
-
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException(
-                            "No se pudieron cargar los tipos de alimento. Código: ${response.code()}"
-                        )
-                    }
-
-                    val body = response.body()
-                        ?: throw IllegalStateException("La API no devolvió tipos de alimento")
-
-                    todos += body.data.filter { it.activo }
-                    totalPages = body.meta.totalPages
-                    page++
-                } while (page <= totalPages)
-
-                tiposAlimento.clear()
-                tiposAlimento.addAll(todos.distinctBy { it.id })
-
-                nombres.clear()
-                if (tiposAlimento.isEmpty()) {
-                    nombres.add("No hay tipos de alimento disponibles")
-                    binding.btnAgregarInsumo.isEnabled = false
-                } else {
-                    nombres.addAll(tiposAlimento.map { tipo ->
-                        buildString {
-                            append(tipo.nombre)
-                            tipo.marca?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                append(" — ").append(it)
-                            }
-                            tipo.etapa?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                append(" · ").append(it)
-                            }
-                        }
-                    })
+        fun pintar(datos: List<TipoAlimentoResponse>) {
+            val seleccionado =
+                tiposAlimento.getOrNull(binding.spinnerTipoAlimento.selectedItemPosition)?.id
+            tiposAlimento.clear()
+            tiposAlimento.addAll(datos)
+            nombres.clear()
+            nombres.addAll(datos.map { tipo ->
+                buildString {
+                    append(tipo.nombre)
+                    tipo.marca?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" — ").append(it) }
+                    tipo.etapa?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" · ").append(it) }
                 }
+            })
+            if (nombres.isEmpty()) nombres.add("No hay tipos de alimento disponibles")
+            adapter.notifyDataSetChanged()
+            val posicion = datos.indexOfFirst { it.id == seleccionado }
+            binding.spinnerTipoAlimento.setSelection(posicion.coerceAtLeast(0))
+        }
 
-                adapter.notifyDataSetChanged()
-
-            } catch (e: Exception) {
-                nombres.clear()
-                nombres.add("No se pudieron cargar los alimentos")
-                adapter.notifyDataSetChanged()
-                binding.btnAgregarInsumo.isEnabled = false
-
-                Toast.makeText(
-                    this@MainActivity,
-                    "Error al cargar tipos de alimento: ${e.message ?: "error desconocido"}",
-                    Toast.LENGTH_LONG
-                ).show()
+        var confirmado = false
+        try {
+            try {
+                pintar(consultar(RetrofitClient.apiCache))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { /* Primera consulta sin copia local. */
             }
+            try {
+                pintar(consultar(RetrofitClient.api))
+                confirmado = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (tiposAlimento.isEmpty()) {
+                    nombres.clear()
+                    nombres.add("No se pudieron cargar los alimentos")
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        } finally {
+            binding.btnAgregarInsumo.isEnabled = confirmado && tiposAlimento.isNotEmpty()
         }
     }
 
@@ -1608,6 +1909,7 @@ class MainActivity : AperturaReanudableActivity() {
         categoria: String,
         cantidad: Double,
         unidad: String,
+        proveedorId: Int?,
         stockMinimo: Double?
     ) {
         binding.btnAgregarInsumo.isEnabled = false
@@ -1624,6 +1926,7 @@ class MainActivity : AperturaReanudableActivity() {
                     stock_actual = cantidad,
                     stock_minimo = stockMinimo,
                     precio_unitario_cop = null,
+                    proveedor_habitual_id = proveedorId,
                     ubicacion_almacen = null,
                     fecha_vencimiento = null
                 )
@@ -1634,11 +1937,6 @@ class MainActivity : AperturaReanudableActivity() {
                     // Mostrar la granja en la que el backend acaba de crear el alimento.
                     // Evita que Bodega lo oculte por un selector anterior.
                     seleccionarGranja(response.body()?.granja_id ?: granjaId)
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Alimento agregado correctamente",
-                        Toast.LENGTH_SHORT
-                    ).show()
                     dialog.dismiss()
                     actualizarTrasRegistro(BodegaFragment())
                 } else {
@@ -1818,13 +2116,17 @@ class MainActivity : AperturaReanudableActivity() {
         binding
             .spinnerLote
             .adapter = adapterLotes
+        val galponFormulario = galponSeleccionadoId
+        val granjaFormulario = granjaSeleccionadaId
 
         cargarLotes(
             nombresLotes,
             idsLotes,
-            adapterLotes
+            adapterLotes,
+            binding.spinnerLote
         )
 
+        binding.edtFecha.setText(fechaActualRegistro())
         binding
             .edtFecha
             .setOnClickListener {
@@ -1841,19 +2143,36 @@ class MainActivity : AperturaReanudableActivity() {
                 dialog.dismiss()
             }
 
-        val causas = (listOf("Sin causa registrada") + CausasMortalidad.opciones + CausasMortalidad.OTRA).toMutableList()
+        val causas =
+            (listOf("Sin causa registrada") + CausasMortalidad.opciones + CausasMortalidad.OTRA).toMutableList()
         binding.spinnerCausaPresuntiva.adapter = SpinnerAdapterEstilizado(this, causas)
-        binding.spinnerCausaPresuntiva.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                binding.edtCausaPresuntiva.visibility = if (causas[position] == CausasMortalidad.OTRA) View.VISIBLE else View.GONE
+        binding.spinnerCausaPresuntiva.onItemSelectedListener =
+            object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    binding.edtCausaPresuntiva.visibility =
+                        if (causas[position] == CausasMortalidad.OTRA) View.VISIBLE else View.GONE
+                }
+
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-        }
 
         binding
             .btnGuardarEvento
             .setOnClickListener {
 
+                if (galponFormulario == null || galponFormulario != galponSeleccionadoId || granjaFormulario != granjaSeleccionadaId) {
+                    Toast.makeText(
+                        this,
+                        "El galpón cambió. Abre nuevamente el formulario.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
                 val lotePosition =
                     binding
                         .spinnerLote
@@ -1882,14 +2201,16 @@ class MainActivity : AperturaReanudableActivity() {
                         .toString()
                         .trim()
 
-                val seleccionCausa = causas.getOrNull(binding.spinnerCausaPresuntiva.selectedItemPosition)
+                val seleccionCausa =
+                    causas.getOrNull(binding.spinnerCausaPresuntiva.selectedItemPosition)
                 val causa = when (seleccionCausa) {
                     null, "Sin causa registrada" -> null
                     CausasMortalidad.OTRA -> binding.edtCausaPresuntiva.text.toString().trim()
                     else -> seleccionCausa
                 }
                 if (seleccionCausa == CausasMortalidad.OTRA && (causa.isNullOrBlank() || causa.length > 150 || causa.none { it.isLetter() })) {
-                    binding.edtCausaPresuntiva.error = "Escribe una causa válida (máximo 150 caracteres)"
+                    binding.edtCausaPresuntiva.error =
+                        "Escribe una causa válida (máximo 150 caracteres)"
                     binding.edtCausaPresuntiva.requestFocus()
                     return@setOnClickListener
                 }
@@ -1906,7 +2227,11 @@ class MainActivity : AperturaReanudableActivity() {
                     primerError = primerError ?: binding.edtCantidadAves
                 }
                 if (faltanSelecciones || primerError != null) {
-                    if (faltanSelecciones) Toast.makeText(this, "Selecciona un lote", Toast.LENGTH_SHORT).show()
+                    if (faltanSelecciones) Toast.makeText(
+                        this,
+                        "No hay un ciclo activo disponible en el galpón",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     primerError?.requestFocus()
                     return@setOnClickListener
                 }
@@ -1945,17 +2270,32 @@ class MainActivity : AperturaReanudableActivity() {
 
                     if (!OfflineCache.hayInternet(this@MainActivity)) {
                         val bytesFoto = try {
-                            if (fotoMortalidadTomada) com.project.avisensandroid.controller.FotosMortalidad.preparar(checkNotNull(fotoMortalidadTemporal)) else null
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+                            if (fotoMortalidadTomada) com.project.avisensandroid.controller.FotosMortalidad.preparar(
+                                checkNotNull(fotoMortalidadTemporal)
+                            ) else null
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
                             binding.btnGuardarEvento.isEnabled = true
-                            Toast.makeText(this@MainActivity, "No se pudo preparar la fotografía", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                this@MainActivity,
+                                "No se pudo preparar la fotografía",
+                                Toast.LENGTH_LONG
+                            ).show()
                             return@launch
                         }
-                        val guardado = Hu56OfflineQueue.guardar(this@MainActivity, "mortalidad", request, bytesFoto)
+                        val guardado = Hu56OfflineQueue.guardar(
+                            this@MainActivity,
+                            "mortalidad",
+                            request,
+                            bytesFoto
+                        )
                         binding.btnGuardarEvento.isEnabled = !guardado
-                        Toast.makeText(this@MainActivity,
-                            if (guardado) "Registro guardado sin conexión. Pendiente de sincronizar" else "No se pudo guardar localmente el registro",
-                            Toast.LENGTH_LONG).show()
+                        if (!guardado) Toast.makeText(
+                            this@MainActivity,
+                            "No se pudo guardar localmente el registro",
+                            Toast.LENGTH_LONG
+                        ).show()
                         if (guardado) {
                             dialog.dismiss()
                             actualizarTrasRegistro(BitacoraFragment())
@@ -1981,14 +2321,22 @@ class MainActivity : AperturaReanudableActivity() {
                             val registroId = response.body()?.id
                             val fotoGuardada = if (bytesFoto != null && registroId != null) {
                                 try {
-                                    com.project.avisensandroid.controller.FotosMortalidad.subir(this@MainActivity, registroId, bytesFoto)
-                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                catch (_: Exception) { false }
+                                    com.project.avisensandroid.controller.FotosMortalidad.subir(
+                                        this@MainActivity,
+                                        registroId,
+                                        bytesFoto
+                                    )
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    false
+                                }
                             } else bytesFoto == null
-                            Toast.makeText(this@MainActivity,
-                                if (fotoGuardada) "Registro de mortalidad guardado correctamente"
-                                else "Registro guardado, pero la foto no se confirmó. Revisa el registro en Bitácora.",
-                                Toast.LENGTH_LONG).show()
+                            if (!fotoGuardada) Toast.makeText(
+                                this@MainActivity,
+                                "Registro guardado, pero la foto no se confirmó. Revisa el registro en Bitácora.",
+                                Toast.LENGTH_LONG
+                            ).show()
 
                             dialog.dismiss()
 
@@ -2055,6 +2403,8 @@ class MainActivity : AperturaReanudableActivity() {
 
         val adapterLotes = SpinnerAdapterEstilizado(this, nombresLotes)
         binding.spinnerLoteSeguimiento.adapter = adapterLotes
+        val galponFormulario = galponSeleccionadoId
+        val granjaFormulario = granjaSeleccionadaId
 
         cargarLotes(
             nombresLotes,
@@ -2064,6 +2414,7 @@ class MainActivity : AperturaReanudableActivity() {
             lotePreseleccionado
         )
 
+        binding.edtFechaSeguimiento.setText(fechaActualRegistro())
         binding.edtFechaSeguimiento.setOnClickListener {
             mostrarSelectorFecha(binding.edtFechaSeguimiento)
         }
@@ -2073,6 +2424,14 @@ class MainActivity : AperturaReanudableActivity() {
         }
 
         binding.btnGuardarSeguimiento.setOnClickListener {
+            if (galponFormulario == null || galponFormulario != galponSeleccionadoId || granjaFormulario != granjaSeleccionadaId) {
+                Toast.makeText(
+                    this,
+                    "El galpón cambió. Abre nuevamente el formulario.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
             val lotePosition = binding.spinnerLoteSeguimiento.selectedItemPosition
             val loteId = idsLotes.getOrNull(lotePosition)
             val fecha = binding.edtFechaSeguimiento.text.toString().trim()
@@ -2082,7 +2441,7 @@ class MainActivity : AperturaReanudableActivity() {
             val cantidad = cantidadTexto.toIntOrNull()
 
             var primerError: View? = null
-            val lotePendiente = lotePosition <= 0 || loteId == null
+            val lotePendiente = loteId == null
             if (fecha.isBlank()) {
                 binding.edtFechaSeguimiento.error = "Selecciona una fecha"
                 primerError = primerError ?: binding.edtFechaSeguimiento
@@ -2092,7 +2451,12 @@ class MainActivity : AperturaReanudableActivity() {
                 primerError = primerError ?: binding.edtCantidadAvesSeguimiento
             }
             if (lotePendiente || primerError != null) {
-                if (lotePendiente) Toast.makeText(this, "Selecciona un lote", Toast.LENGTH_SHORT).show()
+                if (lotePendiente) Toast.makeText(
+                    this,
+                    "No hay un ciclo activo disponible en el galpón",
+                    Toast.LENGTH_SHORT
+                )
+                    .show()
                 primerError?.requestFocus()
                 return@setOnClickListener
             }
@@ -2189,11 +2553,14 @@ class MainActivity : AperturaReanudableActivity() {
         binding
             .spinnerLoteEnfermo
             .adapter = adapterLotes
+        val galponFormulario = galponSeleccionadoId
+        val granjaFormulario = granjaSeleccionadaId
 
         cargarLotes(
             nombresLotes,
             idsLotes,
-            adapterLotes
+            adapterLotes,
+            binding.spinnerLoteEnfermo
         )
 
         val nombresInsumos =
@@ -2242,6 +2609,7 @@ class MainActivity : AperturaReanudableActivity() {
             .spinnerViaAplicacionEnfermo
             .adapter = adapterVia
 
+        binding.edtFechaEnfermo.setText(fechaActualRegistro())
         binding
             .edtFechaEnfermo
             .setOnClickListener {
@@ -2262,6 +2630,14 @@ class MainActivity : AperturaReanudableActivity() {
             .btnGuardarEnfermo
             .setOnClickListener {
 
+                if (galponFormulario == null || galponFormulario != galponSeleccionadoId || granjaFormulario != granjaSeleccionadaId) {
+                    Toast.makeText(
+                        this,
+                        "El galpón cambió. Abre nuevamente el formulario.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
                 val lotePosition =
                     binding
                         .spinnerLoteEnfermo
@@ -2320,7 +2696,8 @@ class MainActivity : AperturaReanudableActivity() {
                     primerError = primerError ?: binding.edtFechaEnfermo
                 }
                 if ((cantidad.toIntOrNull() ?: 0) <= 0) {
-                    binding.edtCantidadAvesEnfermo.error = "Ingresa una cantidad válida mayor que cero"
+                    binding.edtCantidadAvesEnfermo.error =
+                        "Ingresa una cantidad válida mayor que cero"
                     primerError = primerError ?: binding.edtCantidadAvesEnfermo
                 }
                 if (dosis.isBlank()) {
@@ -2329,7 +2706,11 @@ class MainActivity : AperturaReanudableActivity() {
                 }
                 if (seleccionesPendientes.isNotEmpty() || primerError != null) {
                     if (seleccionesPendientes.isNotEmpty()) {
-                        Toast.makeText(this, "Selecciona: ${seleccionesPendientes.joinToString(", ")}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            this,
+                            "Selecciona: ${seleccionesPendientes.joinToString(", ")}",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                     primerError?.requestFocus()
                     return@setOnClickListener
@@ -2382,11 +2763,14 @@ class MainActivity : AperturaReanudableActivity() {
                 lifecycleScope.launch {
 
                     if (!OfflineCache.hayInternet(this@MainActivity)) {
-                        val guardado = Hu56OfflineQueue.guardar(this@MainActivity, "sanitario", request)
+                        val guardado =
+                            Hu56OfflineQueue.guardar(this@MainActivity, "sanitario", request)
                         binding.btnGuardarEnfermo.isEnabled = !guardado
-                        Toast.makeText(this@MainActivity,
-                            if (guardado) "Registro guardado sin conexión. Pendiente de sincronizar" else "No se pudo guardar localmente el registro",
-                            Toast.LENGTH_LONG).show()
+                        if (!guardado) Toast.makeText(
+                            this@MainActivity,
+                            "No se pudo guardar localmente el registro",
+                            Toast.LENGTH_LONG
+                        ).show()
                         if (guardado) {
                             dialog.dismiss()
                             mostrarFragment(BitacoraEnfermoFragment())
@@ -2403,11 +2787,6 @@ class MainActivity : AperturaReanudableActivity() {
 
                         if (response.isSuccessful) {
 
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Tratamiento registrado correctamente",
-                                Toast.LENGTH_LONG
-                            ).show()
 
                             dialog.dismiss()
 
@@ -2450,114 +2829,28 @@ class MainActivity : AperturaReanudableActivity() {
     // =========================================================
 
     private fun cargarLotes(
-        nombres: MutableList<String>,
-        ids: MutableList<Int?>,
-        adapter: ArrayAdapter<String>,
-        spinner: Spinner? = null,
+        nombres: MutableList<String>, ids: MutableList<Int?>,
+        adapter: ArrayAdapter<String>, spinner: Spinner,
         codigoLotePreseleccionado: String? = null
     ) {
         lifecycleScope.launch {
             try {
-                val todosLosLotes = mutableListOf<LoteSelectorResponse>()
-                var pagina = 1
-                var totalPaginas = 1
-
-                // GET /v1/lotes es paginado. Recorremos todas las páginas para
-                // que el Spinner no se quede limitado a los primeros 100 lotes.
-                do {
-                    val response = RetrofitClient.api.listarLotes(
-                        page = pagina,
-                        limit = 100
-                    )
-
-                    if (!response.isSuccessful) {
-                        val detalle = response.errorBody()?.string()?.take(220).orEmpty()
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (detalle.isBlank()) {
-                                "No se pudieron cargar los lotes. Código: ${response.code()}"
-                            } else {
-                                "No se pudieron cargar los lotes. Código: ${response.code()}\n$detalle"
-                            },
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@launch
-                    }
-
-                    val body = response.body()
-                    if (body == null) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "La API no devolvió información de lotes",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@launch
-                    }
-
-                    todosLosLotes.addAll(body.data)
-                    totalPaginas = body.meta.totalPages.coerceAtLeast(pagina)
-                    if (body.data.isEmpty()) {
-                        break
-                    }
-                    pagina++
-                } while (pagina <= totalPaginas)
-
-                val galponIdSeleccionado = galponSeleccionadoId
-                val granjaIdSeleccionada = granjaSeleccionadaId
-
-                // Los formularios de mortalidad/enfermo trabajan sobre el
-                // galpón activo de Inicio. Si existe una selección de galpón,
-                // los lotes de otros galpones no deben aparecer en el Spinner.
-                val lotesDeSeleccion = when {
-                    galponIdSeleccionado != null -> {
-                        todosLosLotes.filter { it.galpon?.id == galponIdSeleccionado }
-                    }
-                    granjaIdSeleccionada != null -> {
-                        todosLosLotes.filter { it.galpon?.granja?.id == granjaIdSeleccionada }
-                    }
-                    else -> todosLosLotes
-                }
-
-                nombres.clear()
-                ids.clear()
-                nombres.add("Seleccionar lote")
-                ids.add(null)
-
-                // Para el selector solo necesitamos id y código. Así evitamos
-                // que un campo anidado opcional de la respuesta (/galpon)
-                // impida deserializar los lotes.
-                lotesDeSeleccion
-                    .filter { it.codigo.isNotBlank() }
-                    .distinctBy { it.id }
-                    .forEach { lote ->
-                        nombres.add(lote.codigo)
-                        ids.add(lote.id)
-                    }
-
+                val activos = obtenerLotesActivosDeGalponSeleccionado(
+                    !com.project.avisensandroid.controller.OfflineCache.hayInternet(this@MainActivity)
+                ).filter { codigoLotePreseleccionado == null || it.codigo == codigoLotePreseleccionado }
+                nombres.clear(); ids.clear()
+                nombres.add("Seleccionar lote"); ids.add(null)
+                activos.forEach { nombres.add(it.codigo); ids.add(it.id) }
                 adapter.notifyDataSetChanged()
-
-                // Si se pidió dejar un lote ya elegido (por ejemplo, al
-                // continuar el seguimiento de un caso puntual), lo busca
-                // por su código una vez que el spinner ya tiene los datos
-                // reales cargados.
-                if (spinner != null && codigoLotePreseleccionado != null) {
-                    val posicion = nombres.indexOf(codigoLotePreseleccionado)
-                    if (posicion >= 0) {
-                        spinner.setSelection(posicion)
-                    }
-                }
-
-                if (ids.size == 1) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "No hay lotes registrados disponibles",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            } catch (e: Exception) {
+                spinner.setSelection(0)
+                spinner.isClickable = activos.isNotEmpty()
+                spinner.setBackgroundResource(if (activos.isNotEmpty()) R.drawable.bg_spinner_bitacora else android.R.color.transparent)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "Error al cargar lotes: ${e.message ?: "error desconocido"}",
+                    "No se pudieron consultar los lotes",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -2642,13 +2935,33 @@ class MainActivity : AperturaReanudableActivity() {
     // SELECTOR DE FECHA
     // =========================================================
 
+    private fun fechaActualRegistro(): String =
+        java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("America/Bogota")
+        }.format(java.util.Date())
+
     private fun mostrarSelectorFecha(
         view: android.widget.EditText
     ) {
-
-        val calendario =
-            Calendar.getInstance()
-
+        val hoy = Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota"))
+        val calendario = Calendar.getInstance(hoy.timeZone)
+        val formato = java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+            timeZone = hoy.timeZone
+            isLenient = false
+        }
+        runCatching { formato.parse(view.text.toString()) }.getOrNull()
+            ?.let { calendario.time = it }
+        val limite = Calendar.getInstance().apply {
+            clear()
+            set(
+                hoy.get(Calendar.YEAR),
+                hoy.get(Calendar.MONTH),
+                hoy.get(Calendar.DAY_OF_MONTH),
+                23,
+                59,
+                59
+            )
+        }
         DatePickerDialog(
             this,
             { _, year, month, day ->
@@ -2672,7 +2985,7 @@ class MainActivity : AperturaReanudableActivity() {
             calendario.get(
                 Calendar.DAY_OF_MONTH
             )
-        ).show()
+        ).apply { datePicker.maxDate = limite.timeInMillis }.show()
     }
 
     // =========================================================
@@ -2684,6 +2997,10 @@ class MainActivity : AperturaReanudableActivity() {
         codigo: Int,
         detalle: String?
     ) {
+        if (codigo in listOf(400, 401, 403, 404, 409, 422)) {
+            mostrarRechazoRegistro(Hu56OfflineQueue.motivoRechazo(detalle))
+            return
+        }
 
         val texto =
             buildString {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center_horizontal"
+    android:background="@drawable/bg_estado_vacio" android:padding="24dp">
+    <ImageView android:id="@+id/estadoVacioIcono" android:layout_width="60dp"
+        android:layout_height="60dp" android:padding="15dp"
+        android:background="@drawable/bg_estado_vacio_icono" android:importantForAccessibility="no"
+        android:tint="@color/empty_icon" />
+    <TextView android:id="@+id/estadoVacioTitulo" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="16dp"
+        android:gravity="center" android:textColor="@color/text_primary"
+        android:textSize="17sp" android:textStyle="bold" />
+    <TextView android:id="@+id/estadoVacioDescripcion" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:gravity="center" android:textColor="@color/empty_description" android:textSize="14sp" />
+    <com.google.android.material.button.MaterialButton xmlns:app="http://schemas.android.com/apk/res-auto"
+        android:id="@+id/estadoVacioAccion" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:layout_marginTop="16dp" android:textAllCaps="false"
+        android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"
+        app:backgroundTint="@color/empty_action" app:cornerRadius="12dp" android:visibility="gone" />
+</LinearLayout>

@@ -66,6 +66,18 @@ internal const val RUTA_SOLICITUD_RECUPERACION = "v1/recuperaciones-password/sol
 
 interface ApiService {
 
+    @POST("v1/recuperaciones-password/solicitudes")
+    suspend fun solicitarRecuperacion(
+        @Body solicitud: JsonObject
+    ): Response<JsonObject>
+
+    @POST("v1/recuperaciones-password/cambiar-password")
+    suspend fun cambiarPasswordTemporal(
+        @Header("Authorization") token: String,
+        @Body solicitud: JsonObject
+    ): Response<JsonObject>
+
+
     @GET("v1/predicciones/lote/{id}/curva-crecimiento")
     suspend fun curvaCrecimiento(@Path("id") id: Int): Response<JsonObject>
 
@@ -104,6 +116,15 @@ interface ApiService {
     // NOTIFICACIONES
     // =========================================================
 
+    @POST("v1/notificaciones/dispositivos")
+    suspend fun registrarDispositivoPush(@Body dispositivo: DispositivoPush): Response<ResponseBody>
+
+    @retrofit2.http.HTTP(method = "DELETE", path = "v1/notificaciones/dispositivos", hasBody = true)
+    suspend fun desactivarDispositivoPush(@Body dispositivo: DispositivoPush): Response<ResponseBody>
+
+    @GET("v1/notificaciones/push/estado")
+    suspend fun estadoPush(): Response<JsonObject>
+
     @GET("v1/notificaciones")
     suspend fun listarMisNotificaciones(
         @Query("page") page: Int = 1,
@@ -135,6 +156,9 @@ interface ApiService {
         @Body request: LoginRequest
     ): Response<LoginResponse>
 
+    // Solicitud asistida incorporada en develop (#393). Se conserva la firma
+    // JsonObject anterior para que el flujo legacy siga compilando mientras
+    // la pantalla nueva usa el contrato tipado.
     @POST(RUTA_SOLICITUD_RECUPERACION)
     suspend fun solicitarRecuperacion(
         @Body request: SolicitudRecuperacionRequest
@@ -176,6 +200,15 @@ interface ApiService {
         @Path("id") id: Int,
         @Body datos: JsonObject
     ): Response<JsonObject>
+
+    @GET("v1/recuperaciones-password/usuario/{id}")
+    suspend fun solicitudesOperario(@Path("id") id: Int): Response<List<JsonObject>>
+
+    @PATCH("v1/recuperaciones-password/{id}/aprobar")
+    suspend fun aprobarRecuperacion(@Path("id") id: Int, @Body datos: JsonObject): Response<JsonObject>
+
+    @PATCH("v1/recuperaciones-password/{id}/rechazar")
+    suspend fun rechazarRecuperacion(@Path("id") id: Int, @Body datos: JsonObject): Response<JsonObject>
 
     @POST("v1/usuarios")
     suspend fun crearUsuario(
@@ -507,8 +540,17 @@ interface ApiService {
     @GET("v1/eventos-sanitarios")
     suspend fun listarEventosSanitarios(
         @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 100
+        @Query("limit") limit: Int = 100,
+        @Query("lote_id") loteId: Int? = null,
+        @Query("estado") estado: String? = null,
+        @Query("solo_casos") soloCasos: Boolean? = null
     ): Response<PaginatedResponse<EventoSanitarioResponse>>
+
+    @GET("v1/eventos-sanitarios/{id}/seguimientos")
+    suspend fun listarSeguimientosSanitarios(@Path("id") id: Int): Response<List<EventoSanitarioResponse>>
+
+    @PATCH("v1/eventos-sanitarios/{id}/finalizar")
+    suspend fun finalizarCasoSanitario(@Path("id") id: Int, @Body datos: JsonObject): Response<EventoSanitarioResponse>
 
     @GET("v1/eventos-sanitarios/{id}")
     suspend fun obtenerEventoSanitario(
