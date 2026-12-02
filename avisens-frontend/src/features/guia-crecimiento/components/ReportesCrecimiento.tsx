@@ -5,8 +5,10 @@ import type { CurvaCrecimiento } from '@features/predicciones/api/predicciones'
 import type { Lote } from '@features/lotes/api/lotes'
 import { descargarBlob, nombreConFecha } from '@shared/utils/descargas'
 import { mensajeDeError } from '@shared/utils/errores'
+import { TIPO_PDF } from '@shared/utils/pdf'
 import { cargarLogoAvisens, crearLibroXlsx, TIPO_XLSX } from '@shared/utils/xlsx'
 import type { PlanAlimentoGuia, IndicadorLote } from '../api/guiaCrecimiento'
+import { crearPdfReporteLote } from '../model/reportes'
 import { hojasAlimentacionExcel, hojasCrecimientoExcel, hojasEjecutivoExcel } from '../model/reportesExcel'
 
 type Props = {
@@ -24,7 +26,7 @@ function nombreSeguro(codigo: string): string {
 
 function descargarExcel(codigo: string, sufijo: string, libro: Uint8Array) {
   descargarBlob(
-    new Blob([libro], { type: TIPO_XLSX }),
+    new Blob([libro as BlobPart], { type: TIPO_XLSX }),
     nombreConFecha(`${sufijo}-${nombreSeguro(codigo)}`, 'xlsx'),
   )
 }
@@ -40,6 +42,15 @@ function ReportesCrecimiento({
   const [exportando, setExportando] = useState(false)
   const crecimientoDisponible = indicadores.some((dato) => dato.estado_calculo === 'calculado' && dato.dia_vida !== null)
     || (curva?.serie.length ?? 0) > 0
+
+  function descargarPdf() {
+    const bytes = crearPdfReporteLote(lote, indicadores, curva, alimento)
+    descargarBlob(
+      new Blob([bytes as BlobPart], { type: TIPO_PDF }),
+      nombreConFecha(`reporte-${nombreSeguro(lote.codigo)}`, 'pdf'),
+    )
+    toast.success('Reporte PDF descargado')
+  }
 
   async function exportarEjecutivo() {
     setExportando(true)
@@ -100,12 +111,19 @@ function ReportesCrecimiento({
   return (
     <section className="gdc-reportes" aria-label="Reportes del lote">
       <p className="gdc-reportes-nota">
-        Descarga informes técnicos en Excel (.xlsx) con los datos del lote. Evalúa el rendimiento zootécnico y compara ciclos históricos.
+        Descarga informes técnicos en PDF o Excel (.xlsx) con los datos del lote. Evalúa el rendimiento zootécnico y compara ciclos históricos.
       </p>
       <div className="gdc-reportes-acciones">
         <button
           type="button"
           className="adm-btn adm-btn--primario"
+          onClick={descargarPdf}
+        >
+          Descargar PDF
+        </button>
+        <button
+          type="button"
+          className="adm-btn adm-btn--secundario"
           onClick={() => void exportarEjecutivo()}
           disabled={exportando || cargandoAlimento}
         >

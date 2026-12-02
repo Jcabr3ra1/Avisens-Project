@@ -147,28 +147,3 @@
   color: var(--info, #0284c7);
   font-weight: 600;
 }
-
-/* Reglas de impresión */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  .mcl-imprimible, .mcl-imprimible * {
-    visibility: visible;
-  }
-  .mcl-imprimible {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    background: #fff !important;
-    color: #000 !important;
-  }
-  .modal-acciones, .mcl-selectores, .modal-cerrar-btn {
-    display: none !important;
-  }
-  .mcl-tabla-wrap {
-    max-height: none !important;
-    overflow: visible !important;
-  }
-}
