@@ -26,5 +26,9 @@ bool configDesdeMemoria();
 
 bool guardarConfigDispositivo(const ConfigDispositivo &nueva);
 
+// Guarda SOLO el token en la NVS (vinculacion por USB). No toca la red ni la URL
+// y no actualiza la configuracion en RAM: el equipo se reinicia para cargarlo.
+bool guardarTokenDispositivo(const String &token);
+
 // Borra lo guardado: al reiniciar se vuelve a los valores de config.h.
 void borrarConfigDispositivo();

@@ -5,6 +5,7 @@ import { ROL_ADMIN } from '@shared/auth/permisos'
 import { mensajeDeError } from '@shared/utils/errores'
 import { listarDispositivos, type Dispositivo } from '@features/dispositivos/api/dispositivos'
 import DispositivosDeGalpon from '@features/dispositivos/components/DispositivosDeGalpon'
+import { nombreControlador } from '@features/dispositivos/model/nombreControlador'
 import {
   activarSensor, crearSensor, desactivarSensor, eliminarSensor, listarSensores,
   type CrearSensorAutomaticoPayload, type Sensor,
@@ -35,24 +36,41 @@ type OpcionCatalogoSensor = {
   tipo: string
   nombre: string
   unidad: string
+  descripcion?: string
 }
+
+const TIPO_CALIDAD_AIRE = 'calidad de aire'
+// Un DHT22 físico mide temperatura y humedad por el mismo GPIO: se ofrece como
+// una sola opción y, al registrar, se crean las dos variables.
+const TIPO_DHT22 = 'dht22'
+const pideGpio = (tipo: string) => tipo === TIPO_DHT22 || esVariableDht(tipo)
 
 const UNIDAD_POR_TIPO: Record<string, string> = {
   temperatura: '°C',
   humedad: '%',
-  amoniaco: 'ppm',
   co2: 'ppm',
   luminosidad: 'lux',
+  nivel_agua: 'cm',
 }
 
 function opcionesDeSensores(catalogo: CatalogoSensor[]): OpcionCatalogoSensor[] {
+  const tieneCalidadAire = catalogo.some((item) => item.tipo_sensor.trim().toLowerCase() === TIPO_CALIDAD_AIRE)
   return catalogo.flatMap((item) => {
     const tipo = item.tipo_sensor.trim().toLowerCase()
     if (tipo === 'nodo_esp32') return []
+    if (tipo === 'amoniaco' && tieneCalidadAire) return []
+    if (tipo === 'amoniaco' || tipo === TIPO_CALIDAD_AIRE) {
+      return [{
+        catalogo: item,
+        tipo: TIPO_CALIDAD_AIRE,
+        nombre: 'Calidad de aire',
+        unidad: 'adc',
+        descripcion: 'Lectura del MQ-135 para seguir cambios en el aire del galpón.',
+      }]
+    }
     if (tipo === 'temperatura_humedad') {
       return [
-        { catalogo: item, tipo: 'temperatura', nombre: 'Temperatura', unidad: '°C' },
-        { catalogo: item, tipo: 'humedad', nombre: 'Humedad', unidad: '%' },
+        { catalogo: item, tipo: TIPO_DHT22, nombre: 'DHT22', unidad: '°C · %', descripcion: 'Temperatura y humedad del mismo sensor, en un solo GPIO.' },
       ]
     }
     return [{
@@ -145,12 +163,22 @@ function AsignarSensores({
     setError('')
   }
 
+  function gpioOcupados(actual: SensorPendiente): string[] {
+    const registrados = sensores
+      .filter((sensor) => sensor.dispositivo.id === actual.dispositivoId && sensor.canal)
+      .map((sensor) => sensor.canal as string)
+    const elegidos = pendientes
+      .filter((item) => item.clave !== actual.clave && item.dispositivoId === actual.dispositivoId && item.canal)
+      .map((item) => item.canal)
+    return [...registrados, ...elegidos]
+  }
+
   function editarCanal(clave: number, canal: string) {
     setPendientes((actuales) => actuales.map((item) => (item.clave === clave ? { ...item, canal } : item)))
   }
 
   function editar(clave: number, dispositivoId: number) {
-    setPendientes((actuales) => actuales.map((item) => (item.clave === clave ? { ...item, dispositivoId } : item)))
+    setPendientes((actuales) => actuales.map((item) => (item.clave === clave ? { ...item, dispositivoId, canal: '' } : item)))
   }
 
   async function cambiarSensor(sensor: Sensor, accion: 'activar' | 'desactivar' | 'eliminar') {
@@ -194,7 +222,7 @@ function AsignarSensores({
   }
 
   async function registrar() {
-    if (guardando || cargando || pendientes.length === 0 || pendientes.some((item) => !disponibles.some((d) => d.id === item.dispositivoId) || (esVariableDht(item.tipo) && !item.canal))) return
+    if (guardando || cargando || pendientes.length === 0 || pendientes.some((item) => !disponibles.some((d) => d.id === item.dispositivoId) || (pideGpio(item.tipo) && !item.canal))) return
     setGuardando(true)
     setError('')
     setMensaje('')
@@ -207,7 +235,31 @@ function AsignarSensores({
           galpon_id: galponId,
           dispositivo_id: item.dispositivoId,
           tipo: item.tipo,
-          ...(esVariableDht(item.tipo) ? { canal: item.canal, modelo: 'DHT22' } : {}),
+          ...(pideGpio(item.tipo) ? { canal: item.canal, modelo: 'DHT22' } : {}),
+          ...(item.tipo === TIPO_CALIDAD_AIRE ? { unidad_medida: item.unidad, modelo: 'MQ-135' } : {}),
+        }
+        if (item.tipo === TIPO_DHT22) {
+          // Un DHT22 físico = temperatura + humedad por el mismo GPIO.
+          let temperaturaCreada = false
+          try {
+            const temperatura = await crearSensor({ ...payload, tipo: 'temperatura' })
+            temperaturaCreada = true
+            creados += 1
+            codigosCreados.push(temperatura.codigo)
+            const humedad = await crearSensor({ ...payload, tipo: 'humedad' })
+            creados += 1
+            codigosCreados.push(humedad.codigo)
+            clavesCreadas.push(item.clave)
+          } catch (problema) {
+            // Si la temperatura ya quedó creada, solo falta la humedad: se reintenta sin duplicar.
+            if (temperaturaCreada) {
+              setPendientes((actuales) => actuales.map((p) => (p.clave === item.clave
+                ? { ...p, tipo: 'humedad', nombre: 'Humedad', unidad: '%' }
+                : p)))
+            }
+            throw problema
+          }
+          continue
         }
         const creado = await crearSensor(payload)
         creados += 1
@@ -395,10 +447,10 @@ function AsignarSensores({
                           disabled={guardando}
                           aria-label={`Agregar sensor de ${opcion.nombre}`}
                         >
-                          <span className="cs-opcion-icono" aria-hidden="true">{iconoSensor(opcion.tipo, 20)}</span>
+                          <span className="cs-opcion-icono" aria-hidden="true">{iconoSensor(opcion.tipo === TIPO_DHT22 ? 'temperatura' : opcion.tipo, 20)}</span>
                           <span className="cs-opcion-texto">
                             <strong>{opcion.nombre}</strong>
-                            <small>{opcion.catalogo.descripcion || 'Variable ambiental del galpón'}</small>
+                            <small>{opcion.descripcion ?? (opcion.catalogo.descripcion || 'Variable ambiental del galpón')}</small>
                           </span>
                           <span className="cs-opcion-lado">
                             <span className="cs-opcion-unidad">{opcion.unidad}</span>
@@ -416,12 +468,12 @@ function AsignarSensores({
                   <div className="cs-pendientes">
                     <div className="cs-pendientes-cabecera">
                       <strong>Por registrar ({pendientes.length})</strong>
-                      <small>Elige el controlador y, para temperatura o humedad, el GPIO del DHT22.</small>
+                      <small>Elige el controlador y, para el DHT22, el GPIO de datos.</small>
                     </div>
                     {pendientes.map((item) => (
                       <div className="cs-pendiente" key={item.clave}>
                         <div className="cs-pendiente-top">
-                          <span className="cs-opcion-icono" aria-hidden="true">{iconoSensor(item.tipo, 18)}</span>
+                          <span className="cs-opcion-icono" aria-hidden="true">{iconoSensor(item.tipo === TIPO_DHT22 ? 'temperatura' : item.tipo, 18)}</span>
                           <span className="cs-opcion-texto">
                             <strong>{item.nombre}</strong>
                             <small>{item.unidad} · serial automático al guardar</small>
@@ -442,14 +494,14 @@ function AsignarSensores({
                             <span>Controlador</span>
                             <select disabled={guardando} value={item.dispositivoId || ''} onChange={(e) => editar(item.clave, Number(e.target.value))} required>
                               <option value="" disabled>{disponibles.length ? 'Elige un controlador' : 'Sin ESP32 activo'}</option>
-                              {disponibles.map((d) => <option key={d.id} value={d.id}>{d.codigo_topic}</option>)}
+                              {disponibles.map((d) => <option key={d.id} value={d.id}>{nombreControlador(d, galponNombre)}</option>)}
                             </select>
                           </label>
-                          {esVariableDht(item.tipo) ? (
+                          {pideGpio(item.tipo) ? (
                             <label className="cs-campo">
                               <span>GPIO del DHT22</span>
                               <select disabled={guardando} value={item.canal} onChange={(evento) => editarCanal(item.clave, evento.target.value)} required>
-                                <OpcionesGpioDht />
+                                <OpcionesGpioDht ocupados={gpioOcupados(item)} />
                               </select>
                             </label>
                           ) : (
@@ -462,7 +514,7 @@ function AsignarSensores({
                       <button
                         type="button"
                         className="cs-boton cs-boton--principal"
-                        disabled={guardando || pendientes.some((p) => !disponibles.some((d) => d.id === p.dispositivoId) || (esVariableDht(p.tipo) && !p.canal))}
+                        disabled={guardando || pendientes.some((p) => !disponibles.some((d) => d.id === p.dispositivoId) || (pideGpio(p.tipo) && !p.canal))}
                         onClick={() => void registrar()}
                       >
                         {guardando ? 'Registrando…' : `Registrar ${pendientes.length} sensor${pendientes.length === 1 ? '' : 'es'}`}

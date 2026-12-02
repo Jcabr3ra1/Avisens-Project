@@ -13,6 +13,7 @@ export function iconoSensor(tipo: string, size = 16) {
   if (t.includes('bomba')) return <IcDrop size={size} />
   if (t.includes('temp')) return <IcThermo size={size} />
   if (t.includes('hum')) return <IcDrop size={size} />
+  if (t.includes('calidad de aire') || t.includes('calidad del aire')) return <IcWind size={size} />
   if (t.includes('co2') || t.includes('gas')) return <IcCloud size={size} />
   if (t.includes('nh3') || t.includes('amon')) return <IcWind size={size} />
   if (t.includes('luz') || t.includes('lum')) return <IcSun size={size} />

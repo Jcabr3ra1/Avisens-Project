@@ -14,6 +14,7 @@ import { GalponesModule } from '../src/modules/galpones/galpones.module';
 import { GranjasModule } from '../src/modules/granjas/granjas.module';
 import { PrismaModule } from '../src/prisma/prisma.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { JobsModule } from '../src/common/jobs/jobs.module';
 import { validateEnv } from '../src/config/env.validation';
 import { CatalogoSensoresModule } from '../src/modules/catalogo-sensores/catalogo-sensores.module';
 import { PERMISOS } from '../src/common/auth/permisos';
@@ -83,6 +84,7 @@ describe('Núcleo multi-tenant (e2e)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
         PrismaModule,
+        JobsModule,
         AuthModule,
         GranjasModule,
         GalponesModule,

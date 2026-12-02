@@ -229,6 +229,50 @@
   font-weight: 750;
 }
 
+.mt-badge__alerta {
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mt-alerta-detalle {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  width: min(290px, 80vw);
+  padding: 10px;
+  border: 1px solid var(--border-subtle, #e2e0d6);
+  border-radius: 10px;
+  background: var(--surface-base, #ffffff);
+  color: var(--text-primary, #26352e);
+  white-space: normal;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+}
+
+.mt-alerta-detalle__item {
+  display: grid;
+  gap: 4px;
+  font-size: 0.72rem;
+}
+
+.mt-alerta-detalle__item + .mt-alerta-detalle__item {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle, #e2e0d6);
+}
+
+.mt-alerta-detalle__item time {
+  color: var(--text-muted, #64746b);
+  font-size: 0.66rem;
+}
+
 .mt-badge--falla {
   border-color: var(--avisens-maize, #e4b84b);
   background: var(--accent-soft, #fef9c3);

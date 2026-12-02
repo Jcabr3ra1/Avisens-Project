@@ -64,7 +64,7 @@ function LotesPage() {
   const migas: Miga[] = galponSeleccionado
     ? [
         { label: 'Granjas', to: '/granjas' },
-        { label: galponSeleccionado.granja.nombre, to: `/galpones?granja=${galponSeleccionado.granja.id}` },
+        { label: galponSeleccionado.granja.nombre, to: '/granjas' },
         { label: galponSeleccionado.nombre },
       ]
     : [{ label: 'Granjas', to: '/granjas' }, { label: 'Lotes' }]
@@ -102,9 +102,9 @@ function LotesPage() {
               <button
                 type="button"
                 className="adm-btn adm-btn--secundario"
-                onClick={() => navigate(`/galpones?granja=${galponSeleccionado.granja.id}`)}
+                onClick={() => navigate('/granjas')}
               >
-                Volver a galpones
+                Volver a granjas
               </button>
             )}
             {permisos.crear && (

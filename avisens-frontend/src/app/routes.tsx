@@ -30,7 +30,6 @@ const FinanzasPage = lazy(() => import('@features/finanzas/FinanzasPage'))
 const InventarioPage = lazy(() => import('@features/inventario/InventarioPage'))
 const UsuariosPage = lazy(() => import('@features/usuarios/UsuariosPage'))
 const GranjasPage = lazy(() => import('@features/granjas/GranjasPage'))
-const GalponesPage = lazy(() => import('@features/galpones/GalponesPage'))
 const LotesPage = lazy(() => import('@features/lotes/LotesPage'))
 const SensoresPage = lazy(() => import('@features/sensores/SensoresPage'))
 const OperarioPage = lazy(() => import('@features/operario/OperarioPage'))
@@ -72,6 +71,12 @@ function MonitoreoInicio() {
   return getRol() === ROL_ADMIN
     ? <Navigate to="/organizaciones" replace />
     : <Navigate to={{ pathname: '/monitoreo/sensores', search }} replace />
+}
+
+// /galpones ya no es una pantalla: la gestion de controladores y sensores
+// vive en Dispositivos (administrador) y las granjas en /granjas.
+function RedirigirGalpones() {
+  return <Navigate to={getRol() === ROL_ADMIN ? '/dispositivos' : '/granjas'} replace />
 }
 
 function AppRoutes() {
@@ -120,7 +125,7 @@ function AppRoutes() {
         <Route path="/organizaciones/:id" element={cargarPagina(<OrganizacionDetallePage />)} />
         <Route path="/granjas"         element={cargarPagina(<GranjasPage />)} />
         <Route path="/granjas/galpones/:id" element={cargarPagina(<GalponDetallePropietarioPage />)} />
-        <Route path="/galpones"        element={cargarPagina(<GalponesPage />)} />
+        <Route path="/galpones"        element={<RedirigirGalpones />} />
         <Route path="/lotes"           element={cargarPagina(<LotesPage />)} />
         <Route path="/sensores"        element={cargarPagina(<SensoresPage />)} />
       </Route>
