@@ -237,16 +237,16 @@ describe('Cuentas entregadas: usuario y contraseña (HTTP + PostgreSQL)', () => 
     await login(username, temporal).expect(401);
   });
 
-  it('convierte un prospecto sin correo y revierte el alta si el usuario está ocupado', async () => {
+  it('convierte un prospecto sin correo y revierte el alta si la cédula ya existe', async () => {
     const prospecto = await prisma.prospecto.create({
       data: { sesion_id: `conversion-${sufijo}`, nombre: 'Cliente sin correo' },
     });
     prospectoId = prospecto.id;
     const datos = {
       nombre_completo: 'Cliente sin correo',
-      cedula: `conversion-${sufijo}`,
-      username,
-      password,
+      cedula: `1${cedulaBase}`,
+      organizacion_nit: '900123456-7',
+      organizacion_plan: 'basic',
       granja_nombre: 'Granja de prueba',
     };
     const organizacionesAntes = await prisma.organizacion.count();
@@ -268,16 +268,24 @@ describe('Cuentas entregadas: usuario y contraseña (HTTP + PostgreSQL)', () => 
     )
       .post(`/v1/prospectos/${prospecto.id}/convertir`)
       .set(auth())
-      .send({ ...datos, username: `convertido.${sufijo}` })
+      .send({ ...datos, cedula: `3${cedulaBase}` })
       .expect(201);
-    const cuenta = (
-      convertido.body as {
-        usuario: { id: number; organizacion_id: number; email: null };
-      }
-    ).usuario;
+    const cuerpoConvertido = convertido.body as {
+      usuario: {
+        id: number;
+        organizacion_id: number;
+        email: null;
+        username: string;
+      };
+      credenciales_iniciales: { username: string; password_temporal: string };
+    };
+    const cuenta = cuerpoConvertido.usuario;
     convertidoId = cuenta.id;
     orgConvertidaId = cuenta.organizacion_id;
     expect(cuenta.email).toBeNull();
+    expect(cuerpoConvertido.credenciales_iniciales.username).toBe(
+      cuenta.username,
+    );
     expect(
       await prisma.granja.count({
         where: {
@@ -286,7 +294,10 @@ describe('Cuentas entregadas: usuario y contraseña (HTTP + PostgreSQL)', () => 
         },
       }),
     ).toBe(1);
-    await login(`convertido.${sufijo}`).expect(200);
+    await login(
+      cuerpoConvertido.credenciales_iniciales.username,
+      cuerpoConvertido.credenciales_iniciales.password_temporal,
+    ).expect(200);
   });
 
   it('permite cambiar el usuario conservando identidad, contraseña y permisos', async () => {
