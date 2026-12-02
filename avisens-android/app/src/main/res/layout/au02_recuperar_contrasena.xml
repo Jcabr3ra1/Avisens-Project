@@ -1,202 +1,163 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/adaptive_surface_f4f6f5"
-    android:fillViewport="true">
+    android:background="#EAF4EF">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="24dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="24dp">
+    <!-- =====================================================
+         CONTENIDO PRINCIPAL
+         ===================================================== -->
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:overScrollMode="never"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_login_card_elevated"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:padding="24dp">
 
-            <ImageView
-                android:id="@+id/imgRecuperacion"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:layout_gravity="center"
-                android:contentDescription="@null"
-                android:padding="16dp"
-                android:src="@drawable/ic_lock"
-                app:tint="@color/adaptive_text_00695c" />
+            <!-- =================================================
+                 BOTÓN ATRÁS
+                 ================================================= -->
+
+            <ImageButton
+                android:id="@+id/btnVolver"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginBottom="28dp"
+                android:background="@drawable/bg_spinner_granja"
+                android:contentDescription="Volver"
+                android:padding="12dp"
+                android:src="@drawable/ic_arrow_back"
+                android:tint="#145C42" />
+
+            <!-- =================================================
+                 TÍTULO
+                 ================================================= -->
 
             <TextView
                 android:id="@+id/txtTitulo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif"
-                android:gravity="center"
-                android:text="Recuperar contraseña"
-                android:textColor="@color/adaptive_text_00695c"
-                android:textSize="24sp"
+                android:text="@string/recuperacion_titulo"
+                android:textColor="#17231F"
+                android:textSize="28sp"
                 android:textStyle="bold" />
+
+            <!-- =================================================
+                 DESCRIPCIÓN
+                 ================================================= -->
 
             <TextView
                 android:id="@+id/txtDescripcion"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:text="Envía una solicitud para recuperar el acceso a tu cuenta."
-                android:textColor="@color/adaptive_text_426058"
-                android:textSize="14sp" />
-
-            <!-- USUARIO -->
-
-            <TextView
-                android:id="@+id/txtCampoUno"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="Nombre de usuario"
-                android:textColor="@color/adaptive_text_17211d"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtUsuario"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
                 android:layout_marginTop="8dp"
-                android:background="@drawable/bg_input_lavender"
-                android:fontFamily="sans-serif"
-                android:hint="Ingresa tu usuario"
-                android:importantForAutofill="no"
-                android:inputType="textNoSuggestions"
-                android:maxLength="30"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:saveEnabled="false"
-                android:singleLine="true"
-                android:textColor="@color/adaptive_text_17211d"
-                android:textColorHint="@color/adaptive_text_4a5d55"
-                android:textSize="15sp" />
+                android:layout_marginBottom="28dp"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/recuperacion_descripcion"
+                android:textColor="#66736D"
+                android:textSize="16sp" />
 
-            <!-- ERROR USUARIO -->
+            <!-- =================================================
+                 TARJETA DEL FORMULARIO
+                 ================================================= -->
 
-            <TextView
-                android:id="@+id/txtErrorUsuario"
+            <LinearLayout
+                android:id="@+id/formularioRecuperacion"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:background="@drawable/bg_card_white"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/edtUsuario"
+                    android:text="@string/recuperacion_usuario"
+                    android:textColor="#26332E"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/edtUsuario"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_edittext"
+                    android:autofillHints="username"
+                    android:hint="@string/recuperacion_usuario_ejemplo"
+                    android:inputType="text|textNoSuggestions"
+                    android:maxLength="30"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:textColor="#26332E"
+                    android:textColorHint="#98A49F"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/txtError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="#B3261E"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <!-- BOTÓN -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEnviarSolicitud"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/recuperacion_enviar"
+                    android:textAllCaps="false"
+                    android:textColor="@android:color/white"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#2E9B6F"
+                    app:cornerRadius="10dp"
+                    app:strokeWidth="0dp" />
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/txtConfirmacion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:accessibilityLiveRegion="polite"
-                android:fontFamily="sans-serif"
-                android:textColor="@color/adaptive_text_d32f2f"
-                android:textSize="14sp"
+                android:background="@drawable/bg_card_white"
+                android:padding="20dp"
+                android:textColor="#17231F"
+                android:textSize="16sp"
                 android:visibility="gone" />
-
-            <!-- MOTIVO -->
-
-            <TextView
-                android:id="@+id/txtCampoDos"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Motivo de la solicitud (opcional)"
-                android:textColor="@color/adaptive_text_17211d"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/edtMotivo"
-                android:layout_width="match_parent"
-                android:layout_height="112dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_input_lavender"
-                android:fontFamily="sans-serif"
-                android:gravity="top|start"
-                android:hint="Describe el motivo de tu solicitud..."
-                android:importantForAutofill="no"
-                android:inputType="textMultiLine|textCapSentences"
-                android:maxLength="500"
-                android:padding="14dp"
-                android:saveEnabled="false"
-                android:textColor="@color/adaptive_text_17211d"
-                android:textColorHint="@color/adaptive_text_4a5d55"
-                android:textSize="15sp" />
-
-            <!-- ERROR MOTIVO -->
-
-            <TextView
-                android:id="@+id/txtErrorMotivo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:accessibilityLiveRegion="polite"
-                android:fontFamily="sans-serif"
-                android:textColor="@color/adaptive_text_d32f2f"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-            <!-- ENVIAR SOLICITUD -->
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnEnviarSolicitud"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="24dp"
-                android:background="@drawable/bg_button_gradient_green"
-                android:fontFamily="sans-serif"
-                android:text="Enviar solicitud"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                app:backgroundTint="@null"
-                app:cornerRadius="12dp" />
-
-            <ProgressBar
-                android:id="@+id/progreso"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:layout_marginTop="8dp"
-                android:visibility="gone" />
-
-            <!-- ERROR GENERAL -->
-
-            <TextView
-                android:id="@+id/txtError"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:accessibilityLiveRegion="polite"
-                android:gravity="center"
-                android:textColor="@color/adaptive_text_d32f2f"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-            <!-- VOLVER -->
-
-            <TextView
-                android:id="@+id/txtVolver"
+                android:id="@+id/btnVolverLogin"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:background="?attr/selectableItemBackground"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:minHeight="44dp"
-                android:text="Volver al inicio"
-                android:textColor="@color/adaptive_text_00695c"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:minHeight="48dp"
+                android:text="@string/recuperacion_volver_login"
+                android:textAllCaps="false"
+                android:textColor="#145C42"
+                android:visibility="gone" />
 
         </LinearLayout>
 
-    </LinearLayout>
+    </ScrollView>
 
-</ScrollView>
+</androidx.constraintlayout.widget.ConstraintLayout>

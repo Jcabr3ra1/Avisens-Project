@@ -1,10 +1,10 @@
-<?xml version='1.0' encoding='utf-8'?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_app">
-
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollGuiaPeso"
         android:layout_width="0dp"
@@ -16,7 +16,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
-
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -29,38 +28,50 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_guia_card"
                 android:orientation="vertical"
-                android:paddingBottom="4dp">
-
+                android:padding="14dp">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
-
-                    <ImageButton
-                        android:id="@+id/btnVolverGuia"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@android:color/transparent"
-                        android:contentDescription="Cerrar"
-                        android:padding="7dp"
-                        android:src="@drawable/ic_close"
-                        app:tint="@color/adaptive_text_66736d" />
-
                     <TextView
-                        android:id="@+id/txtTituloGuiaPeso"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="2"
-                        android:text="Guía de crecimiento"
+                        android:letterSpacing="0"
+                        android:text="● PANEL DE ADMINISTRACIÓN"
+                        android:textColor="@color/guia_236b4e"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/btnVolverGuia"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_btn_atras"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="‹ Volver"
                         android:textColor="@color/text_primary"
-                        android:textSize="24sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
+                <TextView
+                    android:id="@+id/txtTituloGuiaPeso"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="Guía de crecimiento"
+                    android:textColor="@color/guia_1b3028"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -69,7 +80,6 @@
                     android:textColor="@color/guia_64736b"
                     android:textSize="12sp"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtBreadcrumbGuia"
                     android:layout_width="wrap_content"
@@ -86,7 +96,6 @@
                     android:textColor="@color/guia_28664e"
                     android:textSize="11sp"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtEstadoCargaGuia"
                     android:layout_width="match_parent"
@@ -94,10 +103,9 @@
                     android:layout_marginTop="7dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text=""
+                    android:text="Cargando datos…"
                     android:textColor="@color/guia_718078"
-                    android:textSize="11sp"
-                    android:visibility="gone" />
+                    android:textSize="11sp" />
             </LinearLayout>
             <!-- Indicadores principales: dos columnas, adaptadas a móvil -->
             <LinearLayout
@@ -105,7 +113,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:orientation="horizontal">
-
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -115,7 +122,6 @@
                     android:minHeight="64dp"
                     android:orientation="vertical"
                     android:padding="10dp">
-
                     <TextView
                         android:layout_width="30dp"
                         android:layout_height="30dp"
@@ -126,7 +132,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -134,7 +139,6 @@
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:visibility="gone">
-
                         <TextView
                             android:id="@+id/txtDiaVidaGuia"
                             android:layout_width="match_parent"
@@ -143,7 +147,6 @@
                             android:textColor="@color/guia_1d2d26"
                             android:textSize="19sp"
                             android:textStyle="bold" />
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -153,7 +156,6 @@
                             android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -163,7 +165,6 @@
                         android:textColor="@color/guia_64736b"
                         android:textSize="12sp"
                         android:textStyle="bold" />
-
                     <TextView
                         android:id="@+id/resumenDia"
                         android:layout_width="match_parent"
@@ -176,11 +177,9 @@
                         android:textSize="18sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
                 <View
                     android:layout_width="8dp"
                     android:layout_height="1dp" />
-
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -190,7 +189,6 @@
                     android:minHeight="64dp"
                     android:orientation="vertical"
                     android:padding="10dp">
-
                     <TextView
                         android:layout_width="30dp"
                         android:layout_height="30dp"
@@ -201,7 +199,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -209,7 +206,6 @@
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:visibility="gone">
-
                         <TextView
                             android:id="@+id/txtAvesAlojadasGuia"
                             android:layout_width="match_parent"
@@ -218,7 +214,6 @@
                             android:textColor="@color/guia_1d2d26"
                             android:textSize="19sp"
                             android:textStyle="bold" />
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -228,7 +223,6 @@
                             android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -238,7 +232,6 @@
                         android:textColor="@color/guia_64736b"
                         android:textSize="12sp"
                         android:textStyle="bold" />
-
                     <TextView
                         android:id="@+id/resumenPeso"
                         android:layout_width="match_parent"
@@ -252,13 +245,11 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:orientation="horizontal">
-
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -268,7 +259,6 @@
                     android:minHeight="64dp"
                     android:orientation="vertical"
                     android:padding="10dp">
-
                     <TextView
                         android:layout_width="30dp"
                         android:layout_height="30dp"
@@ -279,7 +269,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -287,7 +276,6 @@
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:visibility="gone">
-
                         <TextView
                             android:id="@+id/txtLineaGeneticaGuia"
                             android:layout_width="match_parent"
@@ -298,7 +286,6 @@
                             android:textColor="@color/guia_1d2d26"
                             android:textSize="15sp"
                             android:textStyle="bold" />
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -308,7 +295,6 @@
                             android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -318,7 +304,6 @@
                         android:textColor="@color/guia_64736b"
                         android:textSize="12sp"
                         android:textStyle="bold" />
-
                     <TextView
                         android:id="@+id/resumenMeta"
                         android:layout_width="match_parent"
@@ -331,11 +316,9 @@
                         android:textSize="18sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
                 <View
                     android:layout_width="8dp"
                     android:layout_height="1dp" />
-
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -345,7 +328,6 @@
                     android:minHeight="64dp"
                     android:orientation="vertical"
                     android:padding="10dp">
-
                     <TextView
                         android:layout_width="30dp"
                         android:layout_height="30dp"
@@ -356,7 +338,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -364,7 +345,6 @@
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:visibility="gone">
-
                         <TextView
                             android:id="@+id/txtPuntosCurvaGuia"
                             android:layout_width="match_parent"
@@ -373,7 +353,6 @@
                             android:textColor="@color/guia_1d2d26"
                             android:textSize="19sp"
                             android:textStyle="bold" />
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -383,7 +362,6 @@
                             android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -393,7 +371,6 @@
                         android:textColor="@color/guia_64736b"
                         android:textSize="12sp"
                         android:textStyle="bold" />
-
                     <TextView
                         android:id="@+id/resumenAves"
                         android:layout_width="match_parent"
@@ -416,7 +393,6 @@
                 android:orientation="vertical"
                 android:padding="13dp"
                 android:visibility="gone">
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -424,7 +400,6 @@
                     android:textColor="@color/guia_263b31"
                     android:textSize="15sp"
                     android:textStyle="bold" />
-
                 <Spinner
                     android:id="@+id/spinnerLotesActivos"
                     android:layout_width="match_parent"
@@ -437,7 +412,6 @@
                     android:popupBackground="@drawable/bg_spinner_popup"
                     android:spinnerMode="dropdown"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtCodigoLote"
                     android:layout_width="match_parent"
@@ -446,29 +420,24 @@
                     android:text="LOT-—"
                     android:textColor="@color/guia_1e3027"
                     android:textSize="16sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
+                    android:textStyle="bold" />
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:orientation="horizontal">
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:paddingEnd="8dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Galpón"
                             android:textColor="@color/guia_758078"
                             android:textSize="11sp" />
-
                         <TextView
                             android:id="@+id/txtGalponGuia"
                             android:layout_width="match_parent"
@@ -481,26 +450,22 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <View
                         android:layout_width="1dp"
                         android:layout_height="34dp"
                         android:background="@color/adaptive_surface_dee7e2" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:paddingStart="10dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Sexo"
                             android:textColor="@color/guia_758078"
                             android:textSize="11sp" />
-
                         <TextView
                             android:id="@+id/txtSexoGuia"
                             android:layout_width="match_parent"
@@ -512,33 +477,28 @@
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="9dp"
                     android:background="@color/adaptive_surface_dee7e2" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="9dp"
                     android:orientation="horizontal">
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:paddingEnd="8dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Línea genética"
                             android:textColor="@color/guia_758078"
                             android:textSize="11sp" />
-
                         <TextView
                             android:id="@+id/txtLineaGeneticaDetalleGuia"
                             android:layout_width="match_parent"
@@ -551,26 +511,22 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <View
                         android:layout_width="1dp"
                         android:layout_height="34dp"
                         android:background="@color/adaptive_surface_dee7e2" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:orientation="vertical"
                         android:paddingStart="10dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Día de vida"
                             android:textColor="@color/guia_758078"
                             android:textSize="11sp" />
-
                         <TextView
                             android:id="@+id/txtDiaVidaDetalleGuia"
                             android:layout_width="match_parent"
@@ -582,7 +538,6 @@
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <TextView
                     android:id="@+id/txtAvesVivasActuales"
                     android:layout_width="wrap_content"
@@ -599,7 +554,6 @@
                 android:orientation="vertical"
                 android:padding="13dp"
                 android:visibility="gone">
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -608,7 +562,6 @@
                     android:textColor="@color/guia_2a7757"
                     android:textSize="10sp"
                     android:textStyle="bold" />
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -617,14 +570,12 @@
                     android:textColor="@color/guia_20342a"
                     android:textSize="16sp"
                     android:textStyle="bold" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
-
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -632,7 +583,6 @@
                         android:text="Día actual"
                         android:textColor="@color/guia_718078"
                         android:textSize="13sp" />
-
                     <TextView
                         android:id="@+id/txtDiaActualSeguimientoGuia"
                         android:layout_width="wrap_content"
@@ -642,20 +592,17 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="7dp"
                     android:background="@color/adaptive_surface_dee7e2" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
-
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -663,7 +610,6 @@
                         android:text="Último peso verificado"
                         android:textColor="@color/guia_718078"
                         android:textSize="13sp" />
-
                     <TextView
                         android:id="@+id/txtUltimoPesoReal"
                         android:layout_width="wrap_content"
@@ -673,27 +619,23 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
                 <TextView
                     android:id="@+id/txtFechaUltimoPesaje"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:visibility="gone" />
-
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="7dp"
                     android:background="@color/adaptive_surface_dee7e2" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
-
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -701,7 +643,6 @@
                         android:text="Peso esperado hoy"
                         android:textColor="@color/guia_718078"
                         android:textSize="13sp" />
-
                     <TextView
                         android:id="@+id/txtPesoEsperadoHoy"
                         android:layout_width="wrap_content"
@@ -711,7 +652,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
                 <TextView
                     android:id="@+id/txtDesvioPeso"
                     android:layout_width="match_parent"
@@ -719,7 +659,6 @@
                     android:text="—"
                     android:visibility="gone" />
             </LinearLayout>
-
             <TextView
                 android:id="@+id/resumenCiclo"
                 android:layout_width="match_parent"
@@ -730,7 +669,6 @@
                 android:text="Ciclo de crianza"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
@@ -738,7 +676,6 @@
                 android:background="@drawable/bg_bitacora_tabs"
                 android:orientation="horizontal"
                 android:padding="4dp">
-
                 <TextView
                     android:id="@+id/guiaTab0"
                     android:layout_width="0dp"
@@ -752,7 +689,6 @@
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
-
                 <TextView
                     android:id="@+id/guiaTab1"
                     android:layout_width="0dp"
@@ -765,7 +701,6 @@
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
-
                 <TextView
                     android:id="@+id/guiaTab2"
                     android:layout_width="0dp"
@@ -789,7 +724,6 @@
                 android:orientation="vertical"
                 android:padding="13dp"
                 android:visibility="gone">
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -799,14 +733,12 @@
                     android:textSize="10sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
-
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -815,7 +747,6 @@
                         android:textColor="@color/guia_20342a"
                         android:textSize="16sp"
                         android:textStyle="bold" />
-
                     <TextView
                         android:id="@+id/btnRecalcularPlanGuia"
                         android:layout_width="wrap_content"
@@ -833,14 +764,12 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
                 <LinearLayout
                     android:id="@+id/formObjetivoGuia"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:visibility="gone">
-
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -848,14 +777,12 @@
                         android:text="Peso objetivo (libras)"
                         android:textColor="@color/guia_65746b"
                         android:textSize="12sp" />
-
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
-
                         <EditText
                             android:id="@+id/edtPesoObjetivoLb"
                             android:layout_width="0dp"
@@ -863,7 +790,6 @@
                             android:layout_weight="1"
                             android:background="@drawable/bg_guia_input"
                             android:hint="Ej. 6.00"
-                            android:importantForAutofill="no"
                             android:inputType="numberDecimal"
                             android:paddingStart="10dp"
                             android:paddingEnd="10dp"
@@ -871,7 +797,6 @@
                             android:textColor="@color/guia_20342a"
                             android:textColorHint="@color/guia_95a19a"
                             android:textSize="15sp" />
-
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -881,7 +806,6 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <TextView
                         android:id="@+id/txtPesoConvertidoG"
                         android:layout_width="match_parent"
@@ -890,13 +814,11 @@
                         android:text="≈ — g"
                         android:textColor="@color/guia_728078"
                         android:textSize="11sp" />
-
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="7dp"
                         android:orientation="horizontal">
-
                         <TextView
                             android:id="@+id/btnCancelarObjetivoGuia"
                             android:layout_width="0dp"
@@ -911,7 +833,6 @@
                             android:textColor="@color/cancel_text"
                             android:textSize="12sp"
                             android:textStyle="bold" />
-
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnCalcularProyeccion"
                             android:layout_width="0dp"
@@ -928,7 +849,6 @@
                             app:cornerRadius="9dp" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <TextView
                     android:id="@+id/btnCambiarObjetivoGuia"
                     android:layout_width="match_parent"
@@ -942,13 +862,11 @@
                     android:textColor="@android:color/white"
                     android:textSize="14sp"
                     android:textStyle="bold" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="9dp"
                     android:orientation="horizontal">
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -956,14 +874,12 @@
                         android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
                         android:padding="9dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Peso objetivo"
                             android:textColor="@color/guia_758078"
                             android:textSize="10sp" />
-
                         <TextView
                             android:id="@+id/txtPesoObjetivoResumen"
                             android:layout_width="match_parent"
@@ -974,11 +890,9 @@
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <View
                         android:layout_width="7dp"
                         android:layout_height="1dp" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -986,14 +900,12 @@
                         android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
                         android:padding="9dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Edad estimada de venta"
+                            android:text="Día objetivo"
                             android:textColor="@color/guia_758078"
                             android:textSize="10sp" />
-
                         <TextView
                             android:id="@+id/txtDiaObjetivoPlan"
                             android:layout_width="match_parent"
@@ -1005,13 +917,11 @@
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
                     android:orientation="horizontal">
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -1019,14 +929,12 @@
                         android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
                         android:padding="9dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Salida estimada"
+                            android:text="Salida calculada"
                             android:textColor="@color/guia_758078"
                             android:textSize="10sp" />
-
                         <TextView
                             android:id="@+id/txtFechaEstimadaSalida"
                             android:layout_width="match_parent"
@@ -1037,57 +945,45 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <View
                         android:layout_width="7dp"
                         android:layout_height="1dp" />
-
                     <LinearLayout
                         android:layout_width="0dp"
-                        android:layout_height="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
                         android:padding="9dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Estado del plan"
+                            android:text="Estado"
                             android:textColor="@color/guia_758078"
                             android:textSize="10sp" />
-
-                        <LinearLayout
+                        <ImageView
+                            android:id="@+id/txtIconoPlanCalculado"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="4dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_guia_check_outline"
+                            android:visibility="gone"
+                            app:tint="@color/guia_216b4c" />
+                        <TextView
+                            android:id="@+id/txtEstadoPlanGuia"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <ImageView
-                                android:id="@+id/txtIconoPlanCalculado"
-                                android:layout_width="13dp"
-                                android:layout_height="13dp"
-                                android:layout_marginEnd="4dp"
-                                android:contentDescription="@null"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/ic_guia_check_outline"
-                                android:visibility="gone"
-                                app:tint="@color/guia_216b4c" />
-
-                            <TextView
-                                android:id="@+id/txtEstadoPlanGuia"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Pendiente"
-                                android:textColor="@color/guia_216b4c"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:text="Sin curva de referencia"
+                            android:textColor="@color/guia_216b4c"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <TextView
                     android:id="@+id/txtAdvertenciaProyeccion"
                     android:layout_width="match_parent"
@@ -1104,26 +1000,29 @@
                     android:visibility="gone" />
                 <!-- Campos internos conservados por compatibilidad; la vista web no los muestra como bloques aparte. -->
                 <TextView
+                    android:id="@+id/txtDiasRestantesSalida"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="—"
+                    android:visibility="gone" />
+                <TextView
                     android:id="@+id/txtRangoFechasSalida"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtMetodoProyeccion"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtPesoFaltante"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtGananciaNecesaria"
                     android:layout_width="wrap_content"
@@ -1141,7 +1040,6 @@
                 android:orientation="vertical"
                 android:padding="13dp"
                 android:visibility="gone">
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1151,7 +1049,6 @@
                     android:textSize="10sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1160,13 +1057,11 @@
                     android:textColor="@color/guia_20342a"
                     android:textSize="16sp"
                     android:textStyle="bold" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:orientation="horizontal">
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -1174,14 +1069,12 @@
                         android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
                         android:padding="10dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Consumo por ave"
                             android:textColor="@color/guia_758078"
                             android:textSize="11sp" />
-
                         <TextView
                             android:id="@+id/txtConsumoProyectadoPorAve"
                             android:layout_width="match_parent"
@@ -1194,11 +1087,9 @@
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-
                     <View
                         android:layout_width="7dp"
                         android:layout_height="1dp" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -1206,14 +1097,12 @@
                         android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
                         android:padding="10dp">
-
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Total del lote"
                             android:textColor="@color/guia_758078"
                             android:textSize="11sp" />
-
                         <TextView
                             android:id="@+id/txtAlimentoTotalLote"
                             android:layout_width="match_parent"
@@ -1227,87 +1116,66 @@
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="7dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="horizontal">
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
-                        android:padding="10dp">
-
+                        android:padding="8dp">
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Aves vivas"
-                            android:textColor="@color/guia_758078"
-                            android:textSize="11sp" />
-
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
                         <TextView
                             android:id="@+id/avesPlanGuia"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
+                            android:fontFamily="sans-serif-medium"
                             android:text="—"
-                            android:textColor="@color/guia_20342a"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:textColor="@color/text_primary"
+                            android:textSize="18sp" />
                     </LinearLayout>
-
-                    <View
-                        android:layout_width="7dp"
-                        android:layout_height="1dp" />
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_guia_card"
                         android:orientation="vertical"
-                        android:padding="10dp">
-
+                        android:padding="8dp">
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Bultos de 40 kg"
-                            android:textColor="@color/guia_758078"
-                            android:textSize="11sp" />
-
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
                         <TextView
                             android:id="@+id/bultosPlanGuia"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
+                            android:fontFamily="sans-serif-medium"
                             android:text="—"
-                            android:textColor="@color/guia_20342a"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:textColor="@color/text_primary"
+                            android:textSize="18sp" />
                     </LinearLayout>
                 </LinearLayout>
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif"
+                    android:fontFamily="sans-serif-medium"
                     android:text="Alimento por etapa"
                     android:textColor="@color/text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
+                    android:textSize="15sp" />
                 <LinearLayout
                     android:id="@+id/listaEtapasGuia"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
-
                 <TextView
                     android:id="@+id/txtAlimentoPendienteHoy"
                     android:layout_width="match_parent"
@@ -1319,16 +1187,13 @@
                     android:padding="9dp"
                     android:text="Sin estimación de alimento"
                     android:textColor="@color/guia_765213"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
+                    android:textSize="11sp" />
                 <TextView
                     android:id="@+id/txtConsumoRealPorAve"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/txtFcrProyectado"
                     android:layout_width="wrap_content"
@@ -1336,7 +1201,6 @@
                     android:text="—"
                     android:visibility="gone" />
             </LinearLayout>
-
             <include
                 android:id="@+id/panelCrecimiento"
                 layout="@layout/panel_crecimiento" />
@@ -1349,7 +1213,6 @@
                 android:orientation="vertical"
                 android:padding="13dp"
                 android:visibility="gone">
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1358,7 +1221,6 @@
                     android:textColor="@color/guia_2a7757"
                     android:textSize="10sp"
                     android:textStyle="bold" />
-
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1367,7 +1229,6 @@
                     android:textColor="@color/guia_20342a"
                     android:textSize="16sp"
                     android:textStyle="bold" />
-
                 <TextView
                     android:id="@+id/txtFuenteCurvaGuia"
                     android:layout_width="match_parent"

@@ -47,7 +47,7 @@ class LoginActivity : AperturaReanudableActivity() {
     companion object {
         const val EXTRA_ADMIN_NO_PERMITIDO = "admin_no_permitido"
         private const val MENSAJE_ADMIN =
-            "Usuario o contraseña incorrectos."
+            "El acceso de administradores está disponible únicamente desde la plataforma web."
     }
 
     private fun rolMovilPermitido(): Boolean =
@@ -148,10 +148,13 @@ class LoginActivity : AperturaReanudableActivity() {
         configurarSelectorCredenciales()
         prepararCredencialesEnSegundoPlano()
 
-        binding.txtRecuperar.setOnClickListener {
+        binding.btnRecuperarPassword.setOnClickListener {
             if (binding.btnEntrar.isEnabled) {
-                startActivity(Intent(this, RecuperacionActivity::class.java).apply {
-                    putExtra("username", binding.etCorreo.text.toString().trim())
+                startActivity(Intent(this, RecuperarPasswordActivity::class.java).apply {
+                    putExtra(
+                        RecuperarPasswordActivity.EXTRA_USERNAME,
+                        binding.etCorreo.text.toString().trim()
+                    )
                 })
             }
         }
@@ -470,7 +473,7 @@ class LoginActivity : AperturaReanudableActivity() {
                 binding.txtContrasena, binding.etContrasena,
                 binding.iconContrasena, binding.btnTogglePassword
             ),
-            listOf(binding.txtRecuperar),
+            listOf(binding.btnRecuperarPassword),
             listOf(binding.btnEntrar)
         )
 
@@ -802,21 +805,9 @@ class LoginActivity : AperturaReanudableActivity() {
                         }
 
                         ResultadoLogin.CambioPasswordRequerido -> {
-
-                            val token = response.body()?.cambio_password_token
-                            if (token.isNullOrBlank()) {
-                                binding.txtError.text =
-                                    "No se recibió el permiso de cambio de contraseña."
-                            } else {
-                                binding.etContrasena.text?.clear()
-                                startActivity(
-                                    Intent(
-                                        this@LoginActivity,
-                                        RecuperacionActivity::class.java
-                                    ).apply {
-                                        putExtra("cambio_token", token)
-                                    })
-                            }
+                            binding.txtError.text =
+                                "Tu contraseña es temporal y debes cambiarla. " +
+                                    "Hazlo desde la web de AVÍSENS y vuelve a iniciar sesión aquí."
                         }
 
                         is ResultadoLogin.RolNoValido -> {

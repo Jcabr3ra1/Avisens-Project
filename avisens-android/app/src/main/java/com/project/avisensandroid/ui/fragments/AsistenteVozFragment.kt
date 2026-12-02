@@ -127,9 +127,9 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         onda = OndaVozDrawable()
         binding.imgWaveLia.setImageDrawable(onda)
 
-        // Halo verde difuminado alrededor del micrófono.
-        halo = null
-        binding.haloMicrofonoLia.background = null
+        // Halo neón difuminado alrededor del micrófono.
+        halo = HaloNeonDrawable()
+        binding.haloMicrofonoLia.background = halo
 
         reiniciarOnda()
     }
@@ -548,7 +548,8 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         val consulta = normalizarConsulta(texto)
         val terminos = listOf(
             "temperatura", "calor", "grados", "humedad", "humedo",
-            "ambiente", "ambiental", "como esta el galpon", "condiciones del galpon",
+            "ambiente", "ambiental", "como esta", "como esta el galpon",
+            "condiciones", "condiciones del galpon",
             "estado del galpon", "alerta", "alarmas", "emergencia",
             "amoniaco", "co2", "dioxido de carbono"
         )
@@ -559,7 +560,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         val consulta = normalizarConsulta(texto)
         val pideAlertas = listOf("alerta", "alarmas", "emergencia").any { it in consulta }
         val pideAmbiente =
-            listOf("como esta el galpon", "estado del galpon", "ambiente", "condiciones del galpon")
+            listOf("como esta", "estado del galpon", "ambiente", "condiciones del galpon")
                 .any { it in consulta }
         if (!pideAlertas && !pideAmbiente) return null
 
@@ -932,9 +933,9 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         private val forma = Path()
 
         private val tonos = intArrayOf(
-            Color.rgb(47, 139, 94),
-            Color.rgb(87, 164, 123),
-            Color.rgb(126, 183, 151)
+            Color.rgb(45, 237, 191),
+            Color.rgb(84, 222, 248),
+            Color.rgb(223, 123, 242)
         )
 
         fun avanzar(): Boolean {
@@ -996,7 +997,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
                 pintura.color = tonos[capa]
 
                 // Capas superpuestas para el efecto neón.
-                for (pasada in 3..3) {
+                for (pasada in 0..3) {
                     val multiplicador = when (pasada) {
                         0 -> 6.2f
                         1 -> 3.6f
