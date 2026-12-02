@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateRegistroMortalidadDto } from './dto/create-registro-mortalidad.dto';
 import { UpdateRegistroMortalidadDto } from './dto/update-registro-mortalidad.dto';
@@ -10,6 +10,7 @@ import {
   verificarAccesoLote,
 } from '../../common/auth/alcance';
 import { validarImagenBinaria } from '../../common/media/validar-imagen';
+import { AlertasService } from '../alertas/alertas.service';
 
 const MORTALIDAD_SELECT = {
   id: true,
@@ -20,6 +21,8 @@ const MORTALIDAD_SELECT = {
   disposicion: true,
   alerta_generada: true,
   usuario_id: true,
+  // Quién hizo el registro: el historial lo muestra (HU-27, escenario 3).
+  usuario: { select: { id: true, nombre_completo: true } },
   metodo_registro: true,
   observaciones: true,
   foto_mime_type: true,
@@ -35,7 +38,41 @@ const MORTALIDAD_SELECT = {
 
 @Injectable()
 export class RegistrosMortalidadService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(RegistrosMortalidadService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private alertas: AlertasService,
+  ) {}
+
+  // HU-27, escenario 2: después de guardar, el motor de alertas revisa si la
+  // mortalidad del día o la acumulada del lote pasó el tope. Si falla, el
+  // registro ya quedó guardado y solo se deja constancia en el log.
+  private async evaluarAlerta<T extends { id: number; lote_id: number; fecha: Date }>(
+    registro: T,
+  ): Promise<T> {
+    try {
+      const alerta = await this.alertas.evaluarMortalidad(
+        registro.lote_id,
+        registro.fecha,
+      );
+      if (!alerta) return registro;
+      await this.prisma.registroMortalidad.update({
+        where: { id: registro.id },
+        data: { alerta_generada: true },
+      });
+      return { ...registro, alerta_generada: true };
+    } catch (error: unknown) {
+      this.logger.error(
+        JSON.stringify({
+          evento: 'mortalidad.alerta.fallida',
+          registro_id: registro.id,
+          mensaje: error instanceof Error ? error.message : String(error),
+        }),
+      );
+      return registro;
+    }
+  }
 
   private async validarLote(loteId: number, solicitante: Solicitante) {
     const lote = await this.prisma.lote.findUnique({
@@ -59,7 +96,7 @@ export class RegistrosMortalidadService {
   async crear(dto: CreateRegistroMortalidadDto, solicitante: Solicitante) {
     await this.validarLote(dto.lote_id, solicitante);
 
-    return this.prisma.registroMortalidad.create({
+    const registro = await this.prisma.registroMortalidad.create({
       data: {
         lote_id: dto.lote_id,
         usuario_id: solicitante.id,
@@ -72,6 +109,7 @@ export class RegistrosMortalidadService {
       },
       select: MORTALIDAD_SELECT,
     });
+    return this.evaluarAlerta(registro);
   }
 
   async listar(solicitante: Solicitante, { page, limit }: PaginationQueryDto) {
@@ -120,7 +158,7 @@ export class RegistrosMortalidadService {
       await this.validarLote(dto.lote_id, solicitante);
     }
 
-    return this.prisma.registroMortalidad.update({
+    const registro = await this.prisma.registroMortalidad.update({
       where: { id },
       data: {
         lote_id: dto.lote_id,
@@ -133,6 +171,7 @@ export class RegistrosMortalidadService {
       },
       select: MORTALIDAD_SELECT,
     });
+    return this.evaluarAlerta(registro);
   }
 
   async eliminar(id: number, solicitante: Solicitante) {

@@ -16,6 +16,7 @@ import {
   verificarAccesoSensor,
 } from '../../common/auth/alcance';
 import { diaDeVida, semanaDeVida } from '../../common/fechas/dias-de-vida';
+import { mensajeLecturaFueraDeRango } from './mensaje-lectura';
 import {
   CRITICIDADES_GRAVES,
   Criticidad,
@@ -31,6 +32,28 @@ import {
  * criticidad que declaro el umbral.
  */
 const MARGEN_ROCE = 0.15;
+
+/**
+ * Topes de mortalidad de la HU-27 (escenario 2): más del 0,5 % del lote en un
+ * día o más del 3 % acumulado genera una alerta automática al propietario.
+ */
+const MORTALIDAD_DIARIA_MAXIMA = 0.005;
+const MORTALIDAD_ACUMULADA_MAXIMA = 0.03;
+const TIPO_ALERTA_MORTALIDAD = 'mortalidad';
+
+/**
+ * HU-28 (escenario 2): el agua del día por debajo del 70 % del promedio de la
+ * semana anterior apunta a bebederos dañados o a un lote estresado.
+ */
+const AGUA_MINIMA_DEL_PROMEDIO = 0.7;
+const TIPO_ALERTA_AGUA_BAJA = 'agua_baja';
+
+type VariableAlertable = 'temperatura' | 'humedad' | 'luminosidad';
+const NOMBRE_VARIABLE: Record<VariableAlertable, string> = {
+  temperatura: 'Temperatura',
+  humedad: 'Humedad',
+  luminosidad: 'Luz',
+};
 
 const ALERTA_SELECT = {
   id: true,
@@ -76,6 +99,8 @@ const ALERTA_SELECT = {
       id: true,
       codigo: true,
       tipo: true,
+      // HU-22: la zona del galpón donde está el sensor.
+      zona: { select: { id: true, nombre: true } },
     },
   },
   responsable: {
@@ -107,7 +132,9 @@ export class AlertasService {
       select: {
         id: true,
         tipo: true,
+        unidad_medida: true,
         galpon_id: true,
+        zona: { select: { nombre: true } },
         galpon: {
           select: {
             nombre: true,
@@ -158,6 +185,16 @@ export class AlertasService {
       return null;
     }
 
+    const mensaje = mensajeLecturaFueraDeRango({
+      variable: NOMBRE_VARIABLE[variable],
+      unidad: sensor.unidad_medida,
+      galpon: sensor.galpon.nombre,
+      zona: sensor.zona?.nombre,
+      valor,
+      minimo: umbral.valor_minimo,
+      maximo: umbral.valor_maximo,
+    });
+
     const existente = await this.prisma.alerta.findFirst({
       where: {
         sensor_id: sensor.id,
@@ -169,9 +206,29 @@ export class AlertasService {
     if (existente) {
       return this.prisma.alerta.update({
         where: { id: existente.id },
-        data: { valor_detectado: valor },
+        // El mensaje sigue la lectura más reciente, como el valor detectado.
+        data: { valor_detectado: valor, mensaje },
         select: ALERTA_SELECT,
       });
+    }
+
+    // HU-22, escenario 3: una lectura aislada fuera de rango no basta para
+    // avisar; se exigen dos seguidas del mismo sensor. Las lecturas se guardan
+    // antes de evaluarlas, así que la más reciente hasta `fecha` es esta y la
+    // siguiente es la anterior. Si la anterior estaba en rango (o no hay), se
+    // espera a la próxima lectura antes de crear la alerta.
+    const recientes = await this.prisma.medicion.findMany({
+      where: { sensor_id: sensor.id, fecha_hora: { lte: fecha } },
+      orderBy: { fecha_hora: 'desc' },
+      take: 2,
+      select: { valor: true },
+    });
+    const anterior = recientes[1];
+    if (
+      !anterior ||
+      this.estaEnRango(anterior.valor, umbral.valor_minimo, umbral.valor_maximo)
+    ) {
+      return null;
     }
 
     const criticidad = this.calcularCriticidad(
@@ -193,7 +250,7 @@ export class AlertasService {
           valor > umbral.valor_maximo
             ? umbral.valor_maximo
             : umbral.valor_minimo,
-        mensaje: `${sensor.tipo} fuera del rango seguro en ${sensor.galpon.nombre}.`,
+        mensaje,
       },
       select: ALERTA_SELECT,
     });
@@ -207,7 +264,7 @@ export class AlertasService {
     return alerta;
   }
 
-  private normalizarVariable(tipo: string) {
+  private normalizarVariable(tipo: string): VariableAlertable | null {
     const valor = tipo.toLowerCase();
     if (valor.includes('temp')) return 'temperatura';
     if (valor.includes('hum')) return 'humedad';
@@ -305,6 +362,186 @@ export class AlertasService {
       'alta',
     );
     return alerta;
+  }
+
+  // HU-27, escenario 2: cuando la mortalidad del día supera el 0,5 % del lote
+  // o la acumulada pasa del 3 %, se avisa al propietario (y a los operarios
+  // del galpón) con el galpón, el valor y la tendencia de los últimos 7 días.
+  // Como las demás automáticas, no se duplica: si el lote ya tiene una alerta
+  // de mortalidad abierta, se actualiza con el valor nuevo.
+  async evaluarMortalidad(loteId: number, fecha: Date) {
+    const lote = await this.prisma.lote.findUnique({
+      where: { id: loteId },
+      select: {
+        id: true,
+        cantidad_inicial: true,
+        galpon_id: true,
+        galpon: {
+          select: { nombre: true, granja: { select: { propietario_id: true } } },
+        },
+      },
+    });
+    if (!lote || lote.cantidad_inicial <= 0) return null;
+
+    const registros = await this.prisma.registroMortalidad.findMany({
+      where: { lote_id: loteId },
+      select: { fecha: true, cantidad_aves: true },
+    });
+    const diaDe = (valor: Date) => valor.toISOString().slice(0, 10);
+    const porDia = new Map<string, number>();
+    let acumulada = 0;
+    for (const registro of registros) {
+      const dia = diaDe(registro.fecha);
+      porDia.set(dia, (porDia.get(dia) ?? 0) + registro.cantidad_aves);
+      acumulada += registro.cantidad_aves;
+    }
+    const delDia = porDia.get(diaDe(fecha)) ?? 0;
+    const pctDia = delDia / lote.cantidad_inicial;
+    const pctAcumulada = acumulada / lote.cantidad_inicial;
+    const superaDia = pctDia > MORTALIDAD_DIARIA_MAXIMA;
+    const superaAcumulada = pctAcumulada > MORTALIDAD_ACUMULADA_MAXIMA;
+    if (!superaDia && !superaAcumulada) return null;
+
+    const tendencia: number[] = [];
+    for (let atras = 6; atras >= 0; atras--) {
+      const dia = new Date(fecha);
+      dia.setUTCDate(dia.getUTCDate() - atras);
+      tendencia.push(porDia.get(diaDe(dia)) ?? 0);
+    }
+    const porcentaje = (valor: number) =>
+      `${(Math.round(valor * 1000) / 10).toLocaleString('es-CO')} %`;
+    const aves = (cantidad: number) => `${cantidad} ${cantidad === 1 ? 'ave' : 'aves'}`;
+    const motivo = superaDia
+      ? `la mortalidad del día es ${porcentaje(pctDia)} (${aves(delDia)}; tope ${porcentaje(MORTALIDAD_DIARIA_MAXIMA)})`
+      : `la mortalidad acumulada es ${porcentaje(pctAcumulada)} (${aves(acumulada)}; tope ${porcentaje(MORTALIDAD_ACUMULADA_MAXIMA)})`;
+    const mensaje =
+      `Mortalidad alta en ${lote.galpon.nombre}: ${motivo}. ` +
+      `Aves muertas en los últimos 7 días: ${tendencia.join(', ')}.`;
+    const valorDetectado = Math.round((superaDia ? pctDia : pctAcumulada) * 1000) / 10;
+    const valorUmbral = (superaDia ? MORTALIDAD_DIARIA_MAXIMA : MORTALIDAD_ACUMULADA_MAXIMA) * 100;
+
+    const existente = await this.prisma.alerta.findFirst({
+      where: {
+        lote_id: loteId,
+        tipo: TIPO_ALERTA_MORTALIDAD,
+        origen: 'automatica',
+        estado: { in: ['abierta', 'en_proceso'] },
+      },
+      select: { id: true },
+    });
+    if (existente) {
+      return this.prisma.alerta.update({
+        where: { id: existente.id },
+        data: { valor_detectado: valorDetectado, valor_umbral: valorUmbral, mensaje },
+        select: ALERTA_SELECT,
+      });
+    }
+
+    const alerta = await this.prisma.alerta.create({
+      data: {
+        galpon_id: lote.galpon_id,
+        lote_id: loteId,
+        tipo: TIPO_ALERTA_MORTALIDAD,
+        origen: 'automatica',
+        criticidad: 'alta',
+        valor_detectado: valorDetectado,
+        valor_umbral: valorUmbral,
+        mensaje,
+      },
+      select: ALERTA_SELECT,
+    });
+    await this.notificarNuevaAlerta(
+      alerta.id,
+      lote.galpon.granja.propietario_id,
+      lote.galpon_id,
+      mensaje,
+      'alta',
+    );
+    return alerta;
+  }
+
+  // HU-28, escenario 2: si el agua del día cae por debajo del 70 % del
+  // promedio de los 7 días anteriores, se avisa de un posible problema de
+  // bebederos o de estrés del lote. Devuelve si el consumo quedó por debajo,
+  // para que el registro se marque con alerta_agua_baja. Sin días anteriores
+  // con agua no hay promedio contra qué comparar y no se avisa.
+  async evaluarAguaBaja(loteId: number, fecha: Date, aguaLitros: number) {
+    const desde = new Date(fecha);
+    desde.setUTCDate(desde.getUTCDate() - 7);
+    const anteriores = await this.prisma.consumoDiario.findMany({
+      where: {
+        lote_id: loteId,
+        fecha: { gte: desde, lt: fecha },
+        agua_litros: { gt: 0 },
+      },
+      select: { agua_litros: true },
+    });
+    const litros = anteriores.map((consumo) => consumo.agua_litros ?? 0);
+    if (litros.length === 0) return { aguaBaja: false, alerta: null };
+    const promedio = litros.reduce((suma, valor) => suma + valor, 0) / litros.length;
+    if (aguaLitros >= promedio * AGUA_MINIMA_DEL_PROMEDIO) {
+      return { aguaBaja: false, alerta: null };
+    }
+
+    const lote = await this.prisma.lote.findUnique({
+      where: { id: loteId },
+      select: {
+        galpon_id: true,
+        galpon: {
+          select: { nombre: true, granja: { select: { propietario_id: true } } },
+        },
+      },
+    });
+    if (!lote) return { aguaBaja: true, alerta: null };
+
+    const litrosTexto = (valor: number) =>
+      (Math.round(valor * 10) / 10).toLocaleString('es-CO');
+    const porcentaje = Math.round((aguaLitros / promedio) * 100);
+    const mensaje =
+      `Consumo de agua bajo en ${lote.galpon.nombre}: ${litrosTexto(aguaLitros)} L, ` +
+      `el ${porcentaje} % del promedio de la semana (${litrosTexto(promedio)} L). ` +
+      `Revisa los bebederos o si el lote está estresado.`;
+    const valorUmbral = Math.round(promedio * AGUA_MINIMA_DEL_PROMEDIO * 10) / 10;
+
+    const existente = await this.prisma.alerta.findFirst({
+      where: {
+        lote_id: loteId,
+        tipo: TIPO_ALERTA_AGUA_BAJA,
+        origen: 'automatica',
+        estado: { in: ['abierta', 'en_proceso'] },
+      },
+      select: { id: true },
+    });
+    if (existente) {
+      const alerta = await this.prisma.alerta.update({
+        where: { id: existente.id },
+        data: { valor_detectado: aguaLitros, valor_umbral: valorUmbral, mensaje },
+        select: ALERTA_SELECT,
+      });
+      return { aguaBaja: true, alerta };
+    }
+
+    const alerta = await this.prisma.alerta.create({
+      data: {
+        galpon_id: lote.galpon_id,
+        lote_id: loteId,
+        tipo: TIPO_ALERTA_AGUA_BAJA,
+        origen: 'automatica',
+        criticidad: 'media',
+        valor_detectado: aguaLitros,
+        valor_umbral: valorUmbral,
+        mensaje,
+      },
+      select: ALERTA_SELECT,
+    });
+    await this.notificarNuevaAlerta(
+      alerta.id,
+      lote.galpon.granja.propietario_id,
+      lote.galpon_id,
+      mensaje,
+      'media',
+    );
+    return { aguaBaja: true, alerta };
   }
 
   private async notificarNuevaAlerta(

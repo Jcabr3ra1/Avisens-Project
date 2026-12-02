@@ -1,6 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { PesajesService } from './pesajes.service';
+import {
+  fueraDeTolerancia,
+  PesajesService,
+  pesoEsperadoDelDia,
+} from './pesajes.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 describe('PesajesService', () => {
@@ -16,6 +20,7 @@ describe('PesajesService', () => {
       delete: jest.fn(),
     },
     lote: { findFirst: jest.fn(), findUnique: jest.fn() },
+    curvaGeneticaVersion: { findFirst: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -170,6 +175,90 @@ describe('PesajesService', () => {
       await expect(service.obtener(1, admin)).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('HU-26: desviación frente al peso esperado', () => {
+    const loteConCurva = () =>
+      prisma.lote.findUnique.mockResolvedValue({
+        id: 3,
+        fecha_ingreso: new Date('2026-08-01T00:00:00Z'),
+        sexo: 'mixto',
+        linea_genetica_id: 2,
+        galpon: { granja: { propietario_id: 5 } },
+      });
+
+    it('sin objetivo escrito toma el de la curva genética del día de vida', async () => {
+      loteConCurva();
+      // 2026-08-08 es el día 8 de vida.
+      prisma.curvaGeneticaVersion.findFirst.mockResolvedValue({
+        puntos: [
+          { dia: 7, peso_esperado_g: 180 },
+          { dia: 8, peso_esperado_g: 210 },
+        ],
+      });
+      prisma.pesaje.create.mockResolvedValue({ id: 1 });
+
+      await service.crear({ ...dtoCrear, peso_promedio_g: 180 }, propietario);
+
+      const data = dataDe(prisma.pesaje.create);
+      expect(data.peso_objetivo_g).toBe(210);
+      // 180 g frente a 210 g es -14 %: fuera de ±7 %.
+      expect(data.alerta_generada).toBe(true);
+    });
+
+    it('respeta el objetivo que escribió quien registra', async () => {
+      loteConCurva();
+      prisma.pesaje.create.mockResolvedValue({ id: 1 });
+
+      await service.crear(
+        { ...dtoCrear, peso_promedio_g: 1850, peso_objetivo_g: 1900 },
+        propietario,
+      );
+
+      expect(prisma.curvaGeneticaVersion.findFirst).not.toHaveBeenCalled();
+      const data = dataDe(prisma.pesaje.create);
+      expect(data.peso_objetivo_g).toBe(1900);
+      expect(data.alerta_generada).toBe(false);
+    });
+
+    it('sin línea genética no inventa un objetivo', async () => {
+      prisma.pesaje.create.mockResolvedValue({ id: 1 });
+      await service.crear(dtoCrear, propietario);
+      const data = dataDe(prisma.pesaje.create);
+      expect(data.peso_objetivo_g).toBeUndefined();
+      expect(data.alerta_generada).toBe(false);
+    });
+
+    it('al corregir el peso recalcula la marca', async () => {
+      prisma.pesaje.findUnique.mockResolvedValue({
+        id: 1,
+        peso_promedio_g: 1850,
+        peso_objetivo_g: 2000,
+        lote: { galpon: { granja: { propietario_id: 5 } } },
+      });
+      prisma.pesaje.update.mockResolvedValue({ id: 1 });
+
+      await service.actualizar(1, { peso_promedio_g: 1700 }, propietario);
+
+      expect(dataDe(prisma.pesaje.update).alerta_generada).toBe(true);
+    });
+
+    it('pesoEsperadoDelDia interpola entre puntos y no sale de la curva', () => {
+      const puntos = [
+        { dia: 7, peso: 180 },
+        { dia: 14, peso: 460 },
+      ];
+      expect(pesoEsperadoDelDia(puntos, 7)).toBe(180);
+      expect(pesoEsperadoDelDia(puntos, 10)).toBe(300);
+      expect(pesoEsperadoDelDia(puntos, 20)).toBeNull();
+    });
+
+    it('fueraDeTolerancia usa ±7 %', () => {
+      expect(fueraDeTolerancia(1070, 1000)).toBe(false);
+      expect(fueraDeTolerancia(1071, 1000)).toBe(true);
+      expect(fueraDeTolerancia(929, 1000)).toBe(true);
+      expect(fueraDeTolerancia(1000, null)).toBe(false);
     });
   });
 

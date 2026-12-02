@@ -1,11 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   ForbiddenException,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { RegistrosMortalidadService } from './registros-mortalidad.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AlertasService } from '../alertas/alertas.service';
 
 describe('RegistrosMortalidadService', () => {
   let service: RegistrosMortalidadService;
@@ -22,6 +24,8 @@ describe('RegistrosMortalidadService', () => {
     lote: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   };
+
+  const alertas = { evaluarMortalidad: jest.fn() };
 
   const admin = { id: 1, rol: 'Administrador' };
   const propietario = { id: 5, rol: 'Propietario' };
@@ -48,6 +52,7 @@ describe('RegistrosMortalidadService', () => {
       providers: [
         RegistrosMortalidadService,
         { provide: PrismaService, useValue: prisma },
+        { provide: AlertasService, useValue: alertas },
       ],
     }).compile();
     service = module.get<RegistrosMortalidadService>(
@@ -55,6 +60,7 @@ describe('RegistrosMortalidadService', () => {
     );
 
     prisma.$transaction.mockResolvedValue([[], 0]);
+    alertas.evaluarMortalidad.mockResolvedValue(null);
     // Por defecto el lote 3 es del propietario 5.
     prisma.lote.findUnique.mockResolvedValue({
       id: 3,
@@ -291,6 +297,44 @@ describe('RegistrosMortalidadService', () => {
         where: { id: 1 },
         data: { foto: null, foto_mime_type: null },
       });
+    });
+  });
+  describe('alerta por mortalidad alta (HU-27, escenario 2)', () => {
+    const guardado = { id: 40, lote_id: 3, fecha: new Date('2026-08-08') };
+
+    it('después de crear el registro le pide al motor que evalúe el lote', async () => {
+      prisma.registroMortalidad.create.mockResolvedValue(guardado);
+
+      await service.crear(dtoCrear, propietario);
+
+      expect(alertas.evaluarMortalidad).toHaveBeenCalledWith(3, guardado.fecha);
+    });
+
+    it('si se generó una alerta, marca el registro con alerta_generada', async () => {
+      prisma.registroMortalidad.create.mockResolvedValue(guardado);
+      alertas.evaluarMortalidad.mockResolvedValue({ id: 9 });
+
+      const resultado = await service.crear(dtoCrear, propietario);
+
+      expect(prisma.registroMortalidad.update).toHaveBeenCalledWith({
+        where: { id: 40 },
+        data: { alerta_generada: true },
+      });
+      expect(resultado).toMatchObject({ alerta_generada: true });
+    });
+
+    it('si el motor de alertas falla, el registro igual queda guardado', async () => {
+      prisma.registroMortalidad.create.mockResolvedValue(guardado);
+      alertas.evaluarMortalidad.mockRejectedValue(new Error('fallo simulado'));
+      const errorSpy = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation();
+
+      const resultado = await service.crear(dtoCrear, propietario);
+
+      expect(resultado).toEqual(guardado);
+      expect(errorSpy).toHaveBeenCalled();
+      errorSpy.mockRestore();
     });
   });
 });
