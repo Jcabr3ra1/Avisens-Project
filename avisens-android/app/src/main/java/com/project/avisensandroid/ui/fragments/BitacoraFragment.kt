@@ -690,6 +690,13 @@ class BitacoraFragment : BaseBottomNavFragment() {
         // 3. USUARIO QUE REALIZÓ EL REGISTRO
         // --------------------------------------------------------
 
+        detalles.addView(
+            crearTexto(
+                "Lote: ${registro.lote.codigo.ifBlank { "#${registro.lote_id}" }}",
+                12f,
+                "#46544C"
+            ), 0
+        )
         // El autor se muestra en el pie de la tarjeta.
 
         // --------------------------------------------------------

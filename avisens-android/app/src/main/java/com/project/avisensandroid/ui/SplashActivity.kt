@@ -44,6 +44,9 @@ class SplashActivity : AppCompatActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private var videoSurface: Surface? = null
 
+    private var videoWidth = 720
+    private var videoHeight = 1920
+
     private var prepared = false
     private var resumed = false
     private var navigating = false
@@ -81,7 +84,30 @@ class SplashActivity : AppCompatActivity() {
             return
         }
 
-        val root = FrameLayout(this).apply {
+        val root = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val texture = textureView
+                val w = MeasureSpec.getSize(widthMeasureSpec)
+                val h = MeasureSpec.getSize(heightMeasureSpec)
+                if (texture != null && w > 0 && h > 0) {
+                    val escalaOriginal = min(
+                        w / 320f,
+                        min(h / 420f, 420f * resources.displayMetrics.density / 300f)
+                    )
+                    val escala = min(
+                        min(
+                            300f * escalaOriginal / videoWidth,
+                            800f * escalaOriginal / videoHeight
+                        ),
+                        min(w.toFloat() / videoWidth, h.toFloat() / videoHeight)
+                    )
+                    val params = texture.layoutParams as FrameLayout.LayoutParams
+                    params.width = (videoWidth * escala).roundToInt().coerceAtLeast(1)
+                    params.height = (videoHeight * escala).roundToInt().coerceAtLeast(1)
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
 
             setBackgroundColor(
                 ContextCompat.getColor(
@@ -122,58 +148,12 @@ class SplashActivity : AppCompatActivity() {
         root.addView(
             texture,
             FrameLayout.LayoutParams(
-                1,
-                1,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER
             )
         )
 
-        // Mantener la escala original de la mascota con el lienzo vertical ampliado.
-        root.addOnLayoutChangeListener {
-                _, left, top, right, bottom,
-                _, _, _, _ ->
-
-            val width = right - left
-            val height = bottom - top
-
-            if (width > 0 && height > 0) {
-
-                val scale = min(
-                    width / 320f,
-                    min(
-                        height / 420f,
-                        420f *
-                                resources.displayMetrics.density /
-                                300f
-                    )
-                )
-
-                val videoWidth =
-                    (300f * scale)
-                        .roundToInt()
-                        .coerceAtLeast(1)
-
-                val videoHeight =
-                    (800f * scale)
-                        .roundToInt()
-                        .coerceAtLeast(1)
-
-                val params =
-                    texture.layoutParams as FrameLayout.LayoutParams
-
-                if (
-                    params.width != videoWidth ||
-                    params.height != videoHeight
-                ) {
-
-                    params.width = videoWidth
-
-                    params.height = videoHeight
-
-                    texture.layoutParams = params
-                }
-            }
-        }
 
         texture.surfaceTextureListener =
             object : TextureView.SurfaceTextureListener {
@@ -195,7 +175,7 @@ class SplashActivity : AppCompatActivity() {
                     height: Int
                 ) {
 
-                    // Mantener la reproducción existente.
+                    // El contenedor ya conserva la proporción durante onMeasure.
                 }
 
                 override fun onSurfaceTextureDestroyed(
@@ -221,7 +201,12 @@ class SplashActivity : AppCompatActivity() {
                         texture.alpha == 0f
                     ) {
 
-                        texture.alpha = 1f
+                        val proporcionCorrecta = texture.width > 0 && texture.height > 0 &&
+                                kotlin.math.abs(
+                                    texture.width.toFloat() / texture.height -
+                                            videoWidth.toFloat() / videoHeight
+                                ) < 0.005f
+                        if (proporcionCorrecta) texture.alpha = 1f
                     }
                 }
             }
@@ -232,6 +217,15 @@ class SplashActivity : AppCompatActivity() {
             fallback,
             TIEMPO_MAXIMO
         )
+    }
+
+    private fun actualizarDimensionesVideo(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        if (videoWidth == width && videoHeight == height) return
+        videoWidth = width
+        videoHeight = height
+        textureView?.alpha = 0f
+        textureView?.requestLayout()
     }
 
     private fun prepararVideo(
@@ -280,6 +274,12 @@ class SplashActivity : AppCompatActivity() {
 
             player.setVolume(0f, 0f)
 
+            player.setOnVideoSizeChangedListener { currentPlayer, width, height ->
+                if (mediaPlayer === currentPlayer && width > 0 && height > 0) {
+                    actualizarDimensionesVideo(width, height)
+                }
+            }
+
             player.setOnPreparedListener {
 
                 if (
@@ -293,6 +293,9 @@ class SplashActivity : AppCompatActivity() {
                     return@setOnPreparedListener
                 }
 
+                if (it.videoWidth > 0 && it.videoHeight > 0) {
+                    actualizarDimensionesVideo(it.videoWidth, it.videoHeight)
+                }
                 prepared = true
 
                 Log.d(TAG, "Video preparado")
@@ -300,8 +303,7 @@ class SplashActivity : AppCompatActivity() {
                 iniciarVideo()
             }
 
-            player.setOnInfoListener {
-                    currentPlayer, what, _ ->
+            player.setOnInfoListener { currentPlayer, what, _ ->
 
                 if (
                     mediaPlayer === currentPlayer &&
@@ -311,7 +313,7 @@ class SplashActivity : AppCompatActivity() {
                     what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
                 ) {
 
-                    textureView?.alpha = 1f
+                    // La visibilidad se controla únicamente en onSurfaceTextureUpdated.
 
                     Log.d(
                         TAG,
@@ -339,8 +341,7 @@ class SplashActivity : AppCompatActivity() {
                 }
             }
 
-            player.setOnErrorListener {
-                    currentPlayer, what, extra ->
+            player.setOnErrorListener { currentPlayer, what, extra ->
 
                 if (mediaPlayer === currentPlayer) {
 
@@ -581,6 +582,8 @@ class SplashActivity : AppCompatActivity() {
             player?.setOnErrorListener(null)
 
             player?.setOnInfoListener(null)
+
+            player?.setOnVideoSizeChangedListener(null)
 
             player?.release()
 

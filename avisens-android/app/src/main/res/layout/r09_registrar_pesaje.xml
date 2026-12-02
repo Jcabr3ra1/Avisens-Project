@@ -26,6 +26,8 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Lote" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
+        <Spinner android:id="@+id/loteFormularioPeso" android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="5dp" android:layout_marginBottom="10dp" android:background="@drawable/bg_spinner_bitacora" android:popupBackground="@drawable/bg_spinner_dropdown" />
         <!-- FECHA DEL PESAJE -->
 
         <TextView

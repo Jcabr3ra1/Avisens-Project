@@ -28,6 +28,8 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
     private val main get() = requireActivity() as MainActivity
     private val anim = AnimacionesTarjetas()
     private var lote: LoteResponse? = null
+    private var opcionesLote = emptyList<LoteResponse>()
+    private var todosLotes = emptyList<LoteResponse>()
     private var casos = emptyList<EventoSanitarioResponse>()
     private var insumos = emptyList<InsumoResponse>()
     private var carga: Job? = null
@@ -57,7 +59,10 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
     private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
     private fun fecha(dias: Int = 0): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         timeZone = java.util.TimeZone.getTimeZone("America/Bogota")
-    }.format(Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota")).apply { add(Calendar.DATE, dias) }.time)
+    }.format(
+        Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota"))
+            .apply { add(Calendar.DATE, dias) }.time
+    )
 
     private fun fechaLarga(s: String): String = try {
         val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(s.take(10))!!
@@ -198,12 +203,23 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         val hoy = Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Bogota"))
         val c = Calendar.getInstance(hoy.timeZone)
         seleccion?.let { valor ->
-            runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = hoy.timeZone; isLenient = false }.parse(valor) }
+            runCatching {
+                SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                    timeZone = hoy.timeZone; isLenient = false
+                }.parse(valor)
+            }
                 .getOrNull()?.let { c.time = it }
         }
         val limite = Calendar.getInstance().apply {
             clear()
-            set(hoy.get(Calendar.YEAR), hoy.get(Calendar.MONTH), hoy.get(Calendar.DAY_OF_MONTH), 23, 59, 59)
+            set(
+                hoy.get(Calendar.YEAR),
+                hoy.get(Calendar.MONTH),
+                hoy.get(Calendar.DAY_OF_MONTH),
+                23,
+                59,
+                59
+            )
         }
         DatePickerDialog(
             requireContext(),
@@ -262,39 +278,44 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         carga = viewLifecycleOwner.lifecycleScope.launch {
             val galpon = main.obtenerGalponSeleccionadoId()
             if (galpon == null) {
-                lote = null; casos = emptyList(); insumos = emptyList()
+                lote = null; todosLotes = emptyList(); opcionesLote = emptyList(); casos =
+                    emptyList(); insumos = emptyList()
                 consultandoLote = false; errorConsulta = false; pintar(); return@launch
             }
             if (lote?.galpon?.id != galpon) {
-                lote = null; casos = emptyList(); insumos = emptyList()
+                lote = null; todosLotes = emptyList(); opcionesLote = emptyList(); casos =
+                    emptyList(); insumos = emptyList()
                 consultandoLote = true; errorConsulta = false; pintar()
             }
             suspend fun cargar(cache: Boolean) {
                 val api = if (cache) RetrofitClient.apiCache else RetrofitClient.api
-                val l = paginas { api.listarLotesCompletos(it, 100) }
-                    .filter { it.galpon.id == galpon && it.estado.equals("activo", true) }
-                    .distinctBy { it.id }.singleOrNull()
+                val todos =
+                    paginas { api.listarLotesCompletos(it, 100) }.filter { it.galpon.id == galpon }
+                        .distinctBy { it.id }
                 if (main.obtenerGalponSeleccionadoId() != galpon || _binding == null) return
+                todosLotes = todos
+                opcionesLote = todos.filter { it.estado.equals("activo", true) }
+                val l = opcionesLote.firstOrNull()
                 if (lote?.id != l?.id) {
                     casos = emptyList(); insumos = emptyList()
                 }
                 lote = l
                 consultandoLote = false
                 pintar()
-                if (l == null) return
+                val referencia = l ?: todos.firstOrNull() ?: return
                 supervisorScope {
                     launch {
                         try {
                             val datos = paginas { api.listarEventosSanitarios(it, 100) }
-                                .filter { it.lote_id == l.id && it.evento_padre_id == null }
-                            if (_binding != null && main.obtenerGalponSeleccionadoId() == galpon && lote?.id == l.id) {
+                                .filter { todos.any { lote -> lote.id == it.lote_id } && it.evento_padre_id == null }
+                            if (_binding != null && main.obtenerGalponSeleccionadoId() == galpon && main.obtenerGalponSeleccionadoId() == referencia.galpon.id) {
                                 casos = datos; errorConsulta = false; pintar()
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             android.util.Log.w("Sanidad", "Error consultando casos", e)
-                            if (_binding != null && lote?.id == l.id) {
+                            if (_binding != null && main.obtenerGalponSeleccionadoId() == referencia.galpon.id) {
                                 errorConsulta = true; pintar()
                             }
                         }
@@ -306,8 +327,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                                     it,
                                     100
                                 )
-                            }.filter { it.activo && it.granja_id == l.galpon.granja.id }
-                            if (_binding != null && lote?.id == l.id) insumos = datos
+                            }.filter { it.activo && it.granja_id == referencia.galpon.granja.id }
+                            if (_binding != null && main.obtenerGalponSeleccionadoId() == referencia.galpon.id) insumos =
+                                datos
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -346,9 +368,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             b.btnRegistrarEvento.visibility = View.GONE
             b.btnRegistrarEvento.isEnabled = false
             b.containerRegistros.removeAllViews()
-            b.containerRegistros.addView(EstadoVacio.crear(b.containerRegistros, R.drawable.ic_nav_moderno_bitacora,
+            b.containerRegistros.addView(
+                EstadoVacio.crear(
+                    b.containerRegistros, R.drawable.ic_nav_moderno_bitacora,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."))
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                )
+            )
             return
         }
         b.btnRegistrarEvento.isEnabled = true
@@ -382,7 +408,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                 Gson().fromJson(
                     it.optString("payload"),
                     EventoSanitarioRequest::class.java
-                ).lote_id == lote?.id
+                ).lote_id in todosLotes.map { lote -> lote.id }
             }.getOrDefault(false)
         }
         val firma =
@@ -392,9 +418,14 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
         pendientes.forEach { item ->
             val datos = runCatching { org.json.JSONObject(item.getString("payload")) }.getOrNull()
             if (datos != null) {
-                b.containerRegistros.addView(TarjetaRegistroPendiente.crear(
-                    b.containerRegistros, item, datos, lote?.galpon?.nombre ?: "Galpón no disponible"
-                ))
+                b.containerRegistros.addView(
+                    TarjetaRegistroPendiente.crear(
+                        b.containerRegistros,
+                        item,
+                        datos,
+                        lote?.galpon?.nombre ?: "Galpón no disponible"
+                    )
+                )
             }
         }
         val filtrado =
@@ -428,7 +459,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     true
                 )
             }
-            val card = tarjeta(); card.addView(
+            val card = tarjeta(); card.addView(texto("Lote: ${c.lote.codigo}")); card.addView(
             texto(
                 c.diagnostico ?: nombreTipo(c.tipo),
                 true
@@ -456,9 +487,14 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             setPadding(0, 0, 0, 0)
         }, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         val scroll = ScrollView(requireContext()).apply { addView(contenido) }
-        val d = AlertDialog.Builder(requireContext()).setView(scroll).setNegativeButton("Cerrar", null).show()
+        val d =
+            AlertDialog.Builder(requireContext()).setView(scroll).setNegativeButton("Cerrar", null)
+                .show()
         d.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        d.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         d.estiloCancelar()
         return d
@@ -495,9 +531,9 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     card,
                     s
                 ); card.agregarAutorRegistro(s.usuario_id)
-                contenido.addView(
-                    card,
-                    LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    contenido.addView(
+                        card,
+                        LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -545,7 +581,10 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
     private fun mostrarFormularioXml(vista: View): AlertDialog {
         val d = AlertDialog.Builder(requireContext()).setView(vista).show()
         d.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        d.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         vista.findViewById<View>(R.id.btnCancelarEvento).setOnClickListener { d.dismiss() }
         return d
@@ -554,7 +593,8 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
     private var cargandoFormulario = false
 
     private fun formulario(padre: EventoSanitarioResponse?) {
-        val l = lote ?: return
+        val l = if (padre == null) lote
+            ?: return else opcionesLote.firstOrNull { it.id == padre.lote_id } ?: return
         if (padre == null || !OfflineCache.hayInternet(requireContext())) {
             mostrarFormulario(padre)
             return
@@ -565,7 +605,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             try {
                 val datos = paginas { RetrofitClient.api.listarInsumos(it, 100) }
                     .filter { it.activo && it.granja_id == l.galpon.granja.id }
-                if (_binding != null && lote?.id == l.id) insumos = datos
+                if (_binding != null && opcionesLote.any { it.id == l.id }) insumos = datos
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -574,12 +614,13 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             } finally {
                 cargandoFormulario = false
             }
-            if (_binding != null && lote?.id == l.id) mostrarFormulario(padre)
+            if (_binding != null && opcionesLote.any { it.id == l.id }) mostrarFormulario(padre)
         }
     }
 
     private fun mostrarFormulario(padre: EventoSanitarioResponse?) {
-        val l = lote ?: return
+        val l = if (padre == null) lote
+            ?: return else opcionesLote.firstOrNull { it.id == padre.lote_id } ?: return
         if (padre != null && (padre.lote_id != l.id || estadoCaso(padre) != "activo")) {
             aviso("El caso no está disponible para registrar seguimientos")
             return
@@ -589,14 +630,42 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             null
         )
         val tipo = vista.findViewById<Spinner>(R.id.sanidadTipo)
-        val opcionesTipo = if (padre == null) listOf("Seleccionar") + nombres.dropLast(1) else nombres
-        tipo.adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), opcionesTipo.toMutableList())
+        val contenedorLote = tipo.parent as? android.view.ViewGroup
+        val opciones = if (padre == null) opcionesLote.toList() else listOf(l)
+        val offset = 1
+        val spinnerLote = Spinner(requireContext()).apply {
+            adapter = MainActivity.SpinnerAdapterEstilizado(
+                requireContext(),
+                ((if (offset == 1) listOf("Seleccionar lote") else emptyList()) + opciones.map { it.codigo }).toMutableList()
+            )
+            isEnabled = opciones.isNotEmpty()
+            setBackgroundResource(if (opciones.isNotEmpty()) R.drawable.bg_spinner_bitacora else R.drawable.bg_input_event)
+            setPopupBackgroundResource(R.drawable.bg_spinner_dropdown)
+            layoutParams = android.widget.LinearLayout.LayoutParams(-1, dp(42))
+        }
+        contenedorLote?.let { contenedor ->
+            val etiqueta = texto("Lote").apply {
+                textSize = 12f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(10), 0, dp(5))
+            }
+            contenedor.addView(etiqueta, 1)
+            contenedor.addView(spinnerLote, 2)
+        }
+        val opcionesTipo =
+            if (padre == null) listOf("Seleccionar") + nombres.dropLast(1) else nombres
+        tipo.adapter =
+            MainActivity.SpinnerAdapterEstilizado(requireContext(), opcionesTipo.toMutableList())
         tipo.setSelection(if (padre == null) 0 else 5)
         var dia = fecha()
         fun fechaVisible() = dia.split("-").reversed().joinToString("/")
         val fechaBoton = vista.findViewById<TextView>(R.id.sanidadFecha)
         fechaBoton.text = fechaVisible()
-        fechaBoton.setOnClickListener { elegirFecha(dia) { dia = it; fechaBoton.text = fechaVisible() } }
+        fechaBoton.setOnClickListener {
+            elegirFecha(dia) {
+                dia = it; fechaBoton.text = fechaVisible()
+            }
+        }
         val aves = vista.findViewById<EditText>(R.id.sanidadAves)
         val disponibles = insumos.filter { it.granja_id == l.galpon.granja.id && it.activo }
             .sortedBy { it.nombre.lowercase(Locale.ROOT) }
@@ -610,8 +679,12 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
             val sel = requireNotNull(selector)
             val cant = requireNotNull(cantidad)
             val stock = vista.findViewById<TextView>(R.id.sanidadStock)
-            sel.adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), (listOf("Sin insumo") + disponibles.map { it.nombre }).toMutableList())
-            stock.text = if (disponibles.isEmpty()) "No hay insumos activos disponibles de esta granja" else ""
+            sel.adapter = MainActivity.SpinnerAdapterEstilizado(
+                requireContext(),
+                (listOf("Sin insumo") + disponibles.map { it.nombre }).toMutableList()
+            )
+            stock.text =
+                if (disponibles.isEmpty()) "No hay insumos activos disponibles de esta granja" else ""
             cant.isEnabled = false
             sel.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -629,12 +702,26 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                     if (i == null) cant.text.clear()
                 }
             }
-            via?.adapter = MainActivity.SpinnerAdapterEstilizado(requireContext(), mutableListOf("Sin especificar", "Ocular", "Oral", "Agua", "Subcutánea", "Intramuscular"))
+            via?.adapter = MainActivity.SpinnerAdapterEstilizado(
+                requireContext(),
+                mutableListOf(
+                    "Sin especificar",
+                    "Ocular",
+                    "Oral",
+                    "Agua",
+                    "Subcutánea",
+                    "Intramuscular"
+                )
+            )
         }
         val obs = vista.findViewById<EditText>(R.id.sanidadObservaciones)
         val d = mostrarFormularioXml(vista)
         d.findViewById<View>(R.id.btnGuardarEvento)!!.setOnClickListener {
-            if (main.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) { aviso("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener }
+            val l = opciones.getOrNull(spinnerLote.selectedItemPosition - offset)
+                ?: run { aviso("Selecciona un lote"); return@setOnClickListener }
+            if (main.obtenerGalponSeleccionadoId() != l.galpon.id || opcionesLote.none { it.id == l.id }) {
+                aviso("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener
+            }
             fun valor(e: EditText?) = e?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             val n =
                 valor(aves)?.toIntOrNull(); if (valor(aves) != null && (n == null || n <= 0 || n > l.cantidad_inicial)) {
@@ -685,7 +772,7 @@ class BitacoraEnfermoFragment : BaseBottomNavFragment() {
                         val r = RetrofitClient.api.crearEventoSanitario(req)
                         if (r.isSuccessful) {
                             d.dismiss()
-                            
+
                         } else {
                             val error = r.errorBody()?.string().orEmpty()
                             android.util.Log.w(

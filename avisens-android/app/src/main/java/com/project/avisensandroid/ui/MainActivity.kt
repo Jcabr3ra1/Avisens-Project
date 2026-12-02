@@ -932,25 +932,28 @@ class MainActivity : AperturaReanudableActivity() {
      * seleccionado. Se usa para que las bitácoras muestren únicamente los
      * registros del galpón activo.
      */
-    suspend fun obtenerIdsLotesActivosDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> {
-        val galpon = galponSeleccionadoId ?: return emptySet()
+    suspend fun obtenerIdsLotesActivosDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> =
+        obtenerLotesActivosDeGalponSeleccionado(soloCache).map { it.id }.toSet()
+
+    suspend fun obtenerLotesActivosDeGalponSeleccionado(soloCache: Boolean = false): List<com.project.avisensandroid.model.LoteResponse> {
+        val galpon = galponSeleccionadoId ?: return emptyList()
         val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
-        val ids = mutableSetOf<Int>()
+        val lotes = mutableListOf<com.project.avisensandroid.model.LoteResponse>()
         var pagina = 1
         do {
             val respuesta = api.listarLotesCompletos(pagina, 100)
-            check(respuesta.isSuccessful) { "No se pudieron consultar los lotes activos" }
+            check(respuesta.isSuccessful)
             val datos = checkNotNull(respuesta.body())
-            ids.addAll(datos.data.filter {
+            lotes.addAll(datos.data.filter {
                 it.galpon.id == galpon && it.estado.equals(
                     "activo",
                     true
                 )
-            }.map { it.id })
+            })
             pagina++
         } while (pagina <= datos.meta.totalPages)
-        check(galponSeleccionadoId == galpon) { "Cambió el galpón seleccionado" }
-        return ids
+        check(galponSeleccionadoId == galpon)
+        return lotes.distinctBy { it.id }
     }
 
     suspend fun obtenerIdsLotesDeGalponSeleccionado(soloCache: Boolean = false): Set<Int> {
@@ -2391,7 +2394,7 @@ class MainActivity : AperturaReanudableActivity() {
             val cantidad = cantidadTexto.toIntOrNull()
 
             var primerError: View? = null
-            val lotePendiente = lotePosition <= 0 || loteId == null
+            val lotePendiente = loteId == null
             if (fecha.isBlank()) {
                 binding.edtFechaSeguimiento.error = "Selecciona una fecha"
                 primerError = primerError ?: binding.edtFechaSeguimiento
@@ -2779,55 +2782,28 @@ class MainActivity : AperturaReanudableActivity() {
     // =========================================================
 
     private fun cargarLotes(
-        nombres: MutableList<String>,
-        ids: MutableList<Int?>,
-        adapter: ArrayAdapter<String>,
-        spinner: Spinner,
+        nombres: MutableList<String>, ids: MutableList<Int?>,
+        adapter: ArrayAdapter<String>, spinner: Spinner,
         codigoLotePreseleccionado: String? = null
     ) {
-        val galpon = galponSeleccionadoId
         lifecycleScope.launch {
             try {
-                val activos = obtenerIdsLotesActivosDeGalponSeleccionado(
-                    soloCache = !com.project.avisensandroid.controller.OfflineCache.hayInternet(this@MainActivity)
-                )
-                if (galponSeleccionadoId != galpon) return@launch
+                val activos = obtenerLotesActivosDeGalponSeleccionado(
+                    !com.project.avisensandroid.controller.OfflineCache.hayInternet(this@MainActivity)
+                ).filter { codigoLotePreseleccionado == null || it.codigo == codigoLotePreseleccionado }
                 nombres.clear(); ids.clear()
-                nombres.add("Galpón seleccionado"); ids.add(null)
-                if (activos.size == 1 && codigoLotePreseleccionado == null) {
-                    nombres.add("Galpón seleccionado"); ids.add(activos.single())
-                } else if (activos.size == 1) {
-                    // El seguimiento antiguo no debe cambiar el lote de un caso.
-                    val api =
-                        if (com.project.avisensandroid.controller.OfflineCache.hayInternet(this@MainActivity)) RetrofitClient.api else RetrofitClient.apiCache
-                    var pagina = 1
-                    var coincide = false
-                    do {
-                        val r = api.listarLotesCompletos(pagina, 100)
-                        check(r.isSuccessful)
-                        val datos = checkNotNull(r.body())
-                        coincide =
-                            coincide || datos.data.any { it.id == activos.single() && it.codigo == codigoLotePreseleccionado }
-                        pagina++
-                    } while (pagina <= datos.meta.totalPages && !coincide)
-                    if (coincide) {
-                        nombres.add("Galpón seleccionado"); ids.add(activos.single())
-                    }
-                }
+                nombres.add("Seleccionar lote"); ids.add(null)
+                activos.forEach { nombres.add(it.codigo); ids.add(it.id) }
                 adapter.notifyDataSetChanged()
-                spinner.setSelection(if (ids.size == 2) 1 else 0)
-                if (ids.size != 2) Toast.makeText(
-                    this@MainActivity,
-                    if (activos.size > 1) "El galpón tiene varios lotes activos. Consulta al propietario."
-                    else "No hay un ciclo activo disponible en el galpón seleccionado.",
-                    Toast.LENGTH_LONG
-                ).show()
+                spinner.setSelection(0)
+                spinner.isClickable = activos.isNotEmpty()
+                spinner.setBackgroundResource(if (activos.isNotEmpty()) R.drawable.bg_spinner_bitacora else android.R.color.transparent)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "No se pudo consultar el ciclo activo del galpón",
+                    "No se pudieron consultar los lotes",
                     Toast.LENGTH_LONG
                 ).show()
             }

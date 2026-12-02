@@ -29,6 +29,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
     private var _binding: Po09BitacoraPesajesOpBinding? = null
     private val b get() = _binding!!
     private var lote: LoteResponse? = null
+    private var opcionesLote = emptyList<LoteResponse>()
+    private var todosLotes = emptyList<LoteResponse>()
+    private var curvasPorLote = emptyMap<Int, List<PuntoPesoObjetivo>>()
     private var curva = emptyList<PuntoPesoObjetivo>()
     private var pesajes = emptyList<PesajeResponse>()
     private var carga: Job? = null
@@ -71,9 +74,10 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
 
     private fun objetivo(l: LoteResponse, fecha: String): Double? {
         val d = dia(l, fecha)
-        val validos = curva.filter { it.peso_esperado_g != null }
+        val puntos = curvasPorLote[l.id].orEmpty()
+        val validos = puntos.filter { it.peso_esperado_g != null }
         if (validos.isEmpty() || d !in validos.first().dia..validos.last().dia) return null
-        return curva.lastOrNull { it.dia <= d }?.peso_esperado_g?.takeIf { it > 0 }
+        return puntos.lastOrNull { it.dia <= d }?.peso_esperado_g?.takeIf { it > 0 }
     }
 
     private fun desvio(p: Double, o: Double?) = o?.takeIf { it > 0 }?.let { (p - it) / it * 100 }
@@ -192,36 +196,43 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         carga = viewLifecycleOwner.lifecycleScope.launch {
             val galpon = activityMain.obtenerGalponSeleccionadoId()
             if (galpon == null) {
-                lote = null; curva = emptyList(); pesajes = emptyList(); pintar(); return@launch
+                lote = null; todosLotes = emptyList(); opcionesLote = emptyList(); curvasPorLote =
+                    emptyMap(); curva = emptyList(); pesajes = emptyList(); pintar(); return@launch
             }
             suspend fun cargar(cache: Boolean) {
                 val api = if (cache) RetrofitClient.apiCache else RetrofitClient.api
-                val l = paginas {
-                    api.listarLotesCompletos(
+                val todos =
+                    paginas { api.listarLotesCompletos(it, 100) }.filter { it.galpon.id == galpon }
+                        .distinctBy { it.id }
+                val activos = todos.filter { it.estado.equals("activo", true) }
+                val l = activos.firstOrNull()
+                val datos = paginas {
+                    api.listarPesajes(
                         it,
                         100
                     )
-                }.filter { it.galpon.id == galpon && it.estado.equals("activo", true) }
-                    .distinctBy { it.id }.singleOrNull()
-                if (activityMain.obtenerGalponSeleccionadoId() != galpon) return
-                if (l == null) {
-                    lote = null; curva = emptyList(); pesajes = emptyList(); pintar(); return
-                }
-                val datos = paginas { api.listarPesajes(it, 100) }.filter { it.lote_id == l.id }
-                val puntos = try {
-                    paginas {
-                        api.curvaObjetivo(
-                            l.marca_alimento?.lowercase(Locale.ROOT) ?: "italcol",
-                            l.sexo?.lowercase(Locale.ROOT) ?: "mixto",
-                            it,
-                            100
-                        )
-                    }.sortedBy { it.dia }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
-                }
+                }.filter { p -> todos.any { it.id == p.lote_id } }
+                val curvas = todos.groupBy {
+                    (it.marca_alimento?.lowercase(Locale.ROOT) ?: "italcol") to (it.sexo?.lowercase(
+                        Locale.ROOT
+                    ) ?: "mixto")
+                }.flatMap { (clave, grupo) ->
+                    val puntos = try {
+                        paginas {
+                            api.curvaObjetivo(
+                                clave.first,
+                                clave.second,
+                                it,
+                                100
+                            )
+                        }.sortedBy { it.dia }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    grupo.map { it.id to puntos }
+                }.toMap()
                 if (activityMain.obtenerGalponSeleccionadoId() != galpon) return
                 // No destruir las tarjetas mientras termina su aparición inicial.
                 // Las consultas continúan normalmente; solo se difiere el repintado.
@@ -229,7 +240,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     delay((animacionHasta - SystemClock.uptimeMillis()).coerceAtLeast(1L))
                 }
                 if (_binding == null || activityMain.obtenerGalponSeleccionadoId() != galpon) return
-                lote = l; pesajes = datos; curva = puntos; pintar()
+                todosLotes = todos; opcionesLote = activos; curvasPorLote = curvas; lote =
+                    l; pesajes = datos; pintar()
                 b.estadoPesaje.text = ""
                 b.estadoPesaje.visibility = View.GONE
             }
@@ -312,8 +324,8 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                         PesajeRequest::class.java
                     )
                 }.getOrNull()
-            }.filter { it.second.lote_id == l?.id }
-        val nueva = "$l|$curva|$pesajes|$pendientes"
+            }.filter { todosLotes.any { lote -> lote.id == it.second.lote_id } }
+        val nueva = "$todosLotes|$curvasPorLote|$pesajes|$pendientes"
         if (firma == nueva) return
         firma = nueva
         b.listaPeso.removeAllViews(); anim.comenzar()
@@ -323,12 +335,20 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             estado: String,
             clave: String,
             usuarioId: Int? = null,
-            observaciones: String? = null
+            observaciones: String? = null,
+            codigoLote: String = ""
         ) {
             val item = ItemPesajeBinding.inflate(layoutInflater, b.listaPeso, false)
             aplicarFuente(item.root)
             item.itemPesoTitulo.text = titulo; item.itemPesoDetalle.text =
                 detalle; item.itemPesoEstado.text = estado
+            val loteTexto = android.widget.TextView(requireContext()).apply {
+                text = codigoLote
+                textSize = 13f
+                setTextColor(item.itemPesoDetalle.currentTextColor)
+                typeface = item.itemPesoDetalle.typeface
+            }
+            item.root.addView(loteTexto, 0)
             val nota = observaciones?.trim().orEmpty()
             item.itemPesoObservaciones.text = "Observaciones: $nota"
             item.itemPesoObservaciones.visibility = if (nota.isBlank()) View.GONE else View.VISIBLE
@@ -342,7 +362,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         val filas = mutableListOf<Pair<String, () -> Unit>>()
         pendientes.filter { (_, p) ->
             coincide(
-                p.fecha, l?.let { desvio(p.peso_promedio_g, objetivo(it, p.fecha)) },
+                p.fecha,
+                todosLotes.firstOrNull { it.id == p.lote_id }
+                    ?.let { desvio(p.peso_promedio_g, objetivo(it, p.fecha)) },
                 "${p.fecha} ${numero(p.peso_promedio_g)} ${p.cantidad_aves_pesadas} ${p.observaciones}"
             )
         }.forEach { (item, p) ->
@@ -358,18 +380,23 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         pesajes.filter { p ->
             coincide(
                 p.fecha,
-                l?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) },
+                todosLotes.firstOrNull { it.id == p.lote_id }
+                    ?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) },
                 "${p.fecha} ${numero(p.peso_promedio_g)} ${p.cantidad_aves_pesadas} ${p.observaciones}"
             )
         }.forEach { p ->
             val dd =
-                l?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) }
+                todosLotes.firstOrNull { it.id == p.lote_id }
+                    ?.let { desvio(p.peso_promedio_g, p.peso_objetivo_g ?: objetivo(it, p.fecha)) }
             filas.add(p.fecha.take(10) to {
                 fila(
                     "${numero(p.peso_promedio_g)} g",
                     p.cantidad_aves_pesadas?.let { "$it aves pesadas" } ?: "Muestra no registrada",
                     dd?.let { "Desviación: ${numero(it)} %" } ?: "Sin referencia",
-                    "p${p.id}", p.usuario_id, p.observaciones
+                    "p${p.id}",
+                    p.usuario_id,
+                    p.observaciones,
+                    todosLotes.firstOrNull { it.id == p.lote_id }?.codigo ?: "#${p.lote_id}"
                 )
             })
         }
@@ -426,14 +453,24 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
 
     private fun mensaje(s: String) = Toast.makeText(requireContext(), s, Toast.LENGTH_LONG).show()
     private fun formulario() {
-        val l = lote ?: return
-        if (l.galpon.id != activityMain.obtenerGalponSeleccionadoId()) {
+        val inicial = lote ?: return
+        if (inicial.galpon.id != activityMain.obtenerGalponSeleccionadoId()) {
             mensaje("El registro no pertenece al ciclo activo del galpón"); return
         }
         val f = R09RegistrarPesajeBinding.inflate(layoutInflater)
         var fechaSeleccionada = hoy()
         fun fechaVisible() = fechaSeleccionada.split("-").reversed().joinToString("/")
         f.tituloPesaje.text = "Registrar pesaje"
+        val opciones = opcionesLote.toList()
+        val desplazamiento = 1
+        val spinner = f.loteFormularioPeso
+        spinner.adapter = MainActivity.SpinnerAdapterEstilizado(
+            requireContext(),
+            ((if (desplazamiento == 1) listOf("Seleccionar lote") else emptyList()) + opciones.map { it.codigo }).toMutableList()
+        )
+        spinner.isEnabled = opciones.isNotEmpty()
+        spinner.setBackgroundResource(if (opciones.isNotEmpty()) R.drawable.bg_spinner_bitacora else R.drawable.bg_input_event)
+        fun elegido() = opciones.getOrNull(spinner.selectedItemPosition - desplazamiento)
         f.fechaPeso.setText(fechaVisible()); f.fechaPeso.isFocusable = false
         f.promedioPeso.setText("")
         f.muestraPeso.setText("")
@@ -441,6 +478,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
         f.maxPeso.setText("")
         f.obsPeso.setText("")
         fun preview() {
+            val l = elegido() ?: run {
+                f.objetivoManual.setText(""); f.previewPeso.text = "Seleccionar lote"; return
+            }
             f.objetivoManual.setText(runCatching {
                 objetivo(
                     l,
@@ -454,6 +494,18 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
                     )
                 }.getOrNull()?.let { numero(it) + " g" } ?: "Sin referencia")
         }
+        spinner.onItemSelectedListener =
+            object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    preview()
+                }
+            }
         preview()
         f.fechaPeso.setOnClickListener {
             val hoy = Calendar.getInstance(TimeZone.getTimeZone("America/Bogota"))
@@ -503,7 +555,9 @@ class BitacoraPesajesFragment : BaseBottomNavFragment() {
             f.btnCancelarEvento.setOnClickListener { dialog.dismiss() }
             f.btnGuardarEvento.text = "Guardar registro"
             f.btnGuardarEvento.setOnClickListener {
-                if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || lote?.id != l.id) {
+                val l =
+                    elegido() ?: run { mensaje("Selecciona un lote"); return@setOnClickListener }
+                if (activityMain.obtenerGalponSeleccionadoId() != l.galpon.id || opcionesLote.none { it.id == l.id }) {
                     mensaje("El galpón o ciclo cambió. Abre nuevamente el formulario"); return@setOnClickListener
                 }
                 fun valor(e: EditText) = e.text.toString().replace(',', '.').toDoubleOrNull()

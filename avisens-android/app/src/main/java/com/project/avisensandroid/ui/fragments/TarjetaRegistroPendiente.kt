@@ -17,7 +17,7 @@ internal object TarjetaRegistroPendiente {
         val contexto = padre.context
         val estado = item.optString("estado")
         val revisar = estado in setOf("REVISAR", "REVISAR_STOCK", "ERROR_STOCK")
-        b.pendienteGalpon.text = "Registro pendiente"
+        b.pendienteGalpon.text = "Registro pendiente · Lote #${datos.optInt("lote_id")}"
         b.pendienteEstado.text = if (revisar) "Por revisar" else "Pendiente"
         val formato =
             NumberFormat.getNumberInstance(Locale("es", "CO")).apply { maximumFractionDigits = 3 }

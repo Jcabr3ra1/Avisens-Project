@@ -54,7 +54,8 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
     }
 
     private fun configurarFiltros() {
-        consulta = ""; fechaFiltro = 0; ultimos = emptyList(); lotesUltimos = emptySet(); nombresGalponPorLote = emptyMap()
+        consulta = ""; fechaFiltro = 0; ultimos = emptyList(); lotesUltimos =
+            emptySet(); nombresGalponPorLote = emptyMap()
         binding.fechaConsumo.adapter = FiltroSpinnerAdapter(
             requireContext(),
             listOf("Todas las fechas", "Hoy", "Ayer", "Últimos 7 días", "Últimos 30 días")
@@ -169,7 +170,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             MainActivity.SpinnerAdapterEstilizado(c, items.toMutableList())
         selector.adapter = adapter(listOf("Cargando alimentos..."))
         lotes.adapter = adapter(listOf("Cargando lotes..."))
-        var ids = emptyList<Int>()
+        var ids = emptyList<Int?>()
         var alimentos = emptyList<com.project.avisensandroid.model.InsumoResponse>()
         val fecha = formulario.findViewById<android.widget.EditText>(R.id.edtFechaConsumo)
         val alimento =
@@ -192,10 +193,18 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         fecha.setOnClickListener {
             val hoy = java.util.Calendar.getInstance(formatoFecha.timeZone)
             val cal = java.util.Calendar.getInstance(formatoFecha.timeZone)
-            runCatching { formatoFecha.parse(fecha.text.toString()) }.getOrNull()?.let { cal.time = it }
+            runCatching { formatoFecha.parse(fecha.text.toString()) }.getOrNull()
+                ?.let { cal.time = it }
             val limite = java.util.Calendar.getInstance().apply {
                 clear()
-                set(hoy.get(java.util.Calendar.YEAR), hoy.get(java.util.Calendar.MONTH), hoy.get(java.util.Calendar.DAY_OF_MONTH), 23, 59, 59)
+                set(
+                    hoy.get(java.util.Calendar.YEAR),
+                    hoy.get(java.util.Calendar.MONTH),
+                    hoy.get(java.util.Calendar.DAY_OF_MONTH),
+                    23,
+                    59,
+                    59
+                )
             }
             android.app.DatePickerDialog(
                 c,
@@ -212,10 +221,12 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         val guardar = formulario.findViewById<View>(R.id.btnGuardarEvento)
         guardar.isEnabled = false
         guardar.setOnClickListener {
-            if (ids.size != 1 ||
+            val loteElegido = ids.getOrNull(lotes.selectedItemPosition)
+            if (loteElegido == null ||
                 activity.obtenerGalponSeleccionadoId() != galpon ||
-                activity.obtenerGranjaSeleccionadaId() != granja) {
-                Toast.makeText(c, "No hay un ciclo activo único para el galpón seleccionado", Toast.LENGTH_LONG).show()
+                activity.obtenerGranjaSeleccionadaId() != granja
+            ) {
+                Toast.makeText(c, "Selecciona un lote activo del galpón", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             val a = alimento.text.toString().replace(',', '.').toDoubleOrNull()
@@ -232,7 +243,7 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                     .show(); return@setOnClickListener
             }
             val request = com.project.avisensandroid.model.CreateConsumoDiarioRequest(
-                ids.single(),
+                loteElegido,
                 dia,
                 alimento_kg = a,
                 agua_litros = w
@@ -278,50 +289,79 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                 } while (pagina <= body.meta.totalPages)
                 return insumos.filter {
                     it.activo && granja != null && it.granja_id == granja &&
-                        it.tipo?.contains("alimento", true) == true &&
-                        it.unidad_medida.lowercase(Locale.ROOT) in listOf("kg", "kilogramo", "kilogramos")
+                            it.tipo?.contains("alimento", true) == true &&
+                            it.unidad_medida.lowercase(Locale.ROOT) in listOf(
+                        "kg",
+                        "kilogramo",
+                        "kilogramos"
+                    )
                 }
             }
-            fun pintar(nuevosIds: List<Int>, nuevosAlimentos: List<com.project.avisensandroid.model.InsumoResponse>) {
+
+            fun pintar(
+                nuevosIds: List<com.project.avisensandroid.model.LoteResponse>,
+                nuevosAlimentos: List<com.project.avisensandroid.model.InsumoResponse>
+            ) {
                 val lotePrevio = ids.getOrNull(lotes.selectedItemPosition)
                 val alimentoPrevio = alimentos.getOrNull(selector.selectedItemPosition - 1)?.id
-                ids = nuevosIds
+                ids = listOf(null) + nuevosIds.map { it.id }
                 alimentos = nuevosAlimentos
-                lotes.adapter = adapter(if (ids.isEmpty()) listOf("Sin lotes disponibles") else ids.map { "Lote $it" })
-                selector.adapter = adapter(listOf("Seleccionar alimento") + alimentos.map { "${it.nombre} (${it.stock_actual ?: 0.0} kg)" })
+                lotes.adapter = adapter(listOf("Seleccionar lote") + nuevosIds.map { it.codigo })
+                selector.adapter =
+                    adapter(listOf("Seleccionar alimento") + alimentos.map { "${it.nombre} (${it.stock_actual ?: 0.0} kg)" })
+                lotes.isClickable = ids.size > 1
+                lotes.setBackgroundResource(if (ids.size > 1) R.drawable.bg_spinner_bitacora else android.R.color.transparent)
                 lotes.setSelection(ids.indexOfFirst { it == lotePrevio }.coerceAtLeast(0))
                 selector.setSelection(alimentos.indexOfFirst { it.id == alimentoPrevio } + 1)
             }
+
             suspend fun cargar(local: Boolean) = coroutineScope {
-                val lotesDef = async { activity.obtenerIdsLotesActivosDeGalponSeleccionado(local).toList() }
-                val alimentosDef = async { consultarInsumos(if (local) RetrofitClient.apiCache else RetrofitClient.api) }
+                val lotesDef = async { activity.obtenerLotesActivosDeGalponSeleccionado(local) }
+                val alimentosDef =
+                    async { consultarInsumos(if (local) RetrofitClient.apiCache else RetrofitClient.api) }
                 val nuevosIds = lotesDef.await()
                 val nuevosAlimentos = alimentosDef.await()
                 if (dialog.isShowing && activity.obtenerGalponSeleccionadoId() == galpon && activity.obtenerGranjaSeleccionadaId() == granja) {
                     pintar(nuevosIds, nuevosAlimentos)
                 }
             }
+
             var confirmado = false
             try {
-                try { cargar(true) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* Sin copia completa. */ }
                 try {
-                    if (com.project.avisensandroid.controller.OfflineCache.hayInternet(c)) cargar(false) else cargar(true)
-                    confirmado = true
-                    if (ids.size != 1 && dialog.isShowing) Toast.makeText(c, if (ids.isEmpty()) "No hay un ciclo activo en el galpón" else "Hay varios lotes activos. Consulta al propietario.", Toast.LENGTH_LONG).show()
+                    cargar(true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) { /* Sin copia completa. */
                 }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) {
+                try {
+                    if (com.project.avisensandroid.controller.OfflineCache.hayInternet(c)) cargar(
+                        false
+                    ) else cargar(true)
+                    confirmado = true
+                    if (ids.none { it != null } && dialog.isShowing) Toast.makeText(
+                        c,
+                        "No hay un ciclo activo en el galpón",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                     if (dialog.isShowing) {
-                        if (ids.isEmpty()) lotes.adapter = adapter(listOf("No se pudieron cargar los lotes"))
-                        if (alimentos.isEmpty()) selector.adapter = adapter(listOf("No se pudieron cargar los alimentos"))
-                        Toast.makeText(c, "No se pudieron cargar los datos del formulario", Toast.LENGTH_LONG).show()
+                        if (ids.isEmpty()) lotes.adapter =
+                            adapter(listOf("No se pudieron cargar los lotes"))
+                        if (alimentos.isEmpty()) selector.adapter =
+                            adapter(listOf("No se pudieron cargar los alimentos"))
+                        Toast.makeText(
+                            c,
+                            "No se pudieron cargar los datos del formulario",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             } finally {
-                if (dialog.isShowing) guardar.isEnabled = confirmado && ids.size == 1 &&
-                    activity.obtenerGalponSeleccionadoId() == galpon && activity.obtenerGranjaSeleccionadaId() == granja
+                if (dialog.isShowing) guardar.isEnabled = confirmado && ids.any { it != null } &&
+                        activity.obtenerGalponSeleccionadoId() == galpon && activity.obtenerGranjaSeleccionadaId() == granja
             }
         }
         dialog.setOnDismissListener {
@@ -354,11 +394,13 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
                                     do {
                                         val response = api.listarLotes(pagina, 100)
                                         check(response.isSuccessful) { "Error de lotes: ${response.code()}" }
-                                        val body = checkNotNull(response.body()) { "Sin datos de lotes" }
+                                        val body =
+                                            checkNotNull(response.body()) { "Sin datos de lotes" }
                                         body.data.forEach { lote ->
                                             val galpon = lote.galpon
                                             if (galpon != null && galpon.id == galponId) {
-                                                nombres[lote.id] = galpon.nombre.trim().ifBlank { "Galpón $galponId" }
+                                                nombres[lote.id] = galpon.nombre.trim()
+                                                    .ifBlank { "Galpón $galponId" }
                                             }
                                         }
                                         pagina++
@@ -437,9 +479,13 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
             firmaRegistros = null
             (binding.btnRegistrarConsumo.parent as View).visibility = View.GONE
             contenedor.removeAllViews()
-            contenedor.addView(EstadoVacio.crear(contenedor, R.drawable.ic_nav_moderno_bodega,
+            contenedor.addView(
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bodega,
                     "No hay galpón seleccionado",
-                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."))
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                )
+            )
             return
         }
         val pendientes = com.project.avisensandroid.controller.Hu56OfflineQueue.registrosVisibles(c)
@@ -538,7 +584,8 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         val alimento = consumo.alimento_kg
         val agua = consumo.agua_litros
         val alimentoTexto =
-            alimento?.let { "${formatearNumero(it)} kg de alimento" } ?: agua?.let { "${formatearNumero(it)} L de agua" } ?: "Consumo"
+            alimento?.let { "${formatearNumero(it)} kg de alimento" }
+                ?: agua?.let { "${formatearNumero(it)} L de agua" } ?: "Consumo"
 
         card.addView(TextView(requireContext()).apply {
             text = alimentoTexto
@@ -552,6 +599,16 @@ class BitacoraConsumoFragment : BaseBottomNavFragment() {
         })
 
         val detalles = mutableListOf<String>()
+        card.addView(TextView(requireContext()).apply {
+            text = "Lote: ${consumo.lote?.codigo ?: "#${consumo.lote_id}"}"
+            textSize = 12f
+            setTextColor(
+                androidx.core.content.ContextCompat.getColor(
+                    context,
+                    R.color.adaptive_text_69746f
+                )
+            )
+        }, 0)
         if (alimento != null) agua?.let { detalles.add("${formatearNumero(it)} L de agua") }
         consumo.tipo_alimento?.nombre?.takeIf { it.isNotBlank() }?.let { detalles.add(it) }
         if (consumo.alerta_agua_baja) detalles.add("Alerta de agua baja")

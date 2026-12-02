@@ -475,6 +475,7 @@ class AlertasFragment : BaseBottomNavFragment() {
             })
         encabezado.addView(crearBadgeEstadoAlerta(alerta.estado))
         tarjeta.addView(encabezado)
+        agregarLote(tarjeta, alerta)
         tarjeta.addView(texto(etiquetaTipoAlerta(alerta.tipo), 16f, "#111111", true, 8))
         alerta.fecha_creacion?.takeIf { it.isNotBlank() }?.let {
             tarjeta.addView(
@@ -619,6 +620,7 @@ class AlertasFragment : BaseBottomNavFragment() {
         )
         fila.addView(crearBadgeEstadoAlerta(alerta.estado))
         card.addView(fila)
+        agregarLote(card, alerta)
 
         val titulo = alerta.sensor?.tipo?.takeIf { it.isNotBlank() }
             ?.let { etiquetaTipoAlerta(it) }
@@ -736,6 +738,14 @@ class AlertasFragment : BaseBottomNavFragment() {
                 bottomMargin = dp(9)
             }
         })
+    }
+
+    private fun agregarLote(card: LinearLayout, alerta: AlertaResponse) {
+        alerta.lote_id?.let { id ->
+            val codigo =
+                alerta.lote?.codigo ?: lotesActivos.firstOrNull { it.id == id }?.codigo ?: "#$id"
+            card.addView(texto("Lote: $codigo", 12f, "#5D6862", false))
+        }
     }
 
     private fun agregarTrazabilidad(card: LinearLayout, alerta: AlertaResponse) {
