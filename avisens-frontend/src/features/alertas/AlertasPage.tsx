@@ -242,6 +242,7 @@ function AlertasPage({ galponFijo }: Props = {}) {
               alertas={alertasFiltradas}
               hayAlertas={alertas.length > 0}
               embebida
+              textoAtender={esOperario ? 'Confirmar lectura' : 'Atender'}
               onLimpiarFiltros={() => setFiltros(FILTROS_INICIALES)}
               actualizandoId={actualizandoId}
               onAtender={(id) => void atender(id)}
@@ -451,6 +452,7 @@ function AlertasPage({ galponFijo }: Props = {}) {
                   hayAlertas={alertas.length > 0}
                   onLimpiarFiltros={() => setFiltros(FILTROS_INICIALES)}
                   actualizandoId={actualizandoId}
+                  textoAtender={esOperario ? 'Confirmar lectura' : 'Atender'}
                   onAtender={(id) => void atender(id)}
                   onVerDetalle={setSeleccionada}
                 />
@@ -463,6 +465,7 @@ function AlertasPage({ galponFijo }: Props = {}) {
       <PanelAlerta
         alerta={seleccionada}
         cerrando={actualizandoId === seleccionada?.id}
+        onConfirmarLectura={(id) => void atender(id)}
         onCerrar={async (id, accion) => {
           const cerrada = await cerrar(id, accion)
           if (cerrada) void cargarEscalamientos()

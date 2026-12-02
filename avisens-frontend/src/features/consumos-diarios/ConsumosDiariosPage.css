@@ -371,3 +371,16 @@
     transition: none;
   }
 }
+
+/* HU-28: relación agua/alimento; en naranja cuando sale del rango esperado. */
+.cd-scroll td .cd-relacion {
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-scroll td .cd-relacion--fuera {
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-full);
+  color: var(--warning);
+  background: var(--warning-soft);
+  font-weight: 750;
+}

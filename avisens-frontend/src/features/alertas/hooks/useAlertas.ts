@@ -37,7 +37,7 @@ export function useAlertas() {
     setActualizandoId(id)
     try {
       await aceptarAlertaApi(id)
-      toast.success('Alerta tomada para atención')
+      toast.success('Lectura confirmada: ya puedes registrar cómo la resolviste')
       await recargar()
       return true
     } catch {

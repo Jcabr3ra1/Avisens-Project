@@ -1,0 +1,79 @@
+.evo-linea {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0 0 0 1rem;
+  list-style: none;
+  border-left: 2px solid var(--border-subtle);
+}
+
+.evo-paso {
+  position: relative;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface-raised);
+}
+
+.evo-paso::before {
+  content: '';
+  position: absolute;
+  top: 1rem;
+  left: calc(-1rem - 6px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.evo-paso--cierre::before {
+  background: var(--success, var(--primary));
+}
+
+.evo-paso--vacio {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.evo-paso--vacio::before {
+  background: var(--border-subtle);
+}
+
+.evo-cab {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.88rem;
+}
+
+.evo-cab time {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.evo-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.82rem;
+}
+
+.evo-chip {
+  padding: 0.12rem 0.55rem;
+  border-radius: var(--radius-full);
+  color: var(--primary);
+  background: var(--primary-soft, var(--surface-tinted));
+  font-weight: 700;
+}
+
+.evo-obs {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.evo-error {
+  color: var(--danger);
+}

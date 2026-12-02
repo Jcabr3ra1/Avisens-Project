@@ -38,6 +38,8 @@ const ETIQUETAS_ACCION: Record<string, string> = {
   eliminar: 'Eliminación', delete: 'Eliminación', anular: 'Anulación',
   login: 'Ingreso', logout: 'Salida', sesion: 'Sesión',
   consultar: 'Consulta', leer: 'Consulta', read: 'Consulta',
+  // HU-40: intentos de abrir un módulo que el rol no permite (respuesta 403).
+  acceso_denegado: 'Acceso denegado',
 }
 
 const ENTIDADES_ETIQUETA: Record<string, string> = {

@@ -234,3 +234,24 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* HU-27, escenario 3: quién hizo el registro, bajo el detalle. */
+.bit-registrado-por {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+/* HU-26, escenario 2: pesaje con más de ±7 % de desviación frente al objetivo. */
+.bit-fuera-curva {
+  color: var(--danger);
+}
+
+.bit-recomendacion {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--danger);
+  font-size: 0.74rem;
+  font-weight: 600;
+}

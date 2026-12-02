@@ -26,6 +26,8 @@ export interface SensorDeAlerta {
   id: number
   codigo: string
   tipo: string
+  // HU-22: zona del galpón donde está el sensor (puede no tener).
+  zona?: { id: number; nombre: string } | null
 }
 
 export interface UsuarioDeAlerta {
