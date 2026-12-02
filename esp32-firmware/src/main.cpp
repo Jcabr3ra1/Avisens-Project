@@ -17,6 +17,7 @@
 #include "Persiana.h"
 #include "ConexionWiFi.h"
 #include "ServicioIngesta.h"
+#include "InventarioSensores.h"
 #include "ConfigDispositivo.h"
 #include "PortalWeb.h"
 #include "ControlRemoto.h"
@@ -659,6 +660,8 @@ void tareaWiFi(void *pvParameters)
 
       static RespuestaIngesta respuesta;
       reportarEnvioPortal(enviarLecturaConReintentos(ciclo, generarIdLote(), respuesta));
+      // Declara los sensores al backend (inventario) cuando hay hora y token.
+      actualizarInventario(ciclo);
       if (respuesta.contratoValido)
       {
         cantidadSinConfirmar = 0;
@@ -683,7 +686,17 @@ void setup()
   Serial.println("================================");
 
   // Watchdog Timer
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  {
+    esp_task_wdt_config_t wdtCfg = {};
+    wdtCfg.timeout_ms = WDT_TIMEOUT_S * 1000;
+    wdtCfg.idle_core_mask = 0;
+    wdtCfg.trigger_panic = true;
+    esp_task_wdt_reconfigure(&wdtCfg);
+  }
+#else
   esp_task_wdt_init(WDT_TIMEOUT_S, true);
+#endif
   Serial.printf("[WDT] Configurado a %d segundos.\n", WDT_TIMEOUT_S);
 
   //  Inicialización de Módulos
