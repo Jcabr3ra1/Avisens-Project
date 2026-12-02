@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AlertasEscalamientoService } from './alertas-escalamiento.service';
 import { PushService } from '../notificaciones/push.service';
 import { CreateAlertasDto } from './dto/create-alertas.dto';
 import { UpdateAlertasDto } from './dto/update-alertas.dto';
@@ -102,6 +103,7 @@ export class AlertasService {
   constructor(
     private prisma: PrismaService,
     @Optional() private push?: PushService,
+    @Optional() private escalamientoService?: AlertasEscalamientoService,
   ) {}
 
   async evaluarLectura(sensorId: number, valor: number, fecha = new Date()) {
@@ -797,7 +799,7 @@ export class AlertasService {
     // Validar que el usuario a escalar existe
     await this.validarUsuario(escalado_a_id);
 
-    return this.prisma.alerta.update({
+    const actualizada = await this.prisma.alerta.update({
       where: { id },
       data: {
         escalado_a_id,
@@ -805,6 +807,13 @@ export class AlertasService {
       },
       select: ALERTA_SELECT,
     });
+
+    await this.escalamientoService?.registrarEscalamientoManual(
+      actualizada,
+      solicitante,
+    );
+
+    return actualizada;
   }
 
   async eliminar(id: number, solicitante: Solicitante) {
