@@ -6,6 +6,7 @@ import { iconoSensor } from '@shared/ui/sensorIcon'
 import { useFocoAtrapado } from '@shared/ui/Modal/useFocoAtrapado'
 import { SensorDetail } from '@features/monitoreo/SensorDetail'
 import { CamaraGalpon } from '@features/monitoreo/CamaraGalpon'
+import { MapaTermicoGalpon } from '@features/granjas/propietario/pestanas/ambiente/MapaTermicoGalpon'
 import {
   AYUDA_SALIDA_REPORTADA,
   estaEncendido,
@@ -224,6 +225,8 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
                   />
                 </>
               )}
+
+              <MapaTermicoGalpon key={galpon.id} galpon={galpon} />
 
               {/* Cámara del galpón: solo aparece si el galpón tiene ESP32-CAM. */}
               <CamaraGalpon key={galpon.id} galponId={galpon.id} />
