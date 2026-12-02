@@ -10,6 +10,7 @@ import {
 } from '@shared/ui/icons/icons'
 import { hace } from '@shared/utils/fechas'
 import type { EstadoGalponFlota, FilaFlota } from '../model/flota'
+import { nombreControlador } from '../model/nombreControlador'
 
 const ETIQUETA: Record<EstadoGalponFlota, string> = {
   conectado: 'En línea',
@@ -131,7 +132,7 @@ function DetalleGalpon({
                     <li key={ctrl.id}>
                       <span className="flota-inspector-ctrl-nombre">
                         <IcChip size={14} aria-hidden="true" />
-                        <code>{ctrl.codigo_topic}</code>
+                        <span title={ctrl.codigo_topic}>{nombreControlador(ctrl, fila.galpon.nombre)}</span>
                       </span>
                       <span className="flota-inspector-ctrl-ver">v{ctrl.version_firmware ?? '?'}</span>
                     </li>

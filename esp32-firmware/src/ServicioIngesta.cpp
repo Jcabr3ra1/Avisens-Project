@@ -1,4 +1,5 @@
 #include "ServicioIngesta.h"
+#include <WiFi.h>
 #include <esp_system.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -6,6 +7,7 @@
 #include "config.h"
 #include "ConfigDispositivo.h"
 #include "BufferLecturas.h"
+#include "InventarioSensores.h"
 #include <time.h>
 
 // config.h antiguos no definen estos valores: se usan los de abajo.
@@ -165,23 +167,23 @@ static String armarLecturas(const CicloIngesta &ciclo, int &enviadas) {
   String lecturas;
   enviadas = 0;
   if (ciclo.incluirDht) {
-    lecturas += lecturaJson(CODIGO_SENSOR_TEMP, String(ciclo.temperatura, 1));
-    lecturas += lecturaJson(CODIGO_SENSOR_HUM, String(ciclo.humedad, 1));
+    lecturas += lecturaJson(codigoInventario(SLOT_TEMP, CODIGO_SENSOR_TEMP), String(ciclo.temperatura, 1));
+    lecturas += lecturaJson(codigoInventario(SLOT_HUM, CODIGO_SENSOR_HUM), String(ciclo.humedad, 1));
     enviadas += 2;
   }
 #ifdef DHT2_PIN
   if (ciclo.incluirDht2) {
-    lecturas += lecturaJson(CODIGO_SENSOR_TEMP_2, String(ciclo.temperatura2, 1));
-    lecturas += lecturaJson(CODIGO_SENSOR_HUM_2, String(ciclo.humedad2, 1));
+    lecturas += lecturaJson(codigoInventario(SLOT_TEMP_2, CODIGO_SENSOR_TEMP_2), String(ciclo.temperatura2, 1));
+    lecturas += lecturaJson(codigoInventario(SLOT_HUM_2, CODIGO_SENSOR_HUM_2), String(ciclo.humedad2, 1));
     enviadas += 2;
   }
 #endif
   if (ciclo.incluirAgua) {
-    lecturas += lecturaJson(CODIGO_SENSOR_AGUA, String(ciclo.distanciaAgua, 1));
+    lecturas += lecturaJson(codigoInventario(SLOT_AGUA, CODIGO_SENSOR_AGUA), String(ciclo.distanciaAgua, 1));
     enviadas += 1;
   }
   if (ciclo.incluirGas) {
-    lecturas += lecturaJson(CODIGO_SENSOR_GAS, String(ciclo.gasAdc));
+    lecturas += lecturaJson(codigoInventario(SLOT_GAS, CODIGO_SENSOR_GAS), String(ciclo.gasAdc));
     enviadas += 1;
   }
   if (ciclo.incluirPeso) {

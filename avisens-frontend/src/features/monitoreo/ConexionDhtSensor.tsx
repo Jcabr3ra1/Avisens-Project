@@ -3,10 +3,10 @@ import { actualizarSensor, type Sensor } from '@features/sensores/api/sensores'
 import { mensajeDeError } from '@shared/utils/errores'
 import { GPIO_DHT22 } from './conexionDht'
 
-export function OpcionesGpioDht() {
+export function OpcionesGpioDht({ ocupados = [] }: { ocupados?: string[] }) {
   return <>
     <option value="" disabled>Elige el GPIO de datos</option>
-    {GPIO_DHT22.map(pin => <option key={pin} value={`gpio:${pin}`}>DHT22 · GPIO {pin}</option>)}
+    {GPIO_DHT22.filter(pin => !ocupados.includes(`gpio:${pin}`)).map(pin => <option key={pin} value={`gpio:${pin}`}>DHT22 · GPIO {pin}</option>)}
   </>
 }
 
