@@ -1,4 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { registrarAccesoCrmDenegado } from './accesoCrm'
+import { api } from '@shared/api/client'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar/Sidebar'
 import CampanaNotificaciones from './CampanaNotificaciones'
@@ -227,6 +230,7 @@ function PanelLayout() {
   const toggleSidebar = useCallback(() => setSidebarCollapsed((valor) => !valor), [])
 
   const location = useLocation()
+  const accesosRegistrados = useRef(new Set<string>())
   usePauseOnHidden()
   useCierrePorInactividad(Boolean(getAccessToken()))
   // HU-22: al operario le suena y se le muestra cada alerta nueva de sus galpones.
@@ -249,6 +253,15 @@ function PanelLayout() {
   }, [])
 
   const rol = getRol()
+  useEffect(() => {
+    if (!getAccessToken()) return
+    registrarAccesoCrmDenegado(location.pathname, rol, location.key, accesosRegistrados.current, () => {
+      toast.error('No tienes permisos para consultar los prospectos. Solo el Administrador puede acceder.', { id: `acceso-crm-${location.key}` })
+      // El servidor comprueba el permiso y registra la denegación con la
+      // identidad de la sesión; el cliente no puede redactar eventos arbitrarios.
+      void api.get('/prospectos', { params: { page: 1, limit: 1 } }).catch(() => undefined)
+    })
+  }, [location.pathname, location.key, rol])
 
   // Ruta de inicio según el rol: cada experiencia tiene su propio punto de entrada.
   // Esto evita el bucle infinito cuando un rol intenta acceder a una ruta que no le corresponde.

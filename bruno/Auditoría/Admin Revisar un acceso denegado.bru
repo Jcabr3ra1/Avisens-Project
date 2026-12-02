@@ -1,0 +1,28 @@
+meta {
+  name: [Admin] Revisar un acceso denegado
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/v1/auditoria/{{eventoAuditoriaId}}/revisar
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("marca revisado sin modificar el evento original", function() {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().revisado).to.equal(true);
+  });
+}
+
+docs {
+  Solo Administrador. Define eventoAuditoriaId con el ID de un evento cuya
+  acción sea acceso_denegado. Repetir la petición conserva una sola marca.
+  400: evento no elegible; 404: evento inexistente.
+}

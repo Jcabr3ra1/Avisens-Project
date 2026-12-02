@@ -22,14 +22,15 @@ body:json {
   {
     "nombre_completo": "María López",
     "cedula": "1098765432",
-    "username": "maria.lopez",
-    "password": "UnaClaveInicial123!",
+    "organizacion_nit": "900123456-7",
+    "organizacion_plan": "pro",
     "granja_nombre": "La Esperanza"
   }
 }
 
 docs {
-  Solo Administrador. El usuario es obligatorio y único; el correo de contacto
-  es opcional. Omite email o envía null para crear la cuenta sin contacto.
-  Si el usuario ya existe, responde 409 sin crear otra organización ni granja.
+  Solo Administrador. NIT y plan son obligatorios. El servidor genera el
+  usuario y la contraseña temporal; credenciales_iniciales las devuelve una
+  sola vez al administrador. El correo es opcional.
+  La conversión crea organización, propietario y granja en una transacción.
 }

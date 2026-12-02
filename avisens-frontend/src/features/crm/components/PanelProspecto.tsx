@@ -27,9 +27,10 @@ import { ACCIONES, GRUPOS, type Prioridad } from '../model/bandeja'
 import { esIdentidadWhatsapp, sePuedeLlamar } from '../model/contacto'
 import { iniciales, metros, pesos } from '../model/formato'
 import { PUNTAJE_MAXIMO, type ProspectoVista } from '../model/prospectoVista'
+import { agruparRespuestas, contextoComercial } from '../model/fichaProspecto'
 import ChipTemperatura from './ChipTemperatura'
 
-type PestanaInspector = 'resumen' | 'chatbot' | 'cotizaciones'
+type PestanaInspector = 'resumen' | 'chatbot' | 'cotizaciones' | 'historial'
 
 type Props = {
   prospecto: ProspectoVista | null
@@ -41,6 +42,7 @@ type Props = {
   onAsignar: (asesorId: number) => void
   onConvertir: (detalle: ProspectoDetalle) => void
   onDescartar: (motivo: string) => Promise<boolean>
+  onReactivar: () => Promise<boolean>
   onEliminar: () => void
 }
 
@@ -109,6 +111,7 @@ function PanelProspecto({
   onConvertir,
   onDescartar,
   onEliminar,
+  onReactivar,
 }: Props) {
   useEffect(() => {
     if (!abiertoMovil) return
@@ -164,6 +167,7 @@ function PanelProspecto({
                 onConvertir={onConvertir}
                 onDescartar={onDescartar}
                 onEliminar={onEliminar}
+                onReactivar={onReactivar}
               />
             </motion.div>
           ) : (
@@ -187,11 +191,13 @@ function PanelContenido({
   onConvertir,
   onDescartar,
   onEliminar,
+  onReactivar,
 }: Omit<Props, 'prospecto' | 'prioridad' | 'abiertoMovil' | 'onCerrarMovil'> & {
   prospecto: ProspectoVista
   prioridad: Prioridad
 }) {
   const [pestana, setPestana] = useState<PestanaInspector>('resumen')
+  const [reactivando, setReactivando] = useState(false)
   const [descartando, setDescartando] = useState(false)
   const [motivo, setMotivo] = useState(MOTIVOS_PERDIDA[0])
   const [otroMotivo, setOtroMotivo] = useState('')
@@ -214,6 +220,8 @@ function PanelContenido({
   const asesorDesconocido = prospecto.asesorId !== null && !asesores.some((asesor) => asesor.id === prospecto.asesorId)
   const ubicacion = [prospecto.municipio, prospecto.departamento].filter(Boolean).join(', ')
   const datos: Array<{ icono: ReactNode; etiqueta: string; valor: string }> = []
+  if (detalle?.area_granja_m2) datos.push({ icono: <IcGrid size={16} />, etiqueta: 'Área granja', valor: metros(detalle.area_granja_m2) })
+  if (detalle?.tipo_produccion) datos.push({ icono: <IcBarn size={16} />, etiqueta: 'Producción', valor: detalle.tipo_produccion })
   if (prospecto.granja) datos.push({ icono: <IcBarn size={16} />, etiqueta: 'Granja', valor: prospecto.granja })
   if (ubicacion) datos.push({ icono: <IcPin size={16} />, etiqueta: 'Ubicación', valor: ubicacion })
   if (prospecto.numeroGalpones) datos.push({ icono: <IcHome size={16} />, etiqueta: 'Galpones', valor: String(prospecto.numeroGalpones) })
@@ -280,6 +288,7 @@ function PanelContenido({
             Cotizaciones
             {cotizaciones.lista.length > 0 && <span>{cotizaciones.lista.length}</span>}
           </button>
+          <button type="button" role="tab" aria-selected={pestana === 'historial'} className={`pros-panel-tab${pestana === 'historial' ? ' is-activa' : ''}`} onClick={() => setPestana('historial')}>Historial</button>
         </nav>
       </div>
 
@@ -321,6 +330,23 @@ function PanelContenido({
                 <p className="pros-nota">El chatbot no recogió datos de la granja. Confírmalos en la llamada.</p>
               )}
             </section>
+
+            {detalle && <section className="pros-seccion"><h3>Contexto comercial</h3><div className="pros-datos">{contextoComercial(detalle).map((dato) => <Dato key={dato.etiqueta} icono={<IcChat size={16} />} {...dato} />)}</div></section>}
+            {prospecto.estado === 'abandonado' && (
+              <section className="pros-seccion" aria-label="Punto de abandono">
+                <h3>Conversación abandonada</h3>
+                <p className="pros-nota">{detalle?.pregunta_pendiente ? `Sin responder · ${detalle.pregunta_pendiente.bloque}: ${detalle.pregunta_pendiente.texto}` : 'No hay una pregunta activa guardada para retomar.'}</p>
+                <button type="button" className="pros-boton-suave" disabled={reactivando || !detalle?.pregunta_pendiente} onClick={async () => {
+                  setReactivando(true)
+                  try {
+                    await onReactivar()
+                  } finally {
+                    setReactivando(false)
+                  }
+                }}>{reactivando ? 'Reactivando…' : 'Reactivar conversación'}</button>
+                <p className="pros-nota">Retoma el flujo guardado. Contacta a la persona para que continúe; esta acción no envía un mensaje.</p>
+              </section>
+            )}
 
             {solicitudesAbiertas > 0 && (
               <Link className="pros-soporte" to={`/solicitudes-pqrs?solicitud=${pendientes[0].id}`}>
@@ -406,16 +432,19 @@ function PanelContenido({
                 <p>No hay respuestas registradas del chatbot para este prospecto.</p>
               </div>
             ) : (
-              <ul className="pros-respuestas-lista">
-                {respuestas.map((respuesta, indice) => (
-                  <li key={`${respuesta.codigo_pregunta ?? 'respuesta'}-${indice}`}>
-                    <small>{respuesta.pregunta_texto ?? 'Pregunta'}</small>
-                    <span>{respuesta.respuesta_texto ?? '—'}</span>
-                    {respuesta.puntaje_obtenido ? <b>+{respuesta.puntaje_obtenido}</b> : null}
-                  </li>
-                ))}
-              </ul>
+              <div>{agruparRespuestas(respuestas).map((bloque) => (
+                <section key={bloque.nombre}><h3>Bloque {bloque.nombre}</h3><ul className="pros-respuestas-lista">
+                  {bloque.respuestas.map((respuesta, indice) => <li key={respuesta.id ?? indice}><small>{respuesta.pregunta_texto ?? 'Pregunta'}</small><span>{respuesta.respuesta_texto ?? 'Sin responder'}</span>{respuesta.puntaje_obtenido ? <b>+{respuesta.puntaje_obtenido}</b> : null}</li>)}
+                </ul></section>
+              ))}</div>
             )}
+          </section>
+        )}
+
+        {pestana === 'historial' && (
+          <section className="pros-tab-seccion" aria-label="Historial de interacciones">
+            <h3>Últimas 100 interacciones</h3>
+            {cargandoDetalle ? <p className="pros-nota">Cargando historial…</p> : !detalle?.interacciones?.length ? <p className="pros-nota">Sin interacciones registradas.</p> : <ol className="pros-respuestas-lista">{detalle.interacciones.map((interaccion) => <li key={interaccion.id}><small>{fechaHora.format(new Date(interaccion.fecha_hora))} · {interaccion.tipo ?? 'Interacción'}</small><span>{interaccion.mensaje ?? 'Sin mensaje'}</span></li>)}</ol>}
           </section>
         )}
 

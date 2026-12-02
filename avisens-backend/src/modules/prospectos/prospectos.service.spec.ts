@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ProspectosService } from './prospectos.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UsuariosService } from '../usuarios/usuarios.service';
@@ -15,6 +15,7 @@ describe('ProspectosService', () => {
       count: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     usuario: { findFirst: jest.fn() },
     $transaction: jest.fn(),
@@ -35,6 +36,7 @@ describe('ProspectosService', () => {
     service = module.get<ProspectosService>(ProspectosService);
 
     prisma.$transaction.mockResolvedValue([[], 0]);
+    prisma.prospecto.updateMany.mockResolvedValue({ count: 1 });
   });
 
   describe('listar', () => {
@@ -44,6 +46,7 @@ describe('ProspectosService', () => {
       expect(argsDe(prisma.prospecto.findMany).orderBy).toEqual([
         { puntaje_total: 'desc' },
         { fecha_inicio: 'desc' },
+        { id: 'asc' },
       ]);
     });
 
@@ -78,6 +81,49 @@ describe('ProspectosService', () => {
         estado: 'calificado',
         asesor_asignado_id: null,
       });
+    });
+
+    it('comparte los filtros de fecha y puntaje con el CSV, tratando el puntaje nulo como cero', async () => {
+      const filtros = {
+        page: 1,
+        limit: 20,
+        fecha_desde: '2026-11-01',
+        fecha_hasta: '2026-11-30',
+        puntaje_max: 0,
+      };
+
+      await service.listar(filtros);
+      const whereLista = argsDe(prisma.prospecto.findMany).where;
+      expect(whereLista).toMatchObject({
+        fecha_inicio: {
+          gte: new Date('2026-11-01T00:00:00-05:00'),
+          lt: new Date('2026-12-01T00:00:00-05:00'),
+        },
+        OR: [{ puntaje_total: { lte: 0 } }, { puntaje_total: null }],
+      });
+
+      prisma.prospecto.findMany.mockResolvedValue([]);
+      await service.exportarCsv(filtros);
+      const llamadas = prisma.prospecto.findMany.mock.calls as Array<
+        [{ where: unknown }]
+      >;
+      const whereCsv = llamadas[1]?.[0].where;
+      expect(whereCsv).toEqual(whereLista);
+    });
+
+    it('rechaza rangos de fecha o puntaje invertidos antes de consultar', async () => {
+      await expect(
+        service.listar({
+          page: 1,
+          limit: 20,
+          fecha_desde: '2026-11-30',
+          fecha_hasta: '2026-11-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.listar({ page: 1, limit: 20, puntaje_min: 8, puntaje_max: 2 }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.prospecto.findMany).not.toHaveBeenCalled();
     });
 
     it('sin_asignar en false no filtra por asesor', async () => {
@@ -128,6 +174,53 @@ describe('ProspectosService', () => {
     });
   });
 
+  describe('exportarCsv', () => {
+    it.each([
+      ['=1+1', "'=1+1"],
+      ['+1+1', "'+1+1"],
+      ['-1+1', "'-1+1"],
+      ['@SUM(1)', "'@SUM(1)"],
+      ['  =1+1', "'  =1+1"],
+      ['\t=1+1', "'\t=1+1"],
+      ['\r=1+1', '"\'\r=1+1"'],
+      ['\n=1+1', '"\'\n=1+1"'],
+      ['\ttexto', "'\ttexto"],
+      ['\rtexto', '"\'\rtexto"'],
+      ['\ntexto', '"\'\ntexto"'],
+      ['＝1+1', "'＝1+1"],
+      ['=SUM(1,2)', '"\'=SUM(1,2)"'],
+      ['=HYPERLINK("url")', '"\'=HYPERLINK(""url"")"'],
+    ])('neutraliza el texto externo %j conservando su contenido', async (nombre, celda) => {
+      prisma.prospecto.findMany.mockResolvedValue([{ id: 1, nombre }]);
+
+      const csv = await service.exportarCsv({ page: 1, limit: 20 });
+
+      expect(csv.slice(csv.indexOf('\n') + 1)).toBe(`1,${celda},,,,,,,,,,`);
+    });
+
+    it('conserva números, fechas, vacíos y el escape del texto ordinario', async () => {
+      prisma.prospecto.findMany.mockResolvedValue([{
+        id: 1,
+        nombre: 'Ana',
+        nombre_granja: 'Granja, "Norte"\nColombia',
+        telefono: '+573001234567',
+        municipio: 'Bogotá',
+        canal_origen: 'whatsapp',
+        puntaje_total: -1,
+        clasificacion: 'frio',
+        estado: 'calificado',
+        asesor_asignado_id: null,
+        fecha_inicio: new Date('2026-12-02T05:00:00.000Z'),
+        fecha_finalizacion: null,
+      }]);
+
+      const csv = await service.exportarCsv({ page: 1, limit: 20 });
+
+      expect(csv).toBe('\ufeffid,nombre,nombre_granja,telefono,municipio,canal_origen,puntaje_total,clasificacion,estado,asesor_asignado_id,fecha_inicio,fecha_finalizacion\n'
+        + '1,Ana,"Granja, ""Norte""\nColombia",\'+573001234567,Bogotá,whatsapp,-1,frio,calificado,,2026-12-02T05:00:00.000Z,');
+    });
+  });
+
   describe('obtener', () => {
     it('lanza NotFound cuando no existe', async () => {
       prisma.prospecto.findUnique.mockResolvedValue(null);
@@ -160,6 +253,7 @@ describe('ProspectosService', () => {
     it('lanza NotFound cuando el prospecto no existe', async () => {
       prisma.prospecto.findUnique.mockResolvedValue(null);
       await expect(service.asignar(5, 1)).rejects.toThrow(NotFoundException);
+      expect(prisma.prospecto.updateMany).not.toHaveBeenCalled();
     });
 
     it('rechaza asignar un prospecto que no termino el cuestionario', async () => {
@@ -168,7 +262,7 @@ describe('ProspectosService', () => {
         estado: 'en_proceso',
       });
       await expect(service.asignar(5, 1)).rejects.toThrow(BadRequestException);
-      expect(prisma.prospecto.update).not.toHaveBeenCalled();
+      expect(prisma.prospecto.updateMany).not.toHaveBeenCalled();
     });
 
     it('rechaza un asesor inactivo o inexistente', async () => {
@@ -179,6 +273,7 @@ describe('ProspectosService', () => {
       expect(prisma.usuario.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 99, activo: true } }),
       );
+      expect(prisma.prospecto.updateMany).not.toHaveBeenCalled();
     });
 
     // Un prospecto es alguien que todavia NO es cliente. Un Propietario o un
@@ -198,7 +293,7 @@ describe('ProspectosService', () => {
         await expect(service.asignar(5, 20)).rejects.toThrow(
           /no es administrador/,
         );
-        expect(prisma.prospecto.update).not.toHaveBeenCalled();
+        expect(prisma.prospecto.updateMany).not.toHaveBeenCalled();
       },
     );
 
@@ -216,8 +311,6 @@ describe('ProspectosService', () => {
     it('pide el rol al buscar al asesor, no solo que exista', async () => {
       prisma.prospecto.findUnique.mockResolvedValue(calificado);
       prisma.usuario.findFirst.mockResolvedValue(asesor);
-      prisma.prospecto.update.mockResolvedValue({});
-
       await service.asignar(5, 1);
 
       const args = (
@@ -233,16 +326,41 @@ describe('ProspectosService', () => {
 
       const r = await service.asignar(5, 1);
 
-      expect(argsDe(prisma.prospecto.update)).toEqual({
-        where: { id: 5 },
+      expect(argsDe(prisma.prospecto.updateMany)).toEqual({
+        where: { id: 5, estado: { in: ['calificado', 'asignado'] } },
         data: { asesor_asignado_id: 1, estado: 'asignado' },
       });
       expect(r).toEqual({
         prospecto_id: 5,
+        asesor_asignado_id: 1,
         clasificacion: 'caliente',
         asesor: 'Ana Gomez',
         admin: 'Ana Gomez',
         estado: 'asignado',
+      });
+    });
+
+    it('permite reasignar un prospecto que ya está en rotación', async () => {
+      prisma.prospecto.findUnique.mockResolvedValue({ ...calificado, estado: 'asignado' });
+      prisma.usuario.findFirst.mockResolvedValue({ ...asesor, id: 2 });
+      const resultado = await service.asignar(5, 2);
+
+      expect(argsDe(prisma.prospecto.updateMany)).toEqual({
+        where: { id: 5, estado: { in: ['calificado', 'asignado'] } },
+        data: { asesor_asignado_id: 2, estado: 'asignado' },
+      });
+      expect(resultado.asesor_asignado_id).toBe(2);
+    });
+
+    it('no reabre un prospecto que se cerró durante la reasignación', async () => {
+      prisma.prospecto.findUnique.mockResolvedValue({ ...calificado, estado: 'asignado' });
+      prisma.usuario.findFirst.mockResolvedValue({ ...asesor, id: 2 });
+      prisma.prospecto.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.asignar(5, 2)).rejects.toThrow(ConflictException);
+      expect(argsDe(prisma.prospecto.updateMany).where).toEqual({
+        id: 5,
+        estado: { in: ['calificado', 'asignado'] },
       });
     });
   });

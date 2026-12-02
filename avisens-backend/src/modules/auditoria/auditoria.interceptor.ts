@@ -52,6 +52,9 @@ export class AuditoriaInterceptor implements NestInterceptor {
     const segmentos = req.path.split('/').filter((s) => s && s !== 'v1');
     const entidad = segmentos[0] ?? '';
 
+    // El servicio registra esta revisión dentro de su propia transacción.
+    const revision = req.method === 'POST' && entidad === 'auditoria' &&
+      segmentos.length === 3 && segmentos[2] === 'revisar';
     // HU-40: los servicios también responden 403 (por ejemplo, un recurso de
     // otra organización pedido por su id). Esos intentos, de lectura o de
     // escritura, quedan en la auditoría igual que los que corta el guard.
@@ -62,7 +65,7 @@ export class AuditoriaInterceptor implements NestInterceptor {
       return throwError(() => error);
     });
 
-    if (!accionBase || entidad === 'ingest') {
+    if (!accionBase || entidad === 'ingest' || revision) {
       return next.handle().pipe(registrarDenegado);
     }
 

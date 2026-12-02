@@ -15,7 +15,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
+import { ProspectosAccesoGuard } from './prospectos-acceso.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ROLES } from '../../common/auth/roles';
 import { ProspectosService } from './prospectos.service';
@@ -31,7 +31,7 @@ interface AuthRequest extends Request {
 
 @ApiTags('prospectos')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ProspectosAccesoGuard)
 @Roles(ROLES.ADMINISTRADOR)
 @Controller('prospectos')
 export class ProspectosController {
@@ -96,6 +96,12 @@ export class ProspectosController {
     @Req() req: AuthRequest,
   ) {
     return this.prospectosService.convertir(id, dto, req.user);
+  }
+
+  @Patch(':id/reactivar')
+  @ApiOperation({ summary: 'Retomar un prospecto abandonado desde su última pregunta' })
+  reactivar(@Param('id', ParseIntPipe) id: number) {
+    return this.prospectosService.reactivar(id);
   }
 
   @Patch(':id/cerrar')

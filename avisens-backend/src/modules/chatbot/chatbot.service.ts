@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CotizacionesService } from '../cotizaciones/cotizaciones.service';
 import { InterpreteRespuestaService } from './interprete-respuesta.service';
+import { RotacionAsesoresService } from './rotacion-asesores.service';
 import { IniciarChatDto } from './dto/iniciar-chat.dto';
 import { ResponderChatDto } from './dto/responder-chat.dto';
 import { esIdentidadMeta } from '../../common/contacto/identidad-meta';
@@ -81,6 +82,7 @@ export class ChatbotService {
     private prisma: PrismaService,
     private cotizaciones: CotizacionesService,
     private interprete: InterpreteRespuestaService,
+    private rotacionAsesores: RotacionAsesoresService,
   ) {}
 
   async iniciar(dto: IniciarChatDto) {
@@ -743,16 +745,13 @@ export class ChatbotService {
 
     const dolor = tieneDolor(porCodigo.get('A16'), porCodigo.get('A14'));
 
-    const prospecto = await this.prisma.prospecto.update({
-      where: { id: prospectoId },
-      data: {
+    const { prospecto, cerradoAhora } =
+      await this.rotacionAsesores.cerrarCalificacion(prospectoId, {
         puntaje_total: puntaje,
         clasificacion,
         accion_siguiente: accion,
         senal_caliente: dolor,
-        estado: 'calificado',
         pregunta_actual: FIN,
-        fecha_finalizacion: new Date(),
         ...(decide
           ? {}
           : {
@@ -760,8 +759,7 @@ export class ChatbotService {
                 Date.now() + HORAS_CALLBACK * 60 * 60 * 1000,
               ),
             }),
-      },
-    });
+      });
 
     return {
       sesion_id: prospecto.sesion_id,
@@ -770,10 +768,11 @@ export class ChatbotService {
       progreso: null as number | null,
       total_pasos: null as number | null,
       finalizado: true,
-      puntaje_total: puntaje as number | null,
-      clasificacion: clasificacion as string | null,
-      accion_siguiente: accion as string | null,
-      cotizacion: decide ? await this.generarCotizacion(prospecto.id) : null,
+      puntaje_total: prospecto.puntaje_total,
+      clasificacion: prospecto.clasificacion,
+      accion_siguiente: prospecto.accion_siguiente,
+      cotizacion:
+        cerradoAhora && decide ? await this.generarCotizacion(prospecto.id) : null,
     };
   }
 

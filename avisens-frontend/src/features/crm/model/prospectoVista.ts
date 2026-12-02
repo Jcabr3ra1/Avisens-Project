@@ -17,6 +17,7 @@ export type ProspectoVista = {
   areaGalponM2: number
   puntaje: number
   etapa: EtapaProspecto
+  clasificacion: string | null
   ultimaActividad: string
   telefono: string
   correo?: string
@@ -30,6 +31,8 @@ export type ProspectoVista = {
   senalCaliente: boolean
   contactoDecisor: string
   fechaInicio: string
+  fechaFinalizacion: string | null
+  resultadoCierre: string | null
 }
 
 export const RANGOS_PUNTAJE: Record<EtapaProspecto, string> = {
@@ -77,6 +80,7 @@ export function aProspectoVista(p: Prospecto): ProspectoVista {
     areaGalponM2: p.area_galpon_m2 ?? 0,
     puntaje: p.puntaje_total ?? 0,
     etapa: etapaDe(p),
+    clasificacion: p.clasificacion,
     ultimaActividad: p.ultima_actividad,
     telefono: p.telefono ?? '',
     correo: p.email ?? undefined,
@@ -90,5 +94,7 @@ export function aProspectoVista(p: Prospecto): ProspectoVista {
     senalCaliente: p.senal_caliente,
     contactoDecisor: p.contacto_decisor ?? '',
     fechaInicio: p.fecha_inicio,
+    fechaFinalizacion: p.fecha_finalizacion,
+    resultadoCierre: p.resultado_cierre,
   }
 }

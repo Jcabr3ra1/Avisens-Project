@@ -4,6 +4,7 @@ import Modal from '@shared/ui/Modal/Modal'
 import { IcCheck, IcChevronDown, IcChevronRight, IcClock, IcClose, IcDoc, IcGrid, IcUsers } from '@shared/ui/icons/icons'
 import {
   contarFiltrosActivos,
+  etiquetaRevision,
   extraerCambios,
   hayFiltros,
   periodoActivo,
@@ -14,6 +15,8 @@ import {
   type RegistroAuditoria,
 } from './model/auditoria'
 import { useAuditoria } from './hooks/useAuditoria'
+import { exportarAuditoria } from './api/auditoria'
+import { descargarBlob, nombreConFecha } from '@shared/utils/descargas'
 import EstadoVacio from '@shared/ui/Estados/EstadoVacio'
 import Cargando from '@shared/ui/Estados/Cargando'
 import '@shared/ui/admin/AdminKit.css'
@@ -25,6 +28,7 @@ const ACCIONES_CON_ESTILO = [
   'eliminar', 'delete', 'anular',
   'login', 'logout', 'sesion',
   'consultar', 'leer', 'read',
+  'acceso_denegado',
 ]
 
 function claseDeAccion(accion: string): string {
@@ -38,8 +42,9 @@ const ETIQUETAS_ACCION: Record<string, string> = {
   eliminar: 'Eliminación', delete: 'Eliminación', anular: 'Anulación',
   login: 'Ingreso', logout: 'Salida', sesion: 'Sesión',
   consultar: 'Consulta', leer: 'Consulta', read: 'Consulta',
-  // HU-40: intentos de abrir un módulo que el rol no permite (respuesta 403).
   acceso_denegado: 'Acceso denegado',
+  revisar_seguridad: 'Revisión de seguridad',
+  // HU-40: intentos de abrir un módulo que el rol no permite (respuesta 403).
 }
 
 const ENTIDADES_ETIQUETA: Record<string, string> = {
@@ -56,6 +61,7 @@ const ENTIDADES_ETIQUETA: Record<string, string> = {
   auth: 'Sesión',
   organizaciones: 'Organizaciones',
   prospectos: 'Prospectos',
+  bitacora_auditoria: 'Bitácora de auditoría',
 }
 
 const PERIODOS: Array<{ id: PeriodoRapido; etiqueta: string }> = [
@@ -110,12 +116,27 @@ function aJsonBonito(valor: unknown): string {
 function PanelDetalleAuditoria({
   registro,
   onCerrar,
+  onRevisar,
 }: {
   registro: RegistroAuditoria
   onCerrar: () => void
+  onRevisar: (id: number) => Promise<void>
 }) {
   const [vista, setVista] = useState<'resumen' | 'json'>('resumen')
   const [copiado, setCopiado] = useState(false)
+  const [revisando, setRevisando] = useState(false)
+  const revision = etiquetaRevision(registro)
+
+  async function marcarRevisado() {
+    setRevisando(true)
+    try {
+      await onRevisar(registro.id)
+    } catch {
+      toast.error('No se pudo marcar el evento como revisado.')
+    } finally {
+      setRevisando(false)
+    }
+  }
 
   const tienePayload = registro.datos_antes != null || registro.datos_despues != null
   const cambios = useMemo(
@@ -163,6 +184,22 @@ function PanelDetalleAuditoria({
           <span className="aud-panel-cuando">{hace(registro.fecha_hora)}</span>
         </div>
 
+        {revision && (
+          <div className="aud-panel-estado">
+            <span>Seguridad · {revision}</span>
+            {registro.revisado === false && (
+              <button
+                type="button"
+                className="adm-btn adm-btn--secundario"
+                disabled={revisando}
+                onClick={() => void marcarRevisado()}
+              >
+                {revisando ? 'Guardando…' : 'Marcar como revisado'}
+              </button>
+            )}
+          </div>
+        )}
+
         <dl className="aud-datos">
           <div>
             <dt>Usuario</dt>
@@ -170,6 +207,14 @@ function PanelDetalleAuditoria({
               <strong>{registro.usuario?.nombre_completo ?? 'Sistema o acción anónima'}</strong>
               {registro.usuario?.email && <span className="aud-datos-sub">{registro.usuario.email}</span>}
             </dd>
+          </div>
+          <div>
+            <dt>Rol</dt>
+            <dd>{registro.usuario?.rol.nombre ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>Cliente</dt>
+            <dd>{registro.usuario?.organizacion?.nombre ?? '—'}</dd>
           </div>
           <div>
             <dt>Fecha y hora</dt>
@@ -282,6 +327,7 @@ function AuditoriaPage() {
     cambiarPagina,
     cambiarFiltros,
     limpiarFiltros,
+    revisar,
     recargar,
   } = useAuditoria()
 
@@ -290,6 +336,24 @@ function AuditoriaPage() {
   const rangoMal = !rangoValido(filtros)
   const periodo = periodoActivo(filtros)
   const [detalle, setDetalle] = useState<RegistroAuditoria | null>(null)
+  const [exportando, setExportando] = useState(false)
+
+  async function descargarCsv() {
+    setExportando(true)
+    try {
+      const archivo = await exportarAuditoria(filtros)
+      descargarBlob(archivo, nombreConFecha('auditoria', 'csv'))
+    } catch {
+      toast.error('No se pudo descargar el CSV de auditoría.')
+    } finally {
+      setExportando(false)
+    }
+  }
+
+  async function revisarDetalle(id: number) {
+    await revisar(id)
+    setDetalle((actual) => actual?.id === id ? { ...actual, revisado: true } : actual)
+  }
 
   const desdeIndice = total === 0 ? 0 : (pagina - 1) * porPagina + 1
   const hastaIndice = Math.min(pagina * porPagina, total)
@@ -305,6 +369,14 @@ function AuditoriaPage() {
           <h1 className="aud-titulo">Auditoría</h1>
           <p className="aud-subtitulo">Quién hizo cada cambio, sobre qué y cuándo.</p>
         </div>
+        <button
+          type="button"
+          className="adm-btn adm-btn--secundario"
+          disabled={exportando || rangoMal}
+          onClick={() => void descargarCsv()}
+        >
+          {exportando ? 'Exportando…' : 'Exportar CSV'}
+        </button>
       </header>
 
       <ul className="adm-kpis" aria-label="Resumen de auditoría">
@@ -408,6 +480,36 @@ function AuditoriaPage() {
           </label>
 
           <label className="aud-filtro">
+            <span>Cliente</span>
+            <span className="aud-selector">
+              <select
+                value={filtros.organizacion_id ?? ''}
+                onChange={(evento) => cambiarFiltros({ organizacion_id: Number(evento.target.value) || undefined })}
+              >
+                <option value="">Todos</option>
+                {opciones.organizaciones.map(({ id, nombre }) => (
+                  <option key={id} value={id}>{nombre}</option>
+                ))}
+              </select>
+              <IcChevronDown size={15} aria-hidden="true" />
+            </span>
+          </label>
+
+          <label className="aud-filtro">
+            <span>Rol</span>
+            <span className="aud-selector">
+              <select
+                value={filtros.rol ?? ''}
+                onChange={(evento) => cambiarFiltros({ rol: evento.target.value || undefined })}
+              >
+                <option value="">Todos</option>
+                {opciones.roles.map((rol) => <option key={rol} value={rol}>{rol}</option>)}
+              </select>
+              <IcChevronDown size={15} aria-hidden="true" />
+            </span>
+          </label>
+
+          <label className="aud-filtro">
             <span>Usuario</span>
             <span className="aud-selector">
               <select
@@ -481,6 +583,8 @@ function AuditoriaPage() {
                 <tr>
                   <th scope="col">Fecha</th>
                   <th scope="col">Usuario</th>
+                  <th scope="col">Rol</th>
+                  <th scope="col">Cliente</th>
                   <th scope="col">Acción</th>
                   <th scope="col">Entidad</th>
                   <th scope="col">IP</th>
@@ -491,6 +595,7 @@ function AuditoriaPage() {
                 {registros.map((registro) => {
                   const seleccionada = detalle?.id === registro.id
                   const fecha = new Date(registro.fecha_hora)
+                  const revision = etiquetaRevision(registro)
                   return (
                     <tr
                       key={registro.id}
@@ -516,10 +621,15 @@ function AuditoriaPage() {
                           <span>{registro.usuario?.email ?? 'Sin correo'}</span>
                         </span>
                       </td>
+                      <td>{registro.usuario?.rol.nombre ?? '—'}</td>
+                      <td>{registro.usuario?.organizacion?.nombre ?? '—'}</td>
                       <td>
-                        <span className={`aud-accion aud-accion--${claseDeAccion(registro.accion)}`}>
-                          <span className="aud-accion-punto" aria-hidden="true" />
-                          {etiquetaAccion(registro.accion)}
+                        <span className="aud-celda-texto">
+                          <span className={`aud-accion aud-accion--${claseDeAccion(registro.accion)}`}>
+                            <span className="aud-accion-punto" aria-hidden="true" />
+                            {etiquetaAccion(registro.accion)}
+                          </span>
+                          {revision && <span>Seguridad · {revision}</span>}
                         </span>
                       </td>
                       <td>
@@ -560,8 +670,9 @@ function AuditoriaPage() {
       {detalle && (
         <PanelDetalleAuditoria
           key={detalle.id}
-          registro={detalle}
+          registro={registros.find((registro) => registro.id === detalle.id) ?? detalle}
           onCerrar={() => setDetalle(null)}
+          onRevisar={revisarDetalle}
         />
       )}
     </div>

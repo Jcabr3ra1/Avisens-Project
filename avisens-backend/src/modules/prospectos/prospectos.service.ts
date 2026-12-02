@@ -7,8 +7,12 @@ import {
 import { Prisma, type EstadoProspecto } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { paginate } from '../../common/pagination/paginate';
+import { neutralizarFormulaCsv } from '../../common/security/formula-csv';
 import { ROLES } from '../../common/auth/roles';
-import * as bcrypt from 'bcrypt';
+import {
+  conReintentoUsername,
+  prepararCredencialesIniciales,
+} from '../../common/auth/credenciales-iniciales';
 import type { Solicitante } from '../../common/auth/acceso';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { ConvertirProspectoDto } from './dto/convertir-prospecto.dto';
@@ -53,20 +57,46 @@ export class ProspectosService {
     private usuarios: UsuariosService,
   ) {}
 
-  async listar(dto: ListarProspectosDto) {
-    const { page, limit, clasificacion, estado, sin_asignar } = dto;
-
-    const where: Prisma.ProspectoWhereInput = {
+  private filtrosDeListado(dto: ListarProspectosDto): Prisma.ProspectoWhereInput {
+    const { clasificacion, estado, incluir_todos_estados, sin_asignar, fecha_desde, fecha_hasta, puntaje_min, puntaje_max } = dto;
+    if (fecha_desde && fecha_hasta && fecha_desde > fecha_hasta) {
+      throw new BadRequestException('La fecha desde debe ser anterior o igual a la fecha hasta');
+    }
+    if (puntaje_min !== undefined && puntaje_max !== undefined && puntaje_min > puntaje_max) {
+      throw new BadRequestException('El puntaje mínimo debe ser menor o igual al máximo');
+    }
+    return {
       ...(clasificacion ? { clasificacion } : {}),
-      estado: estado ?? { notIn: ESTADOS_SIN_TERMINAR },
+      ...(estado ? { estado } : incluir_todos_estados ? {} : { estado: { notIn: ESTADOS_SIN_TERMINAR } }),
       ...(sin_asignar ? { asesor_asignado_id: null } : {}),
+      ...(fecha_desde || fecha_hasta ? {
+        fecha_inicio: {
+          ...(fecha_desde ? { gte: new Date(`${fecha_desde}T00:00:00-05:00`) } : {}),
+          ...(fecha_hasta ? { lt: new Date(new Date(`${fecha_hasta}T00:00:00-05:00`).getTime() + 86_400_000) } : {}),
+        },
+      } : {}),
+      ...(puntaje_min !== undefined || puntaje_max !== undefined ? {
+        // La bandeja presenta un puntaje aún no calculado como cero.
+        OR: [
+          { puntaje_total: {
+            ...(puntaje_min !== undefined ? { gte: puntaje_min } : {}),
+            ...(puntaje_max !== undefined ? { lte: puntaje_max } : {}),
+          } },
+          ...((puntaje_min ?? 0) === 0 ? [{ puntaje_total: null }] : []),
+        ],
+      } : {}),
     };
+  }
+
+  async listar(dto: ListarProspectosDto) {
+    const { page, limit } = dto;
+    const where = this.filtrosDeListado(dto);
 
     const [data, total] = await this.prisma.$transaction([
       this.prisma.prospecto.findMany({
         where,
         select: PROSPECTO_LISTA,
-        orderBy: [{ puntaje_total: 'desc' }, { fecha_inicio: 'desc' }],
+        orderBy: [{ puntaje_total: 'desc' }, { fecha_inicio: 'desc' }, { id: 'asc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -84,18 +114,59 @@ export class ProspectosService {
         respuestas: {
           orderBy: { id: 'asc' },
           select: {
+            id: true,
+            bloque: true,
+            fecha_respuesta: true,
             codigo_pregunta: true,
             pregunta_texto: true,
             respuesta_texto: true,
             puntaje_obtenido: true,
           },
         },
+        interacciones: {
+          orderBy: { fecha_hora: 'desc' },
+          take: 100,
+          select: { id: true, tipo: true, mensaje: true, fecha_hora: true },
+        },
         asesor: { select: { id: true, nombre_completo: true, email: true } },
       },
     });
     if (!prospecto) throw new NotFoundException('Prospecto no encontrado');
 
-    return prospecto;
+    // La pregunta guardada es el punto real del flujo: no inferimos pendientes
+    // del catálogo completo, que contiene ramas que pueden haberse saltado.
+    const codigo = prospecto.estado === 'abandonado'
+      ? prospecto.ultima_pregunta
+      : prospecto.estado === 'en_proceso' ? prospecto.pregunta_actual : null;
+    const pregunta_pendiente = codigo && codigo !== 'FIN'
+      ? await this.prisma.preguntaChatbot.findFirst({
+          where: { codigo, activa: true },
+          select: { codigo: true, bloque: true, texto: true },
+        })
+      : null;
+    return { ...prospecto, pregunta_pendiente };
+  }
+
+  async reactivar(id: number) {
+    const prospecto = await this.prisma.prospecto.findUnique({
+      where: { id },
+      select: { estado: true, ultima_pregunta: true },
+    });
+    if (!prospecto) throw new NotFoundException('Prospecto no encontrado');
+    if (prospecto.estado !== 'abandonado') {
+      throw new BadRequestException('Solo se puede reactivar un prospecto abandonado');
+    }
+    const codigo = prospecto.ultima_pregunta;
+    const pregunta = codigo && codigo !== 'FIN'
+      ? await this.prisma.preguntaChatbot.findFirst({ where: { codigo, activa: true }, select: { codigo: true } })
+      : null;
+    if (!pregunta) throw new BadRequestException('No hay una pregunta activa desde la que retomar el flujo');
+    const actualizado = await this.prisma.prospecto.updateMany({
+      where: { id, estado: 'abandonado', ultima_pregunta: codigo },
+      data: { estado: 'en_proceso', pregunta_actual: codigo, fecha_finalizacion: null },
+    });
+    if (!actualizado.count) throw new ConflictException('El prospecto cambió; actualiza la ficha antes de reactivarlo');
+    return this.obtener(id);
   }
 
   async eliminar(id: number, confirmacion: string) {
@@ -149,9 +220,9 @@ export class ProspectosService {
     });
     if (!prospecto) throw new NotFoundException('Prospecto no encontrado');
 
-    if (prospecto.estado !== 'calificado') {
+    if (prospecto.estado !== 'calificado' && prospecto.estado !== 'asignado') {
       throw new BadRequestException(
-        'Solo se pueden asignar prospectos ya calificados',
+        'Solo se pueden asignar prospectos calificados o ya asignados',
       );
     }
 
@@ -177,13 +248,22 @@ export class ProspectosService {
       );
     }
 
-    await this.prisma.prospecto.update({
-      where: { id },
+    // La conversión bloquea y cierra el prospecto dentro de una transacción.
+    // Condicionar la escritura evita que una reasignación que leyó el estado
+    // antes del cierre vuelva a abrirlo después.
+    const actualizacion = await this.prisma.prospecto.updateMany({
+      where: { id, estado: { in: ['calificado', 'asignado'] } },
       data: { asesor_asignado_id: asesorId, estado: 'asignado' },
     });
+    if (actualizacion.count !== 1) {
+      throw new ConflictException(
+        'El prospecto cambió de estado y ya no se puede asignar',
+      );
+    }
 
     return {
       prospecto_id: id,
+      asesor_asignado_id: asesorId,
       clasificacion: prospecto.clasificacion,
       admin: admin.nombre_completo,
       asesor: admin.nombre_completo,
@@ -192,15 +272,7 @@ export class ProspectosService {
   }
 
   async exportarCsv(dto: ListarProspectosDto) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { page: _page, limit: _limit, ...filtros } = dto;
-    const where: Prisma.ProspectoWhereInput = {
-      ...(filtros.clasificacion
-        ? { clasificacion: filtros.clasificacion }
-        : {}),
-      estado: filtros.estado ?? { notIn: ESTADOS_SIN_TERMINAR },
-      ...(filtros.sin_asignar ? { asesor_asignado_id: null } : {}),
-    };
+    const where = this.filtrosDeListado(dto);
 
     const filas = await this.prisma.prospecto.findMany({
       where,
@@ -227,7 +299,8 @@ export class ProspectosService {
       if (valor == null) return '';
       // eslint-disable-next-line @typescript-eslint/no-base-to-string
       const texto = valor instanceof Date ? valor.toISOString() : String(valor);
-      return /[",\n;]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+      const seguro = typeof valor === 'string' ? neutralizarFormulaCsv(texto) : texto;
+      return /[",\r\n;]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
     };
 
     // BOM inicial para que Excel respete los acentos al abrir el archivo.
@@ -327,53 +400,66 @@ export class ProspectosService {
     }
 
     // Fuera de la transaccion: cuesta unos 100 ms y no toca la base.
-    const password_hash = await bcrypt.hash(dto.password, 12);
+    const credenciales = await prepararCredencialesIniciales();
 
-    return this.prisma.$transaction(async (tx) => {
-      const usuario = await this.usuarios.altaDeUsuario(
-        tx,
-        {
-          nombre_completo: dto.nombre_completo,
-          cedula: dto.cedula,
-          username: dto.username,
-          email: dto.email,
-          telefono: dto.telefono,
-          password: dto.password,
-          rol_id: rolPropietario.id,
-          organizacion_nombre: dto.organizacion_nombre,
-        },
-        solicitante,
-        password_hash,
-      );
+    return conReintentoUsername(() =>
+      this.prisma.$transaction(async (tx) => {
+        // Otra conversión pudo cerrar el prospecto después de la lectura
+        // inicial. El bloqueo se conserva hasta confirmar o revertir el alta.
+        const [bloqueado] = await tx.$queryRaw<Array<{ estado: EstadoProspecto }>>`
+          SELECT estado FROM prospectos WHERE id = ${id} FOR UPDATE
+        `;
+        if (!bloqueado) throw new NotFoundException('Prospecto no encontrado');
+        if (bloqueado.estado === 'cerrado') {
+          throw new BadRequestException('Este prospecto ya esta cerrado');
+        }
 
-      // La granja va DESPUES del usuario y con el `organizacion_id` de ese
-      // mismo usuario: la llave foranea es compuesta —(propietario_id,
-      // organizacion_id) contra Usuario(id, organizacion_id)— y con cualquier
-      // otra organizacion revienta.
-      //
-      // No se le pone `area_total_m2`: el cuestionario recogia el area de UN
-      // galpon, no la de la granja, y desde el recorte ya ni eso.
-      await tx.granja.create({
-        data: {
-          propietario_id: usuario.id,
-          organizacion_id: usuario.organizacion_id!,
-          nombre: dto.granja_nombre,
-          municipio: dto.granja_municipio,
-        },
-      });
+        const { credenciales_iniciales, ...usuario } =
+          await this.usuarios.altaDeUsuario(
+            tx,
+            {
+              nombre_completo: dto.nombre_completo,
+              cedula: dto.cedula,
+              email: dto.email,
+              telefono: dto.telefono,
+              rol_id: rolPropietario.id,
+              organizacion_nombre: dto.organizacion_nombre,
+              organizacion_nit: dto.organizacion_nit,
+              organizacion_plan: dto.organizacion_plan,
+            },
+            solicitante,
+            credenciales,
+          );
 
-      const cerrado = await tx.prospecto.update({
-        where: { id },
-        data: {
-          estado: 'cerrado',
-          resultado_cierre: 'ganado',
-          usuario_convertido_id: usuario.id,
-          fecha_finalizacion: new Date(),
-        },
-        select: { id: true, estado: true, resultado_cierre: true },
-      });
+        // La granja va DESPUES del usuario y con el `organizacion_id` de ese
+        // mismo usuario: la llave foranea es compuesta —(propietario_id,
+        // organizacion_id) contra Usuario(id, organizacion_id)— y con cualquier
+        // otra organizacion revienta.
+        //
+        // No se le pone `area_total_m2`: el cuestionario recogia el area de UN
+        // galpon, no la de la granja, y desde el recorte ya ni eso.
+        await tx.granja.create({
+          data: {
+            propietario_id: usuario.id,
+            organizacion_id: usuario.organizacion_id!,
+            nombre: dto.granja_nombre,
+            municipio: dto.granja_municipio,
+          },
+        });
 
-      return { prospecto: cerrado, usuario };
-    });
+        const cerrado = await tx.prospecto.update({
+          where: { id },
+          data: {
+            estado: 'cerrado',
+            resultado_cierre: 'ganado',
+            usuario_convertido_id: usuario.id,
+            fecha_finalizacion: new Date(),
+          },
+          select: { id: true, estado: true, resultado_cierre: true },
+        });
+
+        return { prospecto: cerrado, usuario, credenciales_iniciales };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }),
+    );
   }
 }

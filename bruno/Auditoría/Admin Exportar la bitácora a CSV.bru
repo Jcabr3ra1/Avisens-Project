@@ -1,0 +1,35 @@
+meta {
+  name: [Admin] Exportar la bitácora a CSV
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v1/auditoria/exportar?accion=acceso_denegado&rol=Operario
+  body: none
+  auth: bearer
+}
+
+params:query {
+  accion: acceso_denegado
+  rol: Operario
+  ~organizacion_id: 1
+  ~desde: 2026-12-01
+  ~hasta: 2026-12-02
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("exporta CSV", function() {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getHeader("content-type")).to.include("text/csv");
+  });
+}
+
+docs {
+  Solo Administrador. Exporta todos los registros que coinciden con los filtros.
+  No aplica la paginación del listado.
+}

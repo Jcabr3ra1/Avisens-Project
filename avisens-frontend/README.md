@@ -2,9 +2,9 @@
 
 Interfaz web del sistema AVISENS. Panel de control para monitoreo de sensores IoT, alertas, granjas, inventario y finanzas.
 
-> **Estado:** En desarrollo — Fase 1 (datos mock, sin backend conectado).
+> **Estado:** Aplicación activa conectada al backend NestJS; incluye pruebas con Vitest.
 
-> 📖 **¿Nuevo en el proyecto?** Lee la [**Guía del proyecto (GUIA.md)**](./docs/GUIA.md): explica a fondo qué se ha hecho, por qué está hecho así, cómo funcionan las rutas y cómo continuar.
+> 📖 **¿Nuevo en el proyecto?** Empieza por el [README principal](../README.md) y revisa las rutas en `src/app/routes.tsx`.
 
 ---
 
@@ -24,7 +24,7 @@ Interfaz web del sistema AVISENS. Panel de control para monitoreo de sensores Io
 > ⚠️ Este proyecto usa **npm**. El lockfile válido es `package-lock.json`. No uses pnpm ni yarn para no generar lockfiles cruzados.
 
 ```bash
-npm install       # instalar dependencias
+npm ci            # instalar las versiones del lockfile
 npm run dev       # servidor de desarrollo en http://localhost:5173
 ```
 
@@ -34,10 +34,10 @@ npm run dev       # servidor de desarrollo en http://localhost:5173
 npm run build     # tsc -b && vite build (compilar para producción)
 npm run lint      # ESLint
 npm run preview   # previsualizar el build de producción
-npx tsc --noEmit  # type-check sin compilar (correr antes de cada commit)
+npm test          # suite de pruebas Vitest
 ```
 
-No hay tests configurados todavía.
+CI ejecuta `npm test` y `npm run build` en cada Pull Request.
 
 ---
 
@@ -126,27 +126,14 @@ Configurados en `vite.config.ts` y `tsconfig.app.json`. **Usar siempre aliases**
 
 ## Módulos
 
-| Ruta          | Descripción                              | Estado          |
-|---------------|------------------------------------------|-----------------|
-| `/`           | Landing pública                          | ✅ Implementado |
-| `/login`      | Autenticación                            | ✅ Implementado |
-| `/dashboard`  | Panel principal con resumen del sistema  | ✅ Implementado |
-| `/granjas`    | Gestión de granjas y galpones            | 🚧 Placeholder  |
-| `/monitoreo`  | Datos en tiempo real de sensores         | 🚧 Placeholder  |
-| `/alertas`    | Alertas y notificaciones                 | 🚧 Placeholder  |
-| `/inventario` | Stock de insumos                         | 🚧 Placeholder  |
-| `/finanzas`   | Ingresos y egresos                       | 🚧 Placeholder  |
-| `/usuarios`   | Gestión de roles y permisos              | 🚧 Placeholder  |
-| `/bitacora`   | Registro de actividad                    | 🚧 Placeholder  |
-| `/crm`        | Gestión de clientes                      | 🚧 Placeholder  |
+Las rutas y sus permisos se mantienen en `src/app/routes.tsx`. Cada área de
+negocio vive en `src/features/`; revisa sus páginas y clientes API para conocer
+su estado actual.
 
-> Los módulos en 🚧 son páginas placeholder listas para implementarse siguiendo la estructura de feature descrita arriba.
+## Datos y API
 
----
-
-## Datos
-
-Actualmente todo es **mock data hardcodeada** dentro de los componentes (Fase 1). Cuando haya backend:
-
-- Los servicios de cada feature irán en `features/[nombre]/services/`.
-- La configuración del cliente HTTP irá en `shared/services/`.
+El cliente HTTP compartido está en `src/shared/api/`; las funciones de cada
+feature se organizan en `src/features/[nombre]/api/`. El CRM y la bitácora de
+auditoría consultan el backend y mantienen sus transformaciones de vista y
+filtros en carpetas `model/`. Algunos componentes conservan datos de ejemplo
+para vistas que aún no consultan una API.

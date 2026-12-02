@@ -37,7 +37,7 @@ export type ItemAtencionAdmin = {
   titulo: string
   detalle: string
   fecha: string
-  ruta: '/alertas' | '/crm' | '/usuarios'
+  ruta: '/alertas' | '/crm' | '/recuperaciones-password'
   prioridad: number
 }
 
@@ -85,7 +85,7 @@ export function calcularAtencionAdmin(datos: AtencionAdminData): ResumenAtencion
       titulo: `Recuperar acceso de ${recuperacion.usuario.nombre_completo}`,
       detalle: recuperacion.usuario.username,
       fecha: recuperacion.fecha_creacion,
-      ruta: '/usuarios' as const,
+      ruta: '/recuperaciones-password' as const,
       prioridad: 2,
     })),
   ]

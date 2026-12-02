@@ -9,6 +9,7 @@ import request from 'supertest';
 import type { Server } from 'node:http';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { ProspectosController } from './prospectos.controller';
 import { ProspectosService } from './prospectos.service';
 
@@ -21,6 +22,7 @@ describe('DELETE /prospectos/:id', () => {
       controllers: [ProspectosController],
       providers: [
         { provide: ProspectosService, useValue: service },
+        { provide: AuditoriaService, useValue: { registrar: jest.fn() } },
         RolesGuard,
       ],
     })

@@ -115,6 +115,11 @@ describe('AuditoriaInterceptor', () => {
     expect(registrar).not.toHaveBeenCalled();
   });
 
+  it('deja el registro de una revisión de seguridad a su servicio', async () => {
+    await run({ method: 'POST', path: '/v1/auditoria/9/revisar', headers: {} });
+    expect(registrar).not.toHaveBeenCalled();
+  });
+
   it('NO audita la ingesta de sensores (demasiado ruido)', async () => {
     await run({ method: 'POST', path: '/ingest', body: {}, headers: {} });
     expect(registrar).not.toHaveBeenCalled();
