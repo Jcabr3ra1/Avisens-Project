@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useRefetchOnFocus } from '@shared/hooks/useRefetchOnFocus'
 import { semanaDeVida } from '@shared/utils/fechas'
 import RiesgoCalorResumen from '@features/dashboard/components/RiesgoCalorResumen'
+import { MapaTermicoGalpon } from '@features/granjas/propietario/pestanas/ambiente/MapaTermicoGalpon'
 import SinGalponesAsignados from '@shared/ui/Estados/SinGalponesAsignados'
 import BannerSaludo from '@shared/ui/BannerSaludo/BannerSaludo'
 import { saludoSegunHora } from '@shared/ui/BannerSaludo/saludo'
@@ -375,6 +376,13 @@ function OperarioPage() {
                 </li>
               ))}
             </ul>
+          )}
+
+          {inicio.galponMonitoreo && (
+            <MapaTermicoGalpon
+              key={inicio.galponMonitoreo.id}
+              galpon={inicio.galponMonitoreo}
+            />
           )}
 
           {dashboard.galponId !== null && (

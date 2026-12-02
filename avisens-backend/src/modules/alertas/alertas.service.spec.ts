@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AlertasService } from './alertas.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { EstadoAlerta } from '@prisma/client';
+import { EstadoAlerta, Prisma } from '@prisma/client';
 import { ROLES } from '../../common/auth/roles';
 import type { Solicitante } from '../../common/auth/acceso';
 
@@ -11,8 +11,8 @@ describe('AlertasService', () => {
 
   const prisma = {
     galpon: { findFirst: jest.fn(), findUnique: jest.fn() },
-    lote: { findUnique: jest.fn() },
-    sensor: { findUnique: jest.fn() },
+    lote: { findUnique: jest.fn(), findFirst: jest.fn() },
+    sensor: { findUnique: jest.fn(), findMany: jest.fn() },
     umbralAmbiental: { findFirst: jest.fn() },
     medicion: { findMany: jest.fn() },
     registroMortalidad: { findMany: jest.fn() },
@@ -27,8 +27,10 @@ describe('AlertasService', () => {
       count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       delete: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     $transaction: jest.fn(),
   };
 
@@ -1046,6 +1048,128 @@ describe('AlertasService', () => {
         service.obtenerPorLote(9, propietario, paginacion),
       ).rejects.toThrow(ForbiddenException);
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('revisarSensoresSinDatos', () => {
+    const ahora = new Date('2026-11-30T12:00:00.000Z');
+    const haceSegundos = (s: number) => new Date(ahora.getTime() - s * 1000);
+    const sensorBase = {
+      id: 1,
+      tipo: 'temperatura',
+      canal: 'gpio:26',
+      galpon_id: 1,
+      galpon: { nombre: 'Galpón 1', granja: { propietario_id: 5 } },
+    };
+
+    beforeEach(() => {
+      prisma.sensor.findMany.mockResolvedValue([sensorBase]);
+      prisma.alerta.findFirst.mockResolvedValue(null);
+      prisma.alerta.create.mockResolvedValue({ id: 50, mensaje: 'sin datos' });
+      prisma.alerta.updateMany.mockResolvedValue({ count: 0 });
+      prisma.lote.findFirst.mockResolvedValue({ id: 7 });
+      prisma.usuarioGalpon.findMany.mockResolvedValue([]);
+      prisma.notificacion.createMany.mockResolvedValue({ count: 0 });
+    });
+
+    it('abre una alerta automática cuando la última medición pasó el umbral', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        { sensor_id: 1, fecha_hora: haceSegundos(100) },
+      ]);
+      const r = await service.revisarSensoresSinDatos(45, ahora);
+      expect(r).toEqual({ revisados: 1, sin_datos: 1, cerradas: 0 });
+      expect(prisma.alerta.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            sensor_id: 1,
+            tipo: 'sensor_sin_datos',
+            origen: 'automatica',
+            criticidad: 'media',
+            valor_detectado: 100,
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('no duplica: si ya hay una abierta solo actualiza los segundos', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        { sensor_id: 1, fecha_hora: haceSegundos(100) },
+      ]);
+      prisma.alerta.findFirst.mockResolvedValue({ id: 9 });
+      await service.revisarSensoresSinDatos(45, ahora);
+      expect(prisma.alerta.create).not.toHaveBeenCalled();
+      expect(prisma.alerta.update).toHaveBeenCalledWith({
+        where: { id: 9 },
+        data: { valor_detectado: 100 },
+      });
+    });
+
+    it('no abre alerta si el sensor reportó dentro del umbral y cierra las abiertas', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        { sensor_id: 1, fecha_hora: haceSegundos(10) },
+      ]);
+      const r = await service.revisarSensoresSinDatos(45, ahora);
+      expect(r.sin_datos).toBe(0);
+      expect(prisma.alerta.create).not.toHaveBeenCalled();
+      expect(prisma.alerta.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ tipo: 'sensor_sin_datos' }) as unknown,
+        }),
+      );
+    });
+
+    it('ignora un sensor que nunca ha medido', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ sensor_id: 1, fecha_hora: null }]);
+      const r = await service.revisarSensoresSinDatos(45, ahora);
+      expect(r.sin_datos).toBe(0);
+      expect(prisma.alerta.create).not.toHaveBeenCalled();
+    });
+
+    it('no falla si el sensor ya tiene otra alerta automática abierta (índice único)', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        { sensor_id: 1, fecha_hora: haceSegundos(100) },
+      ]);
+      prisma.alerta.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        service.revisarSensoresSinDatos(45, ahora),
+      ).resolves.toEqual({ revisados: 1, sin_datos: 1, cerradas: 0 });
+      expect(prisma.notificacion.createMany).not.toHaveBeenCalled();
+    });
+
+    it('evaluarLectura cierra la alerta de sin datos antes de abrir la de rango', async () => {
+      prisma.sensor.findUnique.mockResolvedValue({
+        id: 1,
+        tipo: 'temperatura',
+        galpon_id: 1,
+        galpon: {
+          nombre: 'Galpón 1',
+          granja: { propietario_id: 5 },
+          lotes: [],
+        },
+      });
+      prisma.umbralAmbiental.findFirst.mockResolvedValue({
+        valor_minimo: 20,
+        valor_maximo: 26,
+        criticidad: 'alta',
+      });
+      prisma.alerta.create.mockResolvedValue({ id: 2, mensaje: 'fuera de rango' });
+      await service.evaluarLectura(1, 40, ahora);
+      expect(prisma.alerta.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            sensor_id: 1,
+            tipo: 'sensor_sin_datos',
+          }) as unknown,
+        }),
+      );
+      expect(
+        prisma.alerta.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.alerta.create.mock.invocationCallOrder[0]);
     });
   });
 });

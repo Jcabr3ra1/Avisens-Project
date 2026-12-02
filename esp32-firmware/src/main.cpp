@@ -17,6 +17,7 @@
 #include "Persiana.h"
 #include "ConexionWiFi.h"
 #include "ServicioIngesta.h"
+#include "InventarioSensores.h"
 #include "ConfigDispositivo.h"
 #include "PortalWeb.h"
 #include "ControlRemoto.h"
@@ -266,6 +267,56 @@ bool detectarGradienteTermico(float temperatura, unsigned long ahora)
   return false;
 }
 
+// Vinculacion por USB desde la web («Configurar equipo»): llega «AVISENS_TOKEN:<token>».
+// Devuelve true si la linea era ese comando (ya respondido). El token se guarda en la
+// NVS y el equipo se reinicia para cargarlo. El token NUNCA se imprime, ni al fallar.
+// Solo acepta el token de produccion: AVISENS_TOKEN_LOCAL se rechaza como en integracion.
+static bool procesarTokenUsb(const String &linea)
+{
+  static const char PREFIJO[] = "AVISENS_TOKEN:";
+  static const char PREFIJO_LOCAL[] = "AVISENS_TOKEN_LOCAL:";
+
+  if (linea.startsWith(PREFIJO_LOCAL))
+  {
+    Serial.println("[Provision] ERROR: Vincula desde la web de Avisens desplegada");
+    return true;
+  }
+  if (!linea.startsWith(PREFIJO))
+    return false;
+
+  const String token = linea.substring(sizeof(PREFIJO) - 1);
+  const size_t longitud = token.length();
+  bool valido = longitud >= 16 && longitud < 128;
+  for (size_t i = 0; valido && i < longitud; i++)
+  {
+    const char c = token[i];
+    if (c <= ' ' || c > '~')
+      valido = false;
+  }
+  if (!valido)
+  {
+    Serial.println("[Provision] ERROR: Formato de token invalido");
+    return true;
+  }
+
+  if (configDispositivo().token == token)
+  {
+    Serial.println("[Provision] TOKEN_OK");
+    return true;
+  }
+  if (!guardarTokenDispositivo(token))
+  {
+    Serial.println("[Provision] ERROR: No se pudo guardar el token en el ESP32");
+    return true;
+  }
+
+  Serial.println("[Provision] TOKEN_OK");
+  Serial.flush();
+  delay(500);
+  ESP.restart();
+  return true;
+}
+
 void tareaGalpon(void *pvParameters)
 {
   esp_task_wdt_add(NULL);
@@ -284,6 +335,9 @@ void tareaGalpon(void *pvParameters)
     {
       String cmd = Serial.readStringUntil('\n');
       cmd.trim();
+      // El token distingue mayusculas: se atiende ANTES de pasar el comando a mayusculas.
+      if (procesarTokenUsb(cmd))
+        continue;
       cmd.toUpperCase();
 
       if (cmd == "REARME" || cmd == "RESET")
@@ -659,6 +713,8 @@ void tareaWiFi(void *pvParameters)
 
       static RespuestaIngesta respuesta;
       reportarEnvioPortal(enviarLecturaConReintentos(ciclo, generarIdLote(), respuesta));
+      // Declara los sensores al backend (inventario) cuando hay hora y token.
+      actualizarInventario(ciclo);
       if (respuesta.contratoValido)
       {
         cantidadSinConfirmar = 0;
@@ -683,7 +739,17 @@ void setup()
   Serial.println("================================");
 
   // Watchdog Timer
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  {
+    esp_task_wdt_config_t wdtCfg = {};
+    wdtCfg.timeout_ms = WDT_TIMEOUT_S * 1000;
+    wdtCfg.idle_core_mask = 0;
+    wdtCfg.trigger_panic = true;
+    esp_task_wdt_reconfigure(&wdtCfg);
+  }
+#else
   esp_task_wdt_init(WDT_TIMEOUT_S, true);
+#endif
   Serial.printf("[WDT] Configurado a %d segundos.\n", WDT_TIMEOUT_S);
 
   //  Inicialización de Módulos

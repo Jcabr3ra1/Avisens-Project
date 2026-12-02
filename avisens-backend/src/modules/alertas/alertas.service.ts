@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AlertasEscalamientoService } from './alertas-escalamiento.service';
 import { PushService } from '../notificaciones/push.service';
 import { CreateAlertasDto } from './dto/create-alertas.dto';
 import { UpdateAlertasDto } from './dto/update-alertas.dto';
@@ -55,6 +56,9 @@ const NOMBRE_VARIABLE: Record<VariableAlertable, string> = {
   luminosidad: 'Luz',
 };
 
+/** Tipo de la alerta que avisa que un sensor activo dejó de enviar datos. */
+export const TIPO_ALERTA_SENSOR_SIN_DATOS = 'sensor_sin_datos';
+
 const ALERTA_SELECT = {
   id: true,
   galpon_id: true,
@@ -99,8 +103,6 @@ const ALERTA_SELECT = {
       id: true,
       codigo: true,
       tipo: true,
-      // HU-22: la zona del galpón donde está el sensor.
-      zona: { select: { id: true, nombre: true } },
     },
   },
   responsable: {
@@ -124,6 +126,7 @@ export class AlertasService {
   constructor(
     private prisma: PrismaService,
     @Optional() private push?: PushService,
+    @Optional() private escalamientoService?: AlertasEscalamientoService,
   ) {}
 
   async evaluarLectura(sensorId: number, valor: number, fecha = new Date()) {
@@ -185,6 +188,22 @@ export class AlertasService {
       return null;
     }
 
+    // La lectura confirma que el sensor volvió a reportar: cierra el aviso de
+    // desconexión antes de crear o actualizar su alerta ambiental.
+    await this.prisma.alerta.updateMany({
+      where: {
+        sensor_id: sensor.id,
+        tipo: TIPO_ALERTA_SENSOR_SIN_DATOS,
+        origen: 'automatica',
+        estado: { in: ['abierta', 'en_proceso'] },
+      },
+      data: {
+        estado: 'cerrada',
+        fecha_cierre: new Date(),
+        accion_correctiva: 'El sensor volvió a reportar.',
+      },
+    });
+
     const mensaje = mensajeLecturaFueraDeRango({
       variable: NOMBRE_VARIABLE[variable],
       unidad: sensor.unidad_medida,
@@ -198,6 +217,7 @@ export class AlertasService {
     const existente = await this.prisma.alerta.findFirst({
       where: {
         sensor_id: sensor.id,
+        tipo: sensor.tipo,
         origen: 'automatica',
         estado: { in: ['abierta', 'en_proceso'] },
       },
@@ -364,11 +384,12 @@ export class AlertasService {
     return alerta;
   }
 
-  // HU-27, escenario 2: cuando la mortalidad del día supera el 0,5 % del lote
-  // o la acumulada pasa del 3 %, se avisa al propietario (y a los operarios
-  // del galpón) con el galpón, el valor y la tendencia de los últimos 7 días.
-  // Como las demás automáticas, no se duplica: si el lote ya tiene una alerta
-  // de mortalidad abierta, se actualiza con el valor nuevo.
+  /**
+   * Abre una alerta por cada sensor activo que lleva más de `umbralSegundos`
+   * sin una medición nueva y la cierra sola cuando vuelve a reportar o deja de
+   * estar activo. No cuenta los relés ni los sensores que nunca han medido
+   * (pueden estar recién registrados).
+   */
   async evaluarMortalidad(loteId: number, fecha: Date) {
     const lote = await this.prisma.lote.findUnique({
       where: { id: loteId },
@@ -542,6 +563,164 @@ export class AlertasService {
       'media',
     );
     return { aguaBaja: true, alerta };
+  }
+
+  async revisarSensoresSinDatos(umbralSegundos: number, ahora = new Date()) {
+    const sensores = await this.prisma.sensor.findMany({
+      where: {
+        estado: 'activo',
+        dispositivo: { activo: true, retirado_en: null },
+        galpon: { activo: true },
+        OR: [{ canal: null }, { NOT: { canal: { startsWith: 'rele:' } } }],
+      },
+      select: {
+        id: true,
+        tipo: true,
+        canal: true,
+        galpon_id: true,
+        galpon: {
+          select: {
+            nombre: true,
+            granja: { select: { propietario_id: true } },
+          },
+        },
+      },
+    });
+
+    const ultimaPorSensor = new Map<number, Date>();
+    if (sensores.length > 0) {
+      const filas = await this.prisma.$queryRaw<
+        Array<{ sensor_id: number; fecha_hora: Date | null }>
+      >(Prisma.sql`
+        SELECT s.sensor_id, u.fecha_hora
+          FROM unnest(ARRAY[${Prisma.join(sensores.map((s) => s.id))}]::int[]) AS s(sensor_id)
+          LEFT JOIN LATERAL (
+                 SELECT m.fecha_hora
+                   FROM mediciones m
+                  WHERE m.sensor_id = s.sensor_id
+                  ORDER BY m.fecha_hora DESC, m.id DESC
+                  LIMIT 1
+               ) u ON true
+      `);
+      for (const fila of filas) {
+        if (fila.fecha_hora) {
+          ultimaPorSensor.set(fila.sensor_id, fila.fecha_hora);
+        }
+      }
+    }
+
+    const conDatos: number[] = [];
+    let sinDatos = 0;
+    for (const sensor of sensores) {
+      const ultima = ultimaPorSensor.get(sensor.id);
+      if (!ultima) continue;
+      const segundos = Math.floor((ahora.getTime() - ultima.getTime()) / 1000);
+      if (segundos <= umbralSegundos) {
+        conDatos.push(sensor.id);
+        continue;
+      }
+      await this.registrarSensorSinDatos(sensor, segundos, umbralSegundos);
+      sinDatos += 1;
+    }
+
+    const cerradas = await this.prisma.alerta.updateMany({
+      where: {
+        tipo: TIPO_ALERTA_SENSOR_SIN_DATOS,
+        origen: 'automatica',
+        estado: { in: ['abierta', 'en_proceso'] },
+        OR: [
+          { sensor_id: { in: conDatos } },
+          { sensor: { estado: { not: 'activo' } } },
+        ],
+      },
+      data: {
+        estado: 'cerrada',
+        fecha_cierre: ahora,
+        accion_correctiva: 'El sensor volvió a reportar o dejó de estar activo.',
+      },
+    });
+
+    return {
+      revisados: sensores.length,
+      sin_datos: sinDatos,
+      cerradas: cerradas.count,
+    };
+  }
+
+  private async registrarSensorSinDatos(
+    sensor: {
+      id: number;
+      tipo: string;
+      canal: string | null;
+      galpon_id: number;
+      galpon: { nombre: string; granja: { propietario_id: number } };
+    },
+    segundos: number,
+    umbralSegundos: number,
+  ) {
+    const existente = await this.prisma.alerta.findFirst({
+      where: {
+        sensor_id: sensor.id,
+        tipo: TIPO_ALERTA_SENSOR_SIN_DATOS,
+        origen: 'automatica',
+        estado: { in: ['abierta', 'en_proceso'] },
+      },
+      select: { id: true },
+    });
+    if (existente) {
+      await this.prisma.alerta.update({
+        where: { id: existente.id },
+        data: { valor_detectado: segundos },
+      });
+      return;
+    }
+
+    const lote = await this.prisma.lote.findFirst({
+      where: { galpon_id: sensor.galpon_id, estado: 'activo' },
+      orderBy: { fecha_ingreso: 'desc' },
+      select: { id: true },
+    });
+    const conexion = sensor.canal ? ` (${sensor.canal})` : '';
+    const hace =
+      segundos < 120 ? `${segundos} s` : `${Math.floor(segundos / 60)} min`;
+    const mensaje =
+      `El sensor de ${sensor.tipo}${conexion} de ${sensor.galpon.nombre} ` +
+      `no envía datos desde hace ${hace}. Revisa el sensor, su cable o el ESP32.`;
+    try {
+      const alerta = await this.prisma.alerta.create({
+        data: {
+          galpon_id: sensor.galpon_id,
+          lote_id: lote?.id,
+          sensor_id: sensor.id,
+          tipo: TIPO_ALERTA_SENSOR_SIN_DATOS,
+          origen: 'automatica',
+          criticidad: 'media',
+          valor_detectado: segundos,
+          valor_umbral: umbralSegundos,
+          mensaje,
+        },
+        select: ALERTA_SELECT,
+      });
+      await this.notificarNuevaAlerta(
+        alerta.id,
+        sensor.galpon.granja.propietario_id,
+        sensor.galpon_id,
+        mensaje,
+        'media',
+      );
+    } catch (error) {
+      // La base permite una sola alerta automática activa por sensor
+      // (alertas_una_automatica_activa_por_sensor). Si el sensor ya tiene una
+      // de rango abierta, esa alerta ya avisa del problema: no se duplica y la
+      // revisión de los demás sensores sigue.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return;
+      }
+      throw error;
+    }
   }
 
   private async notificarNuevaAlerta(
@@ -848,7 +1027,7 @@ export class AlertasService {
     // Validar que el usuario a escalar existe
     await this.validarUsuario(escalado_a_id);
 
-    return this.prisma.alerta.update({
+    const actualizada = await this.prisma.alerta.update({
       where: { id },
       data: {
         escalado_a_id,
@@ -856,6 +1035,13 @@ export class AlertasService {
       },
       select: ALERTA_SELECT,
     });
+
+    await this.escalamientoService?.registrarEscalamientoManual(
+      actualizada,
+      solicitante,
+    );
+
+    return actualizada;
   }
 
   async eliminar(id: number, solicitante: Solicitante) {

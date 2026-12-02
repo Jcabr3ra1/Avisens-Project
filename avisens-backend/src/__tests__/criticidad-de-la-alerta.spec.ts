@@ -19,7 +19,7 @@ describe('la criticidad de la alerta sale del umbral', () => {
   const prisma = {
     sensor: { findUnique: jest.fn() },
     umbralAmbiental: { findFirst: jest.fn() },
-    alerta: { findFirst: jest.fn(), create: jest.fn() },
+    alerta: { findFirst: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
     usuarioGalpon: { findMany: jest.fn() },
     notificacion: { createMany: jest.fn() },
     medicion: { findMany: jest.fn() },

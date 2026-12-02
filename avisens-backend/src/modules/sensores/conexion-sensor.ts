@@ -7,6 +7,50 @@ export const GPIO_DHT22 = [
   4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33,
 ];
 
+// Sensores que además de su código se identifican por conexión física
+// (canal gpio:<n>). Cada modelo fija sus tipos, su unidad y los GPIO
+// permitidos. El HC-SR04 se identifica por el pin ECHO (solo entrada); el TRIG
+// queda fijo en el firmware.
+export type ModeloConCanal = {
+  modelo: string;
+  tipos: string[];
+  unidad: string | null;
+  gpios: number[];
+};
+
+export const MODELOS_CON_CANAL: ModeloConCanal[] = [
+  {
+    modelo: 'DHT22',
+    tipos: ['temperatura', 'humedad'],
+    unidad: null,
+    gpios: GPIO_DHT22,
+  },
+  {
+    modelo: 'MQ-135',
+    tipos: ['calidad de aire'],
+    unidad: 'adc',
+    // ADC1: es el único que funciona con el Wi-Fi encendido.
+    gpios: [32, 33, 34, 35, 36, 39],
+  },
+  {
+    modelo: 'HC-SR04',
+    tipos: ['nivel_agua'],
+    unidad: 'cm',
+    gpios: [34, 35, 36, 39],
+  },
+];
+
+// Forma en que una lectura por canal nombra el tipo: minúsculas, sin tildes y
+// con "_" en vez de espacios ("calidad de aire" llega como calidad_de_aire).
+export function claveTipoConexion(tipo: string) {
+  return tipo
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_');
+}
+
 export function validarConexionSensor(
   canal: string | null | undefined,
   tipo: string,
@@ -25,15 +69,20 @@ export function validarConexionSensor(
     return;
   }
   const pin = /^gpio:(\d+)$/.exec(canal);
+  const clave = claveTipoConexion(tipo);
+  const definicion = MODELOS_CON_CANAL.find(
+    (m) =>
+      m.modelo === modelo?.trim().toUpperCase() &&
+      m.tipos.some((t) => claveTipoConexion(t) === clave),
+  );
   if (
     !pin ||
-    !GPIO_DHT22.includes(Number(pin[1])) ||
     canal !== `gpio:${Number(pin[1])}` ||
-    !['temperatura', 'humedad'].includes(tipo) ||
-    modelo?.toUpperCase() !== 'DHT22'
+    !definicion ||
+    !definicion.gpios.includes(Number(pin[1]))
   ) {
     throw new BadRequestException(
-      'La conexión dinámica requiere temperatura o humedad, modelo DHT22 y un GPIO de datos habilitado',
+      'La conexión por canal requiere un modelo conocido con su tipo (DHT22: temperatura o humedad; MQ-135: calidad de aire; HC-SR04: nivel_agua) y un GPIO habilitado para ese modelo',
     );
   }
 }

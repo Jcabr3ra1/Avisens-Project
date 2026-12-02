@@ -72,6 +72,7 @@ export function useInicioOperario() {
 
   return {
     dashboard,
+    galponMonitoreo,
     clima,
     kpis,
     atencion,
