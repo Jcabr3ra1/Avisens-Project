@@ -13,7 +13,9 @@ import {
   type PuntoTermico,
 } from "@features/monitoreo/utils/texturaTermica";
 import { getRol } from "@shared/api";
-import { permisosOperativosDeGalpon } from "@shared/auth/permisos";
+import { ROL_ADMIN } from "@shared/auth/permisos";
+import { listarAlertasDeGalpon, type Alerta } from "@features/alertas/api/alertas";
+import { etiquetaEstado } from "@features/alertas/model/alerta";
 import type { GalponConLotes } from "../../../hooks/useEstructuraGranjas";
 import { cargarGalponDetallado } from "@features/dashboard/components/escena/modeloGalpon";
 import { cargarPiezasGranja, cargarGallina } from "@features/granjas/propietario/modeloGranja";
@@ -950,13 +952,61 @@ export function MapaTermicoGalpon({
   onIrABitacora,
   onGuardado,
 }: Props) {
-  const puedeEditar = permisosOperativosDeGalpon(getRol()).configurar;
+  const puedeEditar = getRol() === ROL_ADMIN;
   const { galpones: galponesMonitoreo } = useMonitoreoAmbiental();
+  const [alertas, setAlertas] = useState<Alerta[]>([]);
+  const [alertaExpandidaSensorId, setAlertaExpandidaSensorId] = useState<number | null>(null);
 
   const galponVivo = useMemo(
     () => galponesMonitoreo.find((g) => g.id === galpon.id) ?? null,
     [galponesMonitoreo, galpon.id],
   );
+
+  useEffect(() => {
+    let cancelado = false;
+
+    const consultarAlertas = async () => {
+      try {
+        const resultado = await listarAlertasDeGalpon(galpon.id);
+        if (!cancelado) setAlertas(resultado);
+      } catch {
+        // Conservamos la última consulta válida si falla la conexión.
+      }
+    };
+
+    void consultarAlertas();
+    const intervalo = window.setInterval(() => void consultarAlertas(), 15000);
+
+    return () => {
+      cancelado = true;
+      window.clearInterval(intervalo);
+    };
+  }, [galpon.id]);
+
+  const alertasActivasPorSensor = useMemo(() => {
+    const agrupadas = new Map<number, Alerta[]>();
+
+    for (const alerta of alertas) {
+      if (
+        alerta.sensor_id === null ||
+        (alerta.estado !== "abierta" && alerta.estado !== "en_proceso")
+      ) continue;
+
+      const actuales = agrupadas.get(alerta.sensor_id) ?? [];
+      actuales.push(alerta);
+      agrupadas.set(alerta.sensor_id, actuales);
+    }
+
+    for (const grupo of agrupadas.values()) {
+      grupo.sort(
+        (a, b) =>
+          new Date(b.fecha_creacion).getTime() -
+          new Date(a.fecha_creacion).getTime(),
+      );
+    }
+
+    return agrupadas;
+  }, [alertas]);
 
   const anchoInicial = galponVivo?.anchoMetros ?? ANCHO_BASE;
   const largoInicial = galponVivo?.largoMetros ?? LARGO_BASE;
@@ -1081,7 +1131,7 @@ export function MapaTermicoGalpon({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.enablePan = false;
+    controls.enablePan = true;
     controls.minPolarAngle = 0;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
 
@@ -1671,6 +1721,8 @@ export function MapaTermicoGalpon({
       <div className="mt-visor" ref={visorRef}>
         {puntosActivos.map((punto) => {
           const falla = esSensorTermicoConFalla(punto);
+          const alertasSensor = alertasActivasPorSensor.get(punto.id) ?? [];
+          const alertaExpandida = alertaExpandidaSensorId === punto.id;
           return (
             <div
               key={punto.id}
@@ -1686,6 +1738,34 @@ export function MapaTermicoGalpon({
                   ? "Sin señal"
                   : `${(punto.valor as number).toFixed(1)} °C`}
               </span>
+              {alertasSensor.length > 0 && (
+                <button
+                  type="button"
+                  className="mt-badge__alerta"
+                  aria-label={`Ver ${alertasSensor.length} alertas de ${punto.codigo}`}
+                  aria-expanded={alertaExpandida}
+                  onClick={() =>
+                    setAlertaExpandidaSensorId((actual) =>
+                      actual === punto.id ? null : punto.id,
+                    )
+                  }
+                >
+                  {`⚠ ${alertasSensor.length}`}
+                </button>
+              )}
+              {alertaExpandida && alertasSensor.length > 0 && (
+                <div className="mt-alerta-detalle" role="region" aria-label={`Alertas de ${punto.codigo}`}>
+                  {alertasSensor.map((alerta) => (
+                    <article className="mt-alerta-detalle__item" key={alerta.id}>
+                      <strong>{alerta.mensaje || alerta.tipo}</strong>
+                      <span>{etiquetaEstado(alerta.estado)}</span>
+                      <time dateTime={alerta.fecha_creacion}>
+                        {new Date(alerta.fecha_creacion).toLocaleString("es-CO")}
+                      </time>
+                    </article>
+                  ))}
+                </div>
+              )}
               {falla && galpon.loteEnCurso && onIrABitacora && (
                 <button
                   type="button"
