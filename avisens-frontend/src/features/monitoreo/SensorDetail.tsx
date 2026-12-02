@@ -65,7 +65,7 @@ const COLORES: Record<EstadoSensorVista, string> = {
   sin_umbral:  'var(--text-muted)',
   offline:     'var(--text-muted)',
   lectura_no_disponible: 'var(--info)',
-  obsoleta:    'var(--warning)',
+  obsoleta:    'var(--text-muted)',
 }
 
 const ETIQUETA_ESTADO: Record<EstadoSensorVista, string> = {
@@ -75,7 +75,7 @@ const ETIQUETA_ESTADO: Record<EstadoSensorVista, string> = {
   sin_umbral:  'Sin umbral configurado',
   offline:     'Sin señal',
   lectura_no_disponible: 'No disponible',
-  obsoleta:    'Desactualizado',
+  obsoleta:    'Lectura desactualizada',
 }
 
 // ─── Gráfico de histórico: línea + banda del rango saludable + hover ─────────

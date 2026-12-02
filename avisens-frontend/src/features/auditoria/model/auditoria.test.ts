@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   contarFiltrosActivos,
+  etiquetaRevision,
   extraerCambios,
   hayFiltros,
   periodoActivo,
@@ -25,8 +26,17 @@ describe('filtros de auditoría', () => {
 
   it('cuenta los filtros activos agrupando el rango de fechas como un criterio', () => {
     expect(contarFiltrosActivos({})).toBe(0)
+    expect(contarFiltrosActivos({ organizacion_id: 8, rol: 'Operario' })).toBe(2)
+    expect(hayFiltros({ organizacion_id: 8 })).toBe(true)
+    expect(hayFiltros({ rol: 'Operario' })).toBe(true)
     expect(contarFiltrosActivos({ accion: 'crear', desde: '2026-10-01', hasta: '2026-10-10' })).toBe(2)
     expect(contarFiltrosActivos({ accion: 'crear', entidad: 'galpones', usuario_id: 5, desde: '2026-10-01' })).toBe(4)
+  })
+
+  it('muestra el estado de revisión en los accesos denegados', () => {
+    expect(etiquetaRevision({ accion: 'acceso_denegado', revisado: false })).toBe('Pendiente de revisión')
+    expect(etiquetaRevision({ accion: 'acceso_denegado', revisado: true })).toBe('Revisado')
+    expect(etiquetaRevision({ accion: 'revisar_seguridad', revisado: null })).toBeNull()
   })
 
   it('calcula y reconoce los periodos rápidos', () => {

@@ -14,6 +14,9 @@ describe('AlertasService', () => {
     lote: { findUnique: jest.fn(), findFirst: jest.fn() },
     sensor: { findUnique: jest.fn(), findMany: jest.fn() },
     umbralAmbiental: { findFirst: jest.fn() },
+    medicion: { findMany: jest.fn() },
+    registroMortalidad: { findMany: jest.fn() },
+    consumoDiario: { findMany: jest.fn() },
     usuarioGalpon: { findMany: jest.fn() },
     notificacion: { createMany: jest.fn() },
     usuario: { findUnique: jest.fn() },
@@ -68,6 +71,9 @@ describe('AlertasService', () => {
     }).compile();
     service = module.get<AlertasService>(AlertasService);
     prisma.$transaction.mockResolvedValue([[], 0]);
+    // Por defecto la lectura anterior del sensor también estaba fuera de
+    // rango, que es lo que exige el motor para crear una alerta (HU-22).
+    prisma.medicion.findMany.mockResolvedValue([{ valor: 35 }, { valor: 35 }]);
   });
 
   describe('crear', () => {
@@ -251,6 +257,8 @@ describe('AlertasService', () => {
       prisma.sensor.findUnique.mockResolvedValue({
         id: 3,
         tipo: 'Temperatura',
+        unidad_medida: '°C',
+        zona: { nombre: 'Cría' },
         galpon_id: 1,
         galpon: {
           nombre: 'Galpón Norte',
@@ -285,6 +293,9 @@ describe('AlertasService', () => {
         galpon_id: 1,
         criticidad: 'alta',
         valor_detectado: 35,
+        // HU-22: galpón, zona, variable, valor, rango y desviación.
+        mensaje:
+          'Temperatura fuera del rango en Galpón Norte, zona Cría: 35 °C (rango 20–30 °C, desviación +16,7 %).',
       });
       expect(llamadaNotificar?.data).toEqual(
         expect.arrayContaining([
@@ -377,7 +388,249 @@ describe('AlertasService', () => {
       expect(prisma.alerta.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 12 },
-          data: { valor_detectado: 35 },
+          data: {
+            valor_detectado: 35,
+            mensaje:
+              'Temperatura fuera del rango en Galpón Norte: 35 (rango 20–30, desviación +16,7 %).',
+          },
+        }),
+      );
+    });
+
+    describe('dos lecturas seguidas fuera de rango (HU-22, escenario 3)', () => {
+      const prepararFueraDeRango = () => {
+        prisma.sensor.findUnique.mockResolvedValue({
+          id: 3,
+          tipo: 'Temperatura',
+          galpon_id: 1,
+          galpon: { nombre: 'Galpón Norte', granja: { propietario_id: 5 }, lotes: [] },
+        });
+        prisma.umbralAmbiental.findFirst.mockResolvedValue({
+          valor_minimo: 20,
+          valor_maximo: 30,
+          criticidad: 'alta',
+        });
+        prisma.alerta.findFirst.mockResolvedValue(null);
+        prisma.alerta.create.mockResolvedValue({ id: 30, mensaje: 'x' });
+        prisma.usuarioGalpon.findMany.mockResolvedValue([]);
+      };
+
+      it('una lectura aislada fuera de rango no crea alerta', async () => {
+        prepararFueraDeRango();
+        prisma.medicion.findMany.mockResolvedValue([{ valor: 35 }]);
+
+        const resultado = await service.evaluarLectura(3, 35);
+
+        expect(resultado).toBeNull();
+        expect(prisma.alerta.create).not.toHaveBeenCalled();
+      });
+
+      it('si la lectura anterior estaba en rango, espera la siguiente', async () => {
+        prepararFueraDeRango();
+        prisma.medicion.findMany.mockResolvedValue([{ valor: 35 }, { valor: 25 }]);
+
+        const resultado = await service.evaluarLectura(3, 35);
+
+        expect(resultado).toBeNull();
+        expect(prisma.alerta.create).not.toHaveBeenCalled();
+      });
+
+      it('con la anterior también fuera de rango, crea la alerta', async () => {
+        prepararFueraDeRango();
+        prisma.medicion.findMany.mockResolvedValue([{ valor: 35 }, { valor: 33 }]);
+
+        await service.evaluarLectura(3, 35);
+
+        expect(prisma.alerta.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('busca las dos últimas lecturas del sensor hasta la hora de esta', async () => {
+        prepararFueraDeRango();
+        const fecha = new Date('2026-12-02T15:00:00Z');
+
+        await service.evaluarLectura(3, 35, fecha);
+
+        expect(prisma.medicion.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { sensor_id: 3, fecha_hora: { lte: fecha } },
+            orderBy: { fecha_hora: 'desc' },
+            take: 2,
+          }),
+        );
+      });
+
+      it('si ya hay una alerta abierta, la actualiza sin esperar otra lectura', async () => {
+        prepararFueraDeRango();
+        prisma.alerta.findFirst.mockResolvedValue({ id: 12 });
+        prisma.medicion.findMany.mockResolvedValue([{ valor: 35 }]);
+
+        await service.evaluarLectura(3, 35);
+
+        expect(prisma.alerta.update).toHaveBeenCalled();
+        expect(prisma.medicion.findMany).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('evaluarMortalidad (HU-27, escenario 2)', () => {
+    const fecha = new Date('2026-08-10');
+    const loteDe = (cantidad: number) => ({
+      id: 3,
+      cantidad_inicial: cantidad,
+      galpon_id: 1,
+      galpon: { nombre: 'Galpón Norte', granja: { propietario_id: 5 } },
+    });
+
+    beforeEach(() => {
+      prisma.lote.findUnique.mockResolvedValue(loteDe(1000));
+      prisma.alerta.findFirst.mockResolvedValue(null);
+      prisma.alerta.create.mockResolvedValue({ id: 70, mensaje: 'x' });
+      prisma.usuarioGalpon.findMany.mockResolvedValue([]);
+    });
+
+    it('no alerta con la mortalidad dentro de los topes', async () => {
+      prisma.registroMortalidad.findMany.mockResolvedValue([
+        { fecha, cantidad_aves: 5 },
+      ]);
+
+      expect(await service.evaluarMortalidad(3, fecha)).toBeNull();
+      expect(prisma.alerta.create).not.toHaveBeenCalled();
+    });
+
+    it('alerta cuando la del día supera el 0,5 % del lote', async () => {
+      prisma.registroMortalidad.findMany.mockResolvedValue([
+        { fecha, cantidad_aves: 4 },
+        { fecha, cantidad_aves: 3 },
+      ]);
+
+      await service.evaluarMortalidad(3, fecha);
+
+      const datos = (prisma.alerta.create.mock.calls as unknown as Array<
+        [{ data: Record<string, unknown> }]
+      >)[0][0].data;
+      expect(datos).toMatchObject({
+        tipo: 'mortalidad',
+        origen: 'automatica',
+        lote_id: 3,
+        valor_detectado: 0.7,
+        valor_umbral: 0.5,
+      });
+      expect(String(datos.mensaje)).toContain('últimos 7 días');
+      expect(prisma.notificacion.createMany).toHaveBeenCalled();
+    });
+
+    it('alerta cuando la acumulada supera el 3 %', async () => {
+      prisma.registroMortalidad.findMany.mockResolvedValue([
+        { fecha: new Date('2026-07-20'), cantidad_aves: 31 },
+        { fecha, cantidad_aves: 1 },
+      ]);
+
+      await service.evaluarMortalidad(3, fecha);
+
+      const datos = (prisma.alerta.create.mock.calls as unknown as Array<
+        [{ data: Record<string, unknown> }]
+      >)[0][0].data;
+      expect(datos).toMatchObject({ valor_detectado: 3.2, valor_umbral: 3 });
+    });
+
+    it('la tendencia lista las aves de cada uno de los últimos 7 días', async () => {
+      prisma.registroMortalidad.findMany.mockResolvedValue([
+        { fecha: new Date('2026-08-04'), cantidad_aves: 2 },
+        { fecha: new Date('2026-08-09'), cantidad_aves: 1 },
+        { fecha, cantidad_aves: 6 },
+      ]);
+
+      await service.evaluarMortalidad(3, fecha);
+
+      const datos = (prisma.alerta.create.mock.calls as unknown as Array<
+        [{ data: { mensaje: string } }]
+      >)[0][0].data;
+      expect(datos.mensaje).toContain('Aves muertas en los últimos 7 días: 2, 0, 0, 0, 0, 1, 6.');
+    });
+
+    it('con una alerta de mortalidad abierta en el lote la actualiza', async () => {
+      prisma.registroMortalidad.findMany.mockResolvedValue([
+        { fecha, cantidad_aves: 9 },
+      ]);
+      prisma.alerta.findFirst.mockResolvedValue({ id: 15 });
+
+      await service.evaluarMortalidad(3, fecha);
+
+      expect(prisma.alerta.create).not.toHaveBeenCalled();
+      expect(prisma.alerta.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 15 } }),
+      );
+    });
+  });
+
+  describe('evaluarAguaBaja (HU-28, escenario 2)', () => {
+    const fecha = new Date('2026-08-10');
+
+    beforeEach(() => {
+      prisma.lote.findUnique.mockResolvedValue({
+        galpon_id: 1,
+        galpon: { nombre: 'Galpón Norte', granja: { propietario_id: 5 } },
+      });
+      prisma.alerta.findFirst.mockResolvedValue(null);
+      prisma.alerta.create.mockResolvedValue({ id: 80, mensaje: 'x' });
+      prisma.usuarioGalpon.findMany.mockResolvedValue([]);
+    });
+
+    it('sin días anteriores no hay promedio y no avisa', async () => {
+      prisma.consumoDiario.findMany.mockResolvedValue([]);
+
+      expect(await service.evaluarAguaBaja(3, fecha, 10)).toEqual({
+        aguaBaja: false,
+        alerta: null,
+      });
+    });
+
+    it('con el agua en el 70 % o más del promedio no avisa', async () => {
+      prisma.consumoDiario.findMany.mockResolvedValue([
+        { agua_litros: 100 },
+        { agua_litros: 100 },
+      ]);
+
+      const resultado = await service.evaluarAguaBaja(3, fecha, 70);
+
+      expect(resultado.aguaBaja).toBe(false);
+      expect(prisma.alerta.create).not.toHaveBeenCalled();
+    });
+
+    it('por debajo del 70 % del promedio crea la alerta y avisa', async () => {
+      prisma.consumoDiario.findMany.mockResolvedValue([
+        { agua_litros: 100 },
+        { agua_litros: 120 },
+      ]);
+
+      const resultado = await service.evaluarAguaBaja(3, fecha, 60);
+
+      expect(resultado.aguaBaja).toBe(true);
+      const datos = (prisma.alerta.create.mock.calls as unknown as Array<
+        [{ data: Record<string, unknown> }]
+      >)[0][0].data;
+      expect(datos).toMatchObject({
+        tipo: 'agua_baja',
+        lote_id: 3,
+        valor_detectado: 60,
+        valor_umbral: 77,
+      });
+      expect(String(datos.mensaje)).toContain('bebederos');
+      expect(prisma.notificacion.createMany).toHaveBeenCalled();
+    });
+
+    it('compara con los 7 días anteriores a la fecha, sin contarla', async () => {
+      prisma.consumoDiario.findMany.mockResolvedValue([]);
+
+      await service.evaluarAguaBaja(3, fecha, 60);
+
+      expect(prisma.consumoDiario.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            lote_id: 3,
+            fecha: { gte: new Date('2026-08-03'), lt: fecha },
+            agua_litros: { gt: 0 },
+          },
         }),
       );
     });

@@ -3,6 +3,8 @@ import { obtenerLote, type Lote } from '@features/lotes/api/lotes'
 import { listarMortalidad, type Mortalidad } from '@features/bitacora/api/bitacora'
 import { diasDeVida } from '@shared/utils/fechas'
 import { mensajeDeError } from '@shared/utils/errores'
+import { getRol } from '@shared/api'
+import { puedeRecalcularLote } from '@shared/auth/permisos'
 import { crearGuardaDeSecuencia } from '@shared/utils/secuencia'
 import {
   crearPlanLote, getPlanAlimentoLote, getPlanLote,
@@ -69,7 +71,7 @@ export function useGuiaCrecimiento(loteId: number | null) {
         (alimento.desglose?.renglones?.length === 0 &&
           alimento.plan?.dia_objetivo !== null)
 
-      if (sinDesglose && actual.vigente) {
+      if (sinDesglose && actual.vigente && puedeRecalcularLote(getRol())) {
         try {
           alimento = await guardarPlanAlimentoLote(actual.loteId, {
             permitir_fallback_estandar: true,

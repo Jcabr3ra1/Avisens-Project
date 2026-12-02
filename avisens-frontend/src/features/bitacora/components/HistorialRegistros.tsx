@@ -13,6 +13,7 @@ type Props = {
   onEliminar: (id: number) => void
   onVerFoto?: (id: number) => void
   onFinalizar?: (id: number) => void
+  onVerEvolucion?: (id: number) => void
   resaltadoId?: number | null
 }
 
@@ -30,9 +31,10 @@ function HistorialRegistros({
   onEliminar,
   onVerFoto,
   onFinalizar,
+  onVerEvolucion,
   resaltadoId = null,
 }: Props) {
-  const hayAcciones = permisos.editar || permisos.eliminar || Boolean(onVerFoto) || Boolean(onFinalizar)
+  const hayAcciones = permisos.editar || permisos.eliminar || Boolean(onVerFoto) || Boolean(onFinalizar) || Boolean(onVerEvolucion)
 
   return (
     <section className="bit-card bit-historial" aria-labelledby="bit-historial-titulo">
@@ -73,9 +75,17 @@ function HistorialRegistros({
                     <time>{fechaLegible(fila.fecha)}</time>
                   </td>
                   <td className="bit-celda-principal">
-                    <strong>{fila.principal}</strong>
+                    <strong className={fila.fueraDeCurva ? 'bit-fuera-curva' : undefined}>{fila.principal}</strong>
                   </td>
-                  <td className="bit-celda-detalle">{fila.detalle}</td>
+                  <td className="bit-celda-detalle">
+                    {fila.detalle}
+                    {fila.recomendacion && (
+                      <small className="bit-recomendacion" role="note">{fila.recomendacion}</small>
+                    )}
+                    {fila.registradoPor && (
+                      <small className="bit-registrado-por">Registró: {fila.registradoPor}</small>
+                    )}
+                  </td>
                   {hayAcciones && (
                     <td className="bit-col-acciones">
                       <span className="bit-fila-acciones">
@@ -87,6 +97,15 @@ function HistorialRegistros({
                           >
                             <IcPaperclip size={13} aria-hidden="true" />
                             {fila.tieneFoto ? 'Ver foto' : 'Foto'}
+                          </button>
+                        )}
+                        {onVerEvolucion && fila.esCaso && (
+                          <button
+                            type="button"
+                            className="adm-btn-fila"
+                            onClick={() => onVerEvolucion(fila.id)}
+                          >
+                            Evolución
                           </button>
                         )}
                         {onFinalizar && fila.puedeFinalizar && (

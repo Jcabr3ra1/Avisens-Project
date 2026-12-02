@@ -62,12 +62,14 @@ describe('MedicionesService', () => {
 
   describe('registrar', () => {
     it('registra la medición cuando el sensor es válido', async () => {
-      prisma.medicion.create.mockResolvedValue({ id: 1 });
+      const guardadaEn = new Date('2026-12-02T15:00:00Z');
+      prisma.medicion.create.mockResolvedValue({ id: 1, fecha_hora: guardadaEn });
 
       await service.registrar(dtoRegistrar, admin);
 
       expect(prisma.medicion.create).toHaveBeenCalled();
-      expect(alertas.evaluarLectura).toHaveBeenCalledWith(1, 27.5, undefined);
+      // Se evalúa con la hora con que quedó guardada la lectura.
+      expect(alertas.evaluarLectura).toHaveBeenCalledWith(1, 27.5, guardadaEn);
     });
 
     it('un Propietario no puede registrar en un sensor ajeno (403)', async () => {

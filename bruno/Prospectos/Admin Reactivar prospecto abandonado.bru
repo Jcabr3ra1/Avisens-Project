@@ -1,0 +1,29 @@
+meta {
+  name: [Admin] Reactivar prospecto abandonado
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/v1/prospectos/{{prospectoId}}/reactivar
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("retoma la pregunta guardada", function() {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().estado).to.equal("en_proceso");
+    expect(res.getBody().pregunta_actual).to.equal(res.getBody().ultima_pregunta);
+  });
+}
+
+docs {
+  Solo Administrador. Requiere un prospecto abandonado con ultima_pregunta
+  válida y activa. 400: estado o pregunta no elegibles; 404: no existe;
+  409: cambió durante la operación.
+}

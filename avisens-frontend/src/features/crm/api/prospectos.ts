@@ -1,6 +1,6 @@
 import { api } from '@shared/api'
 import { listarTodasLasPaginas } from '@shared/api/paginacion'
-import type { PaginatedResponse } from '@shared/api'
+import type { CredencialesIniciales, PaginatedResponse } from '@shared/api'
 
 export type EstadoProspecto =
   | 'nuevo'
@@ -39,6 +39,10 @@ export interface Prospecto {
   accion_siguiente: string | null
   senal_caliente: boolean
   conectividad_limitada: boolean
+  intencion_comercial?: string | null
+  plazo_comercial?: string | null
+  conectividad_comercial?: string | null
+  energia_comercial?: string | null
   viabilidad_tecnica: string | null
   estado: EstadoProspecto
   pregunta_actual: string | null
@@ -72,12 +76,19 @@ export interface AsesorDeProspecto {
 export type ProspectoDetalle = Prospecto & {
   respuestas: RespuestaProspecto[]
   asesor: AsesorDeProspecto | null
+  pregunta_pendiente?: { codigo: string; bloque: string; texto: string } | null
+  interacciones?: Array<{ id: number; tipo: string | null; mensaje: string | null; fecha_hora: string }>
 }
 
 export interface ProspectosQuery {
+  fecha_desde?: string
+  fecha_hasta?: string
+  puntaje_min?: number
+  puntaje_max?: number
   clasificacion?: string
   estado?: EstadoProspecto
   sin_asignar?: boolean
+  incluir_todos_estados?: boolean
   page?: number
   limit?: number
 }
@@ -125,16 +136,19 @@ export async function exportarProspectosCsv(
 export interface ConvertirProspectoPayload {
   nombre_completo: string
   cedula: string
-  username: string
+  username?: string
   email?: string | null
-  password: string
+  password?: string
   telefono?: string
   organizacion_nombre?: string
+  organizacion_nit: string
+  organizacion_plan: string
   granja_nombre: string
   granja_municipio?: string
 }
 
 export interface ProspectoConvertido {
+  credenciales_iniciales: CredencialesIniciales
   prospecto: { id: number; estado: string; resultado_cierre: string }
   usuario: {
     id: number
@@ -149,9 +163,12 @@ export async function convertirProspecto(
   id: number,
   payload: ConvertirProspectoPayload,
 ): Promise<ProspectoConvertido> {
+  const datos = { ...payload }
+  delete datos.username
+  delete datos.password
   const { data } = await api.post<ProspectoConvertido>(
     `/prospectos/${id}/convertir`,
-    payload,
+    datos,
   )
   return data
 }
@@ -172,4 +189,9 @@ export async function cerrarProspecto(
 
 export async function eliminarProspecto(id: number, confirmacion: string): Promise<void> {
   await api.delete(`/prospectos/${id}`, { data: { confirmacion } })
+}
+
+export async function reactivarProspecto(id: number): Promise<ProspectoDetalle> {
+  const { data } = await api.patch<ProspectoDetalle>(`/prospectos/${id}/reactivar`)
+  return data
 }

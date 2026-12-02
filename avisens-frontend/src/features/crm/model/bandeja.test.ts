@@ -14,6 +14,7 @@ function prospecto(cambios: Partial<ProspectoVista> = {}): ProspectoVista {
     areaGalponM2: 0,
     puntaje: 6,
     etapa: 'tibio',
+    clasificacion: 'tibio',
     ultimaActividad: '2026-10-15T09:00:00-05:00',
     telefono: '3001234567',
     asesorId: 7,
@@ -26,6 +27,8 @@ function prospecto(cambios: Partial<ProspectoVista> = {}): ProspectoVista {
     senalCaliente: false,
     contactoDecisor: '',
     fechaInicio: '2026-10-14T09:00:00-05:00',
+    fechaFinalizacion: null,
+    resultadoCierre: null,
     ...cambios,
   }
 }

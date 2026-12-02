@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
@@ -12,6 +13,7 @@ import {
   CodigoAlfanumerico,
   NombreEntidad,
   NombrePersona,
+  NitColombiano,
   TelefonoColombiano,
 } from '../../../common/validation/texto';
 
@@ -30,15 +32,23 @@ export class ConvertirProspectoDto {
   @CodigoAlfanumerico('La cédula', 40)
   cedula: string;
 
-  @ApiProperty({ example: 'Clave123Seg', minLength: 8 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'Se ignora: el servidor genera una contraseña temporal.',
+  })
+  @IsOptional()
   @IsString()
   @MinLength(8)
   @MaxLength(128)
-  password: string;
+  password?: string;
 
-  @ApiProperty({ example: 'maria.lopez', minLength: 3, maxLength: 30 })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description: 'Se ignora: el servidor genera el usuario.',
+  })
+  @IsOptional()
   @NombreUsuario()
-  username: string;
+  username?: string;
 
   @ApiPropertyOptional({ example: 'maria@granja.com', nullable: true })
   @Transform(({ value }: { value: unknown }) =>
@@ -62,6 +72,16 @@ export class ConvertirProspectoDto {
   @IsOptional()
   @NombreEntidad('El nombre de la organización', 120, false)
   organizacion_nombre?: string;
+
+  @ApiProperty({ example: '900123456-7' })
+  @NitColombiano()
+  organizacion_nit: string;
+
+  @ApiProperty({ enum: ['free', 'basic', 'pro', 'enterprise'] })
+  @IsIn(['free', 'basic', 'pro', 'enterprise'], {
+    message: 'Selecciona un plan válido para la organización',
+  })
+  organizacion_plan: string;
 
   @ApiProperty({
     example: 'Granja La Esperanza',

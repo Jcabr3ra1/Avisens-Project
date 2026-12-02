@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -17,6 +18,7 @@ import {
   AGUA_MAXIMA_L_POR_AVE_DIA,
   ALIMENTO_MAXIMO_KG_POR_AVE_DIA,
 } from '../../common/avicultura/vocabulario';
+import { AlertasService } from '../alertas/alertas.service';
 
 const kg = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
 
@@ -47,6 +49,8 @@ const CONSUMO_SELECT = {
   lote_id: true,
   tipo_alimento_id: true,
   usuario_id: true,
+  // Quién hizo el registro: el historial lo muestra (HU-28, escenario 3).
+  usuario: { select: { id: true, nombre_completo: true } },
   fecha: true,
   alimento_kg: true,
   agua_litros: true,
@@ -65,7 +69,44 @@ const CONSUMO_SELECT = {
 
 @Injectable()
 export class ConsumosDiariosService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(ConsumosDiariosService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private alertas: AlertasService,
+  ) {}
+
+  // HU-28, escenario 2: con el registro ya guardado, el motor de alertas
+  // compara el agua del día con el promedio de la semana y, si quedó por
+  // debajo del 70 %, avisa y el registro se marca con alerta_agua_baja. Si el
+  // motor falla, el consumo ya quedó guardado y solo se deja en el log.
+  private async evaluarAgua<
+    T extends { id: number; lote_id: number; fecha: Date; agua_litros: number | null; alerta_agua_baja: boolean },
+  >(consumo: T): Promise<T> {
+    if (consumo.agua_litros == null || consumo.agua_litros <= 0) return consumo;
+    try {
+      const { aguaBaja } = await this.alertas.evaluarAguaBaja(
+        consumo.lote_id,
+        consumo.fecha,
+        consumo.agua_litros,
+      );
+      if (aguaBaja === consumo.alerta_agua_baja) return consumo;
+      await this.prisma.consumoDiario.update({
+        where: { id: consumo.id },
+        data: { alerta_agua_baja: aguaBaja },
+      });
+      return { ...consumo, alerta_agua_baja: aguaBaja };
+    } catch (error: unknown) {
+      this.logger.error(
+        JSON.stringify({
+          evento: 'consumo.alerta_agua.fallida',
+          consumo_id: consumo.id,
+          mensaje: error instanceof Error ? error.message : String(error),
+        }),
+      );
+      return consumo;
+    }
+  }
 
   private async validarLote(loteId: number, solicitante: Solicitante) {
     const lote = await this.prisma.lote.findUnique({
@@ -108,7 +149,7 @@ export class ConsumosDiariosService {
       await this.validarTipoAlimento(dto.tipo_alimento_id);
     }
 
-    return this.prisma.consumoDiario.create({
+    const consumo = await this.prisma.consumoDiario.create({
       data: {
         lote_id: dto.lote_id,
         tipo_alimento_id: dto.tipo_alimento_id,
@@ -120,6 +161,7 @@ export class ConsumosDiariosService {
       },
       select: CONSUMO_SELECT,
     });
+    return this.evaluarAgua(consumo);
   }
 
   async listar(solicitante: Solicitante, { page, limit }: PaginationQueryDto) {
@@ -178,7 +220,7 @@ export class ConsumosDiariosService {
       await this.validarTipoAlimento(dto.tipo_alimento_id);
     }
 
-    return this.prisma.consumoDiario.update({
+    const consumo = await this.prisma.consumoDiario.update({
       where: { id },
       data: {
         lote_id: dto.lote_id,
@@ -190,6 +232,7 @@ export class ConsumosDiariosService {
       },
       select: CONSUMO_SELECT,
     });
+    return this.evaluarAgua(consumo);
   }
 
   async eliminar(id: number, solicitante: Solicitante) {

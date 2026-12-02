@@ -2,10 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
   ForbiddenException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConsumosDiariosService } from './consumos-diarios.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AlertasService } from '../alertas/alertas.service';
 
 describe('ConsumosDiariosService', () => {
   let service: ConsumosDiariosService;
@@ -23,6 +25,8 @@ describe('ConsumosDiariosService', () => {
     tipoAlimento: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   };
+
+  const alertas = { evaluarAguaBaja: jest.fn() };
 
   const admin = { id: 1, rol: 'Administrador' };
   const propietario = { id: 5, rol: 'Propietario' };
@@ -50,6 +54,7 @@ describe('ConsumosDiariosService', () => {
       providers: [
         ConsumosDiariosService,
         { provide: PrismaService, useValue: prisma },
+        { provide: AlertasService, useValue: alertas },
       ],
     }).compile();
     service = module.get<ConsumosDiariosService>(ConsumosDiariosService);
@@ -61,6 +66,7 @@ describe('ConsumosDiariosService', () => {
       galpon: { granja: { propietario_id: 5 } },
     });
     prisma.tipoAlimento.findUnique.mockResolvedValue({ id: 2 });
+    alertas.evaluarAguaBaja.mockResolvedValue({ aguaBaja: false, alerta: null });
   });
 
   afterEach(() => jest.clearAllMocks());
@@ -245,6 +251,55 @@ describe('ConsumosDiariosService', () => {
         ForbiddenException,
       );
       expect(prisma.consumoDiario.delete).not.toHaveBeenCalled();
+    });
+  });
+  describe('agua baja (HU-28, escenario 2)', () => {
+    const guardado = {
+      id: 50,
+      lote_id: 3,
+      fecha: new Date('2026-08-09'),
+      agua_litros: 40,
+      alerta_agua_baja: false,
+    };
+
+    it('le pide al motor que compare el agua del día con la semana', async () => {
+      prisma.consumoDiario.create.mockResolvedValue(guardado);
+
+      await service.crear(dtoCrear, propietario);
+
+      expect(alertas.evaluarAguaBaja).toHaveBeenCalledWith(3, guardado.fecha, 40);
+    });
+
+    it('marca alerta_agua_baja cuando el agua quedó por debajo', async () => {
+      prisma.consumoDiario.create.mockResolvedValue(guardado);
+      alertas.evaluarAguaBaja.mockResolvedValue({ aguaBaja: true, alerta: { id: 3 } });
+
+      const resultado = await service.crear(dtoCrear, propietario);
+
+      expect(prisma.consumoDiario.update).toHaveBeenCalledWith({
+        where: { id: 50 },
+        data: { alerta_agua_baja: true },
+      });
+      expect(resultado).toMatchObject({ alerta_agua_baja: true });
+    });
+
+    it('sin agua registrada no consulta el motor', async () => {
+      prisma.consumoDiario.create.mockResolvedValue({ ...guardado, agua_litros: null });
+
+      await service.crear({ ...dtoCrear, agua_litros: undefined }, propietario);
+
+      expect(alertas.evaluarAguaBaja).not.toHaveBeenCalled();
+    });
+
+    it('si el motor falla, el consumo igual queda guardado', async () => {
+      prisma.consumoDiario.create.mockResolvedValue(guardado);
+      alertas.evaluarAguaBaja.mockRejectedValue(new Error('fallo simulado'));
+      const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+      const resultado = await service.crear(dtoCrear, propietario);
+
+      expect(resultado).toEqual(guardado);
+      errorSpy.mockRestore();
     });
   });
 });

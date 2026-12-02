@@ -149,10 +149,12 @@ export class MedicionesService {
     });
 
     try {
+      // Se evalúa con la hora con que quedó guardada: el motor de alertas
+      // compara esta lectura con la anterior del sensor por fecha_hora.
       await this.alertas.evaluarLectura(
         dto.sensor_id,
         dto.valor,
-        dto.fecha_hora ? new Date(dto.fecha_hora) : undefined,
+        medicion.fecha_hora,
       );
     } catch (error: unknown) {
       const { clasificacion, codigo } = clasificarFalloAlerta(error);

@@ -13,6 +13,7 @@ import {
   type EventoSanitarioLote,
   type MortalidadLote,
 } from '../model/resumenLoteOperario'
+import type { RangoSemana } from '../model/rangosSemana'
 
 type Props = {
   lote: DashboardLote | null
@@ -28,6 +29,10 @@ type Props = {
   cargandoIndicadores: boolean
   error: boolean
   onAbrirGuia?: (loteId: number) => void
+  // HU-52: rangos configurados para la semana de vida vigente del lote.
+  semanaVida?: number | null
+  rangos?: RangoSemana[]
+  cargandoRangos?: boolean
 }
 
 type Cifra = {
@@ -57,6 +62,9 @@ function ResumenLoteOperario({
   cargandoIndicadores,
   error,
   onAbrirGuia,
+  semanaVida = null,
+  rangos = [],
+  cargandoRangos = false,
 }: Props) {
   const cargando = cargandoRegistros
   const cargandoSalud = cargandoRegistros || cargandoIndicadores
@@ -175,6 +183,10 @@ function ResumenLoteOperario({
                   <span className="op-cifra-etiqueta">Salud del lote</span>
                   <span className="op-salud-estado">{cargandoSalud ? 'Calculando…' : salud.etiqueta}</span>
                 </div>
+                <strong className="op-cifra-valor op-salud-indice">
+                  {cargandoSalud ? '…' : salud.progreso}
+                  <small>/100</small>
+                </strong>
                 <div
                   className="op-salud-barra"
                   role="meter"
@@ -196,6 +208,26 @@ function ResumenLoteOperario({
               </li>
             )}
           </ul>
+
+          {semanaVida !== null && (
+            <div className="op-rangos" aria-label={`Rangos configurados para la semana ${semanaVida + 1}`}>
+              <span className="op-rangos-titulo">Rangos de la semana {semanaVida + 1}</span>
+              {cargandoRangos ? (
+                <span className="op-cifra-nota">Cargando rangos…</span>
+              ) : rangos.length === 0 ? (
+                <span className="op-cifra-nota">El galpón aún no tiene rangos configurados para esta semana.</span>
+              ) : (
+                <ul>
+                  {rangos.map((rango) => (
+                    <li key={rango.variable}>
+                      <span>{rango.etiqueta}</span>
+                      <b>{numero(rango.minimo, 1)} – {numero(rango.maximo, 1)} {rango.unidad}</b>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </>
       )}
     </section>

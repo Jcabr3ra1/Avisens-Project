@@ -16,6 +16,7 @@ import EstadoVacio from '@shared/ui/Estados/EstadoVacio'
 import { useRefetchOnFocus } from '@shared/hooks/useRefetchOnFocus'
 import { useProspectos } from './hooks/useProspectos'
 import { payloadDeConversion } from './model/conversion'
+import { cumpleRango, errorDeRango, type FiltrosRango } from './model/filtrosRango'
 import {
   organizarBandeja,
   resumirBandeja,
@@ -28,6 +29,7 @@ import {
 import { iniciales } from './model/formato'
 import ChipTemperatura from './components/ChipTemperatura'
 import ConversionGuiada from './components/ConversionGuiada'
+import { DirectorioAsesores } from './components/DirectorioAsesores'
 import PanelProspecto from './components/PanelProspecto'
 import EliminarProspecto from './components/EliminarProspecto'
 import type { ProspectoVista } from './model/prospectoVista'
@@ -171,6 +173,7 @@ function CrmPage() {
     convertir,
     descartar,
     eliminar,
+    reactivar,
   } = useProspectos()
   useRefetchOnFocus(recargar)
 
@@ -182,6 +185,8 @@ function CrmPage() {
   const [texto, setTexto] = useState('')
   const [canal, setCanal] = useState<FiltroCanal>('todos')
   const [temperatura, setTemperatura] = useState<FiltroTemperatura>('todas')
+  const [rango, setRango] = useState<FiltrosRango>({ fechaDesde: '', fechaHasta: '', puntajeMin: '', puntajeMax: '' })
+  const errorRango = errorDeRango(rango)
   const [panelMovilAbierto, setPanelMovilAbierto] = useState(false)
   const [ahora, setAhora] = useState(() => new Date())
   const buscadorRef = useRef<HTMLInputElement>(null)
@@ -205,8 +210,8 @@ function CrmPage() {
 
   const resumen = useMemo(() => resumirBandeja(prospectos, ahora), [prospectos, ahora])
   const secciones = useMemo(
-    () => organizarBandeja(prospectos, { vista, texto, canal, temperatura, soloSinAsesor }, ahora),
-    [prospectos, vista, texto, canal, temperatura, soloSinAsesor, ahora],
+    () => organizarBandeja(prospectos.filter((prospecto) => cumpleRango(prospecto, rango)), { vista, texto, canal, temperatura, soloSinAsesor }, ahora),
+    [prospectos, vista, texto, canal, temperatura, soloSinAsesor, ahora, rango],
   )
   const items = useMemo(() => secciones.flatMap((seccion) => seccion.items), [secciones])
   const idsVisibles = useMemo(() => items.map((item) => item.prospecto.id), [items])
@@ -214,7 +219,7 @@ function CrmPage() {
   const seleccionado = items.find((item) => item.prospecto.id === idPedido) ?? items[0] ?? null
   const listo = !cargando && !error
   const esVistaActiva = vista === 'prioridad' || vista === 'activos'
-  const hayFiltros = texto.trim() !== '' || canal !== 'todos' || temperatura !== 'todas' || soloSinAsesor || vista === 'descartados'
+  const hayFiltros = Object.values(rango).some(Boolean) || texto.trim() !== '' || canal !== 'todos' || temperatura !== 'todas' || soloSinAsesor || vista === 'descartados'
   const totalTemperaturas = resumen.porTemperatura.caliente + resumen.porTemperatura.tibio + resumen.porTemperatura.frio
 
   function seleccionar(id: number, abrirEnMovil = false) {
@@ -237,6 +242,7 @@ function CrmPage() {
   }
 
   function limpiarFiltros() {
+    setRango({ fechaDesde: '', fechaHasta: '', puntajeMin: '', puntajeMax: '' })
     setTexto('')
     setCanal('todos')
     setTemperatura('todas')
@@ -263,9 +269,10 @@ function CrmPage() {
             <h1>Prospectos</h1>
             <p>Personas que llegaron por el chatbot. Atiende primero a quien lo necesita.</p>
           </div>
-          <button type="button" className="pros-boton-cabecera" onClick={() => void exportar()} disabled={exportando || !listo}>
+          <DirectorioAsesores asesores={asesores} />
+          <button type="button" className="pros-boton-cabecera" onClick={() => void exportar(items.map(({ prospecto }) => prospecto))} disabled={exportando || !listo || !!errorRango}>
             <IcDoc size={16} aria-hidden="true" />
-            {exportando ? 'Exportando…' : 'Exportar CSV'}
+            {exportando ? 'Exportando…' : 'Exportar Excel'}
           </button>
         </header>
 
@@ -356,6 +363,17 @@ function CrmPage() {
               <Desplegable valor={temperatura} opciones={TEMPERATURAS} etiqueta="Filtrar por interés" onCambiar={setTemperatura} />
             )}
             <Desplegable valor={canal} opciones={CANALES} etiqueta="Filtrar por origen" onCambiar={setCanal} />
+            <fieldset className="pros-rango" aria-describedby={errorRango ? 'pros-error-rango' : undefined}>
+              <legend>Fecha de inicio (Colombia)</legend>
+              <label>Desde<input type="date" value={rango.fechaDesde} max={rango.fechaHasta || undefined} onChange={(evento) => setRango({ ...rango, fechaDesde: evento.target.value })} /></label>
+              <label>Hasta<input type="date" value={rango.fechaHasta} min={rango.fechaDesde || undefined} onChange={(evento) => setRango({ ...rango, fechaHasta: evento.target.value })} /></label>
+            </fieldset>
+            <fieldset className="pros-rango" aria-describedby={errorRango ? 'pros-error-rango' : undefined}>
+              <legend>Puntaje (0 a 12)</legend>
+              <label>Mínimo<input type="number" min="0" max="12" step="1" value={rango.puntajeMin} onChange={(evento) => setRango({ ...rango, puntajeMin: evento.target.value })} /></label>
+              <label>Máximo<input type="number" min="0" max="12" step="1" value={rango.puntajeMax} onChange={(evento) => setRango({ ...rango, puntajeMax: evento.target.value })} /></label>
+            </fieldset>
+            {errorRango && <p id="pros-error-rango" className="pros-error-rango" role="alert">{errorRango}</p>}
 
             <button
               type="button"
@@ -438,6 +456,12 @@ function CrmPage() {
             onAsignar={(asesorId) => { if (seleccionado) void asignar(seleccionado.prospecto.id, asesorId) }}
             onConvertir={setAConvertir}
             onDescartar={(motivo) => (seleccionado ? descartar(seleccionado.prospecto.id, motivo) : Promise.resolve(false))}
+            onReactivar={async () => {
+              if (!seleccionado) return false
+              const hecho = await reactivar(seleccionado.prospecto.id)
+              if (hecho) setVista('activos')
+              return hecho
+            }}
             onEliminar={() => { if (seleccionado) setAEliminar(seleccionado.prospecto) }}
           />
         </div>

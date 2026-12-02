@@ -53,7 +53,7 @@ const ETIQUETA_ESTADO: Record<EstadoSensorVista, string> = {
   sin_umbral:            'Sin umbral',
   offline:               'Sin señal',
   lectura_no_disponible: 'No disponible',
-  obsoleta:              'Desactualizado',
+  obsoleta:              'Lectura desactualizada',
 }
 
 function MonitoreoPage({ seccion = 'sensores' }: { seccion?: Seccion }) {

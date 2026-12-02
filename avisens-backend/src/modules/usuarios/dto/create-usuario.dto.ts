@@ -3,12 +3,14 @@ import { NombreUsuario } from '../../../common/auth/username';
 import {
   NombreEntidad,
   NombrePersona,
+  NitColombiano,
 } from '../../../common/validation/texto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
   IsEmail,
   IsInt,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -95,6 +97,16 @@ export class CreateUsuarioDto {
   @MinLength(2)
   @IsOptional()
   organizacion_nombre?: string;
+
+  @ApiPropertyOptional({ example: '900123456-7' })
+  @IsOptional()
+  @NitColombiano()
+  organizacion_nit?: string;
+
+  @ApiPropertyOptional({ enum: ['free', 'basic', 'pro', 'enterprise'] })
+  @IsOptional()
+  @IsIn(['free', 'basic', 'pro', 'enterprise'])
+  organizacion_plan?: string;
 
   @ApiPropertyOptional({
     example: [1, 2],
