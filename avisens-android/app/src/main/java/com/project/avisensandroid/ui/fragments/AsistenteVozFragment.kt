@@ -127,7 +127,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         onda = OndaVozDrawable()
         binding.imgWaveLia.setImageDrawable(onda)
 
-        // Halo verde difuminado alrededor del micrófono.
+        // Halo neón difuminado alrededor del micrófono.
         halo = HaloNeonDrawable()
         binding.haloMicrofonoLia.background = halo
 
@@ -451,7 +451,7 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
                 // capacidades actuales del asistente.
                 if (!esConsultaAdmitidaHu11(texto)) {
                     mostrarRespuestaHu11(
-                        "No estoy segura de haber entendido. Inténtalo de nuevo."
+                        "No estoy configurada para responder a esa pregunta. Puedo ayudarte a consultar la temperatura, la humedad, el estado ambiental y las alertas de tu galpón. ¿Qué deseas consultar?"
                     )
                     return@launch
                 }
@@ -548,7 +548,8 @@ class AsistenteVozFragment : BaseBottomNavFragment() {
         val consulta = normalizarConsulta(texto)
         val terminos = listOf(
             "temperatura", "calor", "grados", "humedad", "humedo",
-            "ambiente", "ambiental", "como esta", "condiciones",
+            "ambiente", "ambiental", "como esta", "como esta el galpon",
+            "condiciones", "condiciones del galpon",
             "estado del galpon", "alerta", "alarmas", "emergencia",
             "amoniaco", "co2", "dioxido de carbono"
         )

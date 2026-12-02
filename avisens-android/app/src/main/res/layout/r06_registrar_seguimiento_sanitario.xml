@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -16,6 +16,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif"
             android:text="Registrar seguimiento sanitario"
             android:textColor="@color/text_primary"
             android:textSize="20sp"
@@ -26,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="12dp"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="sans-serif"
             android:text="Registra un nuevo seguimiento del lote."
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
@@ -35,15 +36,18 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
             android:text="Lote"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:visibility="visible" />
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="42dp"
-            android:background="@drawable/bg_input_event">
+            android:background="@drawable/bg_input_event"
+            android:visibility="visible">
 
             <Spinner
                 android:id="@+id/spinnerLoteSeguimiento"
@@ -75,6 +79,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="5dp"
+                    android:fontFamily="sans-serif"
                     android:text="Fecha"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
@@ -89,10 +94,15 @@
                     android:focusable="false"
                     android:fontFamily="sans-serif-medium"
                     android:hint="18/09/2026"
+                    android:importantForAutofill="no"
+                    android:minHeight="0dp"
                     android:paddingStart="10dp"
+                    android:paddingTop="0dp"
                     android:paddingEnd="10dp"
+                    android:paddingBottom="0dp"
                     android:singleLine="true"
                     android:textColor="@color/adaptive_text_000000"
+                    android:textColorHint="@color/adaptive_text_68736e"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -107,6 +117,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="5dp"
+                    android:fontFamily="sans-serif"
                     android:text="Aves enfermas actuales"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
@@ -119,11 +130,16 @@
                     android:background="@drawable/bg_input_event"
                     android:fontFamily="sans-serif-medium"
                     android:hint="Ej: 3"
+                    android:importantForAutofill="no"
                     android:inputType="number"
+                    android:minHeight="0dp"
                     android:paddingStart="10dp"
+                    android:paddingTop="0dp"
                     android:paddingEnd="10dp"
+                    android:paddingBottom="0dp"
                     android:singleLine="true"
                     android:textColor="@color/adaptive_text_000000"
+                    android:textColorHint="@color/adaptive_text_68736e"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
@@ -133,6 +149,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
             android:text="Observaciones"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
@@ -146,28 +163,35 @@
             android:fontFamily="sans-serif-medium"
             android:gravity="top|start"
             android:hint="Describe el seguimiento del lote..."
+            android:importantForAutofill="no"
             android:inputType="textMultiLine"
             android:padding="10dp"
             android:textColor="@color/adaptive_text_000000"
+            android:textColorHint="@color/adaptive_text_68736e"
             android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:gravity="center"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCancelarSeguimiento"
                 android:layout_width="0dp"
                 android:layout_height="42dp"
+                android:layout_marginStart="0dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="Cancelar"
                 android:textAllCaps="false"
                 android:textColor="@color/cancel_text"
@@ -183,18 +207,24 @@
                 android:layout_width="0dp"
                 android:layout_height="42dp"
                 android:layout_marginStart="3dp"
+                android:layout_marginEnd="0dp"
                 android:layout_weight="1"
-                android:backgroundTint="#2E8B57"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="Guardar seguimiento"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                app:cornerRadius="9dp" />
+                app:backgroundTint="#2E8B57"
+                app:cornerRadius="9dp"
+                app:strokeWidth="0dp" />
 
         </LinearLayout>
     </LinearLayout>

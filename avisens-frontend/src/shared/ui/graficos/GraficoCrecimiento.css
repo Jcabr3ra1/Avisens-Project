@@ -65,6 +65,26 @@
   font-size: 0.76rem;
 }
 
+/* HU-26: desviación del pesaje frente a la curva; en rojo pasado ±7 %. */
+.gc-detalle-desvio {
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+}
+
+.gc-detalle-desvio--fuera {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.gc-detalle-recomendacion {
+  max-width: 240px;
+  padding-left: 18px;
+  color: var(--danger);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
 .gc-leyenda {
   display: flex;
   flex-wrap: wrap;

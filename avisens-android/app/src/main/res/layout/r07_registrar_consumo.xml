@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -12,31 +12,33 @@
         android:background="@drawable/bg_dialog_white"
         android:orientation="vertical"
         android:padding="18dp">
-
         <!-- TÍTULO -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
+            android:fontFamily="sans-serif"
             android:text="Registrar consumo"
             android:textColor="@color/text_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
-
         <!-- LOTE -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
             android:text="Lote"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:visibility="visible" />
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="42dp"
-            android:background="@drawable/bg_input_event">
+            android:background="@drawable/bg_input_event"
+            android:visibility="visible">
 
             <Spinner
                 android:id="@+id/spinnerLoteConsumo"
@@ -48,7 +50,6 @@
                 android:paddingStart="0dp"
                 android:paddingEnd="0dp"
                 android:popupBackground="@drawable/bg_spinner_dropdown" />
-
         </FrameLayout>
 
         <TextView
@@ -56,6 +57,37 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
+            android:text="Fecha"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/edtFechaConsumo"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_input_event"
+            android:clickable="true"
+            android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:importantForAutofill="no"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingTop="0dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="0dp"
+            android:singleLine="true"
+            android:textColor="@color/adaptive_text_000000"
+            android:textColorHint="@color/adaptive_text_68736e"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
             android:text="Alimento de bodega"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
@@ -83,30 +115,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:layout_marginBottom="5dp"
-            android:text="Fecha"
-            android:textColor="@color/text_primary"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/edtFechaConsumo"
-            android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_input_event"
-            android:clickable="true"
-            android:focusable="false"
-            android:fontFamily="sans-serif-medium"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:singleLine="true"
-            android:textColor="@color/adaptive_text_000000"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
             android:text="Alimento (kg)"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
@@ -118,11 +127,16 @@
             android:layout_height="42dp"
             android:background="@drawable/bg_input_event"
             android:fontFamily="sans-serif-medium"
+            android:importantForAutofill="no"
             android:inputType="numberDecimal"
+            android:minHeight="0dp"
             android:paddingStart="10dp"
+            android:paddingTop="0dp"
             android:paddingEnd="10dp"
+            android:paddingBottom="0dp"
             android:singleLine="true"
             android:textColor="@color/adaptive_text_000000"
+            android:textColorHint="@color/adaptive_text_68736e"
             android:textSize="13sp" />
 
         <TextView
@@ -130,6 +144,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:layout_marginBottom="5dp"
+            android:fontFamily="sans-serif"
             android:text="Agua (litros)"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
@@ -141,32 +156,40 @@
             android:layout_height="42dp"
             android:background="@drawable/bg_input_event"
             android:fontFamily="sans-serif-medium"
+            android:importantForAutofill="no"
             android:inputType="numberDecimal"
+            android:minHeight="0dp"
             android:paddingStart="10dp"
+            android:paddingTop="0dp"
             android:paddingEnd="10dp"
+            android:paddingBottom="0dp"
             android:singleLine="true"
             android:textColor="@color/adaptive_text_000000"
+            android:textColorHint="@color/adaptive_text_68736e"
             android:textSize="13sp" />
         <!-- BOTONES DEL FORMULARIO -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:gravity="center"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
-
             <!-- CANCELAR -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCancelarEvento"
                 android:layout_width="0dp"
                 android:layout_height="42dp"
+                android:layout_marginStart="0dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
+                android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="Cancelar"
                 android:textAllCaps="false"
                 android:textColor="@color/cancel_text"
@@ -176,29 +199,30 @@
                 app:cornerRadius="9dp"
                 app:strokeColor="@color/cancel_stroke"
                 app:strokeWidth="1dp" />
-
             <!-- GUARDAR -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGuardarEvento"
                 android:layout_width="0dp"
                 android:layout_height="42dp"
                 android:layout_marginStart="3dp"
+                android:layout_marginEnd="0dp"
                 android:layout_weight="1"
-                android:backgroundTint="#2E8B57"
+                android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="Guardar registro"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                app:cornerRadius="9dp" />
-
+                app:backgroundTint="#2E8B57"
+                app:cornerRadius="9dp"
+                app:strokeWidth="0dp" />
         </LinearLayout>
-
     </LinearLayout>
-
 </ScrollView>

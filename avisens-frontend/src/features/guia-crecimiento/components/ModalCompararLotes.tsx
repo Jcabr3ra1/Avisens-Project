@@ -1,11 +1,15 @@
 import { useEffect, useState, useMemo } from 'react'
+import { toast } from 'sonner'
 import Modal from '@shared/ui/Modal/Modal'
+import { descargarBlob, nombreConFecha } from '@shared/utils/descargas'
 import { mensajeDeError } from '@shared/utils/errores'
+import { TIPO_PDF } from '@shared/utils/pdf'
 import { listarLotes, type Lote } from '@features/lotes/api/lotes'
 import {
   compararLotes,
   type RespuestaComparacionLotes,
 } from '../api/guiaCrecimiento'
+import { crearPdfComparativaLotes } from '../model/reportes'
 import { gramosALibras } from '@features/lotes/model/pesoObjetivo'
 import './ModalCompararLotes.css'
 
@@ -22,6 +26,7 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
   const [comparacion, setComparacion] = useState<RespuestaComparacionLotes | null>(null)
   const [cargandoComparacion, setCargandoComparacion] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const tieneLoteFinalizado = useMemo(() => lotes.some((l) => l.estado === 'finalizado'), [lotes])
 
   useEffect(() => {
     let activo = true
@@ -33,8 +38,10 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
         if (datos.length > 0) {
           const primerLoteId = loteActualId ? String(loteActualId) : String(datos[0].id)
           setLote1Id((actual) => actual || primerLoteId)
-          if (datos.length > 1) {
-            const segundo = datos.find((d) => String(d.id) !== primerLoteId)
+          const hayFinalizado = datos.some((d) => d.estado === 'finalizado')
+          if (hayFinalizado) {
+            const finalizado = datos.find((d) => String(d.id) !== primerLoteId && d.estado === 'finalizado')
+            const segundo = finalizado ?? datos.find((d) => String(d.id) !== primerLoteId)
             if (segundo) setLote2Id(String(segundo.id))
           }
         }
@@ -52,7 +59,7 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
   }, [loteActualId])
 
   useEffect(() => {
-    if (!lote1Id || !lote2Id || lote1Id === lote2Id) {
+    if (!tieneLoteFinalizado || !lote1Id || !lote2Id || lote1Id === lote2Id) {
       setComparacion(null)
       return
     }
@@ -80,8 +87,16 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
     }
   }, [lote1Id, lote2Id])
 
-  function imprimir() {
-    window.print()
+  function descargarPdfComparativa() {
+    if (!comparacion) return
+    const bytes = crearPdfComparativaLotes(comparacion)
+    const c1 = comparacion.lote_1.codigo.replace(/[^a-z0-9-]+/gi, '-')
+    const c2 = comparacion.lote_2.codigo.replace(/[^a-z0-9-]+/gi, '-')
+    descargarBlob(
+      new Blob([bytes as BlobPart], { type: TIPO_PDF }),
+      nombreConFecha(`comparativa-${c1}-vs-${c2}`, 'pdf'),
+    )
+    toast.success('Comparativa descargada en PDF')
   }
 
   const opcionesLote1 = useMemo(() => {
@@ -119,15 +134,15 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
             <button
               type="button"
               className="modal-btn modal-btn--primary"
-              onClick={imprimir}
+              onClick={descargarPdfComparativa}
             >
-              Imprimir / Guardar PDF
+              Descargar PDF
             </button>
           )}
         </>
       }
     >
-      <div className="modal-comparar-container mcl-imprimible">
+      <div className="modal-comparar-container">
         <div className="mcl-selectores">
           <div className="mcl-campo">
             <label htmlFor="selector-lote-1">Lote Base (1)</label>
@@ -138,7 +153,7 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
                 setLote1Id(e.target.value)
                 if (e.target.value === lote2Id) setLote2Id('')
               }}
-              disabled={cargandoLotes || cargandoComparacion}
+              disabled={cargandoLotes || cargandoComparacion || !tieneLoteFinalizado}
             >
               <option value="">Selecciona un lote…</option>
               {opcionesLote1.map((op) => (
@@ -155,7 +170,7 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
               id="selector-lote-2"
               value={lote2Id}
               onChange={(e) => setLote2Id(e.target.value)}
-              disabled={cargandoLotes || cargandoComparacion || !lote1Id}
+              disabled={cargandoLotes || cargandoComparacion || !lote1Id || !tieneLoteFinalizado}
             >
               <option value="">Selecciona un lote…</option>
               {opcionesLote2.map((op) => (
@@ -166,6 +181,12 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
             </select>
           </div>
         </div>
+
+        {!cargandoLotes && !tieneLoteFinalizado && (
+          <div className="adm-alerta adm-alerta--aviso" role="status" style={{ marginTop: '0.75rem' }}>
+            <span>La comparación de galpones requiere que haya al menos un lote finalizado en el sistema.</span>
+          </div>
+        )}
 
         {error && (
           <div className="adm-alerta" role="alert">

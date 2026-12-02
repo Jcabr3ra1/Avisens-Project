@@ -1,12 +1,14 @@
 import { IcAlert, IcCheck, IcClock, IcEye } from '@shared/ui/icons/icons'
 import type { Alerta } from '../api/alertas'
-import { etiquetaCriticidad, etiquetaEstado } from '../model/alerta'
+import { conUnidad, desviacionAlerta, etiquetaCriticidad, etiquetaEstado, etiquetaTipoAlerta, textoDesviacion } from '../model/alerta'
 import EstadoVacio from '@shared/ui/Estados/EstadoVacio'
 
 interface ListaAlertasProps {
   alertas: Alerta[]
   hayAlertas: boolean
   embebida?: boolean
+  // El operario «confirma la lectura» (HU-22); los demás «atienden».
+  textoAtender?: string
   onLimpiarFiltros: () => void
   actualizandoId: number | null
   onAtender: (id: number) => void
@@ -21,6 +23,7 @@ function ListaAlertas({
   alertas,
   hayAlertas,
   embebida = false,
+  textoAtender = 'Atender',
   onLimpiarFiltros,
   actualizandoId,
   onAtender,
@@ -60,13 +63,17 @@ function ListaAlertas({
                 <span className={`ale-estado ale-estado--${alerta.estado}`}><IcClock size={13} aria-hidden="true" /> {etiquetaEstado(alerta.estado)}</span>
                 <time>{fecha(alerta.fecha_creacion)}</time>
               </div>
-              <h2>{embebida ? alerta.tipo : `${alerta.tipo} · ${alerta.galpon.nombre}`}</h2>
+              <h2>{embebida ? etiquetaTipoAlerta(alerta.tipo) : `${etiquetaTipoAlerta(alerta.tipo)} · ${alerta.galpon.nombre}`}</h2>
               <p>{alerta.mensaje ?? 'Se detectó una lectura fuera del rango configurado.'}</p>
               <dl className="ale-datos">
-                <div><dt>Lectura</dt><dd>{alerta.valor_detectado ?? '—'}</dd></div>
-                <div><dt>Límite</dt><dd>{alerta.valor_umbral ?? '—'}</dd></div>
+                <div><dt>Lectura</dt><dd>{conUnidad(alerta.valor_detectado, alerta.tipo)}</dd></div>
+                <div><dt>Límite</dt><dd>{conUnidad(alerta.valor_umbral, alerta.tipo)}</dd></div>
+                <div><dt>Desviación</dt><dd>{textoDesviacion(desviacionAlerta(alerta))}</dd></div>
                 <div><dt>Sensor</dt><dd>{alerta.sensor?.codigo ?? 'Sin sensor'}</dd></div>
                 <div><dt>Responsable</dt><dd>{alerta.responsable?.nombre_completo ?? 'Sin asignar'}</dd></div>
+                {alerta.escalado_a && (
+                  <div><dt>Escalada a</dt><dd>{alerta.escalado_a.nombre_completo}</dd></div>
+                )}
               </dl>
             </div>
             <div className="ale-card-acciones">
@@ -80,7 +87,7 @@ function ListaAlertas({
                   onClick={() => onAtender(alerta.id)}
                   disabled={actualizando}
                 >
-                  <IcCheck size={14} aria-hidden="true" /> {actualizando ? 'Tomando…' : 'Atender'}
+                  <IcCheck size={14} aria-hidden="true" /> {actualizando ? 'Guardando…' : textoAtender}
                 </button>
               )}
             </div>

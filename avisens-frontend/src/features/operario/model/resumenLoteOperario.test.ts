@@ -111,6 +111,24 @@ describe('saludDelLote', () => {
     expect(saludDelLote({ ...base, eventos })).toMatchObject({ estado: 'seguimiento', avesEnSeguimiento: 3 })
   })
 
+  it('de un caso con seguimientos cuenta solo las aves del último (HU-57)', () => {
+    const conSeguimientos = [
+      { id: 30, lote_id: 5, fecha: '2026-11-15T00:00:00.000Z', cantidad_aves: 12 },
+      { id: 31, lote_id: 5, fecha: '2026-11-17T00:00:00.000Z', cantidad_aves: 5, evento_padre_id: 30 },
+    ]
+    expect(saludDelLote({ ...base, eventos: conSeguimientos }).avesEnSeguimiento).toBe(5)
+  })
+
+  it('un caso finalizado y sus seguimientos ya no dejan aves en seguimiento (HU-57)', () => {
+    const finalizado = [
+      { id: 30, lote_id: 5, fecha: '2026-11-15T00:00:00.000Z', cantidad_aves: 12, estado: 'finalizado' },
+      { id: 31, lote_id: 5, fecha: '2026-11-17T00:00:00.000Z', cantidad_aves: 5, evento_padre_id: 30, estado: 'activo' },
+      { id: 40, lote_id: 5, fecha: '2026-11-16T00:00:00.000Z', cantidad_aves: 2, estado: 'activo' },
+    ]
+    expect(saludDelLote({ ...base, eventos: finalizado })).toMatchObject({ estado: 'seguimiento', avesEnSeguimiento: 2 })
+    expect(saludDelLote({ ...base, eventos: finalizado.slice(0, 2) })).toMatchObject({ estado: 'estable', avesEnSeguimiento: 0 })
+  })
+
   it('con eventos viejos y sin alertas está estable', () => {
     const eventos = [{ id: 2, lote_id: 5, fecha: '2026-10-01T00:00:00.000Z', cantidad_aves: 40 }]
     expect(saludDelLote({ ...base, eventos })).toMatchObject({ estado: 'estable', progreso: 100 })

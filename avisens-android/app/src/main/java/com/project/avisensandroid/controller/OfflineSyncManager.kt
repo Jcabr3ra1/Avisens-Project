@@ -29,6 +29,7 @@ object Hu56OfflineQueue {
         val item = JSONObject().put("id", UUID.randomUUID().toString())
             .put("usuario", usuario).put("tipo", tipo)
             .put("payload", Gson().toJson(request)).put("estado", "PENDIENTE")
+            .put("creado_sin_conexion", !OfflineCache.hayInternet(c))
         if (insumoId != null) item.put("insumo_id", insumoId)
         if (foto != null) {
             val archivo = java.io.File(c.filesDir, "hu56_${item.getString("id")}.jpg")
@@ -59,7 +60,7 @@ object Hu56OfflineQueue {
         val lista = JSONArray(prefs(c).getString(KEY, "[]"))
         (0 until lista.length()).count {
             lista.getJSONObject(it)
-                .let { item -> item.optInt("usuario") == UserSession.userId(c) && item.optString("estado") != "SINCRONIZADO" }
+                .let { item -> item.optInt("usuario") == UserSession.userId(c) && item.optString("estado") !in setOf("SINCRONIZADO", "ERROR") }
         }
     }
 
@@ -80,7 +81,63 @@ object Hu56OfflineQueue {
     fun registros(c: Context): List<JSONObject> = synchronized(lock) {
         val lista = JSONArray(prefs(c).getString(KEY, "[]"))
         (0 until lista.length()).map { lista.getJSONObject(it) }
-            .filter { it.optInt("usuario") == UserSession.userId(c) }
+            .filter { it.optInt("usuario") == UserSession.userId(c) && it.optString("estado") != "ERROR" }
+    }
+
+    /** Solo los registros locales que pueden mostrarse sin simular una confirmación.
+     * Una operación en línea permanece en la cola interna hasta que el servidor responde.
+     * Los registros antiguos sin indicador se consideran pendientes locales por compatibilidad.
+     * El POST ambiguo se conserva para revisión; no se vuelve a enviar automáticamente.
+     */
+    fun registrosVisibles(c: Context): List<JSONObject> = registros(c).filter { item ->
+        val estado = item.optString("estado")
+        when (estado) {
+            "SINCRONIZADO", "ERROR" -> false
+            "PENDIENTE", "REVISAR" -> item.optBoolean("creado_sin_conexion", true)
+            // El registro principal ya fue confirmado; falta su foto o descuento.
+            "FOTO", "STOCK", "REVISAR_STOCK", "ERROR_STOCK" -> true
+            else -> false
+        }
+    }
+
+    // Los rechazos definitivos se muestran como avisos, no como registros.
+    fun rechazoPendiente(c: Context): JSONObject? = synchronized(lock) {
+        val usuario = UserSession.userId(c) ?: return@synchronized null
+        val lista = JSONArray(prefs(c).getString(KEY, "[]"))
+        (0 until lista.length()).map { lista.getJSONObject(it) }.firstOrNull {
+            it.optInt("usuario") == usuario && it.optString("estado") == "ERROR"
+        }
+    }
+
+    fun descartarRechazo(c: Context, id: String): Boolean = synchronized(lock) {
+        val usuario = UserSession.userId(c) ?: return@synchronized false
+        val lista = JSONArray(prefs(c).getString(KEY, "[]"))
+        val nueva = JSONArray()
+        var rechazado: JSONObject? = null
+        for (i in 0 until lista.length()) {
+            val item = lista.getJSONObject(i)
+            if (item.optInt("usuario") == usuario && item.optString("id") == id &&
+                item.optString("estado") == "ERROR") rechazado = item
+            else nueva.put(item)
+        }
+        val item = rechazado ?: return@synchronized false
+        val ok = prefs(c).edit().putString(KEY, nueva.toString()).commit()
+        if (ok) {
+            val foto = item.optString("foto")
+            if (foto.startsWith("hu56_") && foto.endsWith(".jpg") && !foto.contains('/'))
+                java.io.File(c.filesDir, foto).delete()
+        }
+        ok
+    }
+
+    fun motivoRechazo(detalle: String?): String {
+        val limpio = detalle.orEmpty().replace(Regex("^HTTP \\d{3}:\\s*"), "").trim()
+        val mensaje = runCatching { JSONObject(limpio).opt("message") }.getOrNull()
+        return when (mensaje) {
+            is JSONArray -> (0 until mensaje.length()).joinToString("\n") { mensaje.optString(it) }
+            is String -> mensaje
+            else -> limpio
+        }.ifBlank { "El servidor no aceptó el registro. Revisa los datos e inténtalo nuevamente." }
     }
 
     internal fun guardarIdFoto(c: Context, id: String, registro: Int): Boolean =
@@ -117,10 +174,12 @@ object Hu56OfflineQueue {
 
 class Hu56SyncWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
+    private fun motivoRespuesta(raw: String?): String? = raw?.let { Hu56OfflineQueue.motivoRechazo(it) }
+
     private fun registrarFallo(id: String, response: retrofit2.Response<*>, stock: Boolean) {
         val codigo = response.code()
         val raw = runCatching { response.errorBody()?.string() }.getOrNull()
-        val mensaje = runCatching { JSONObject(raw.orEmpty()).optString("message") }.getOrNull()
+        val mensaje = runCatching { motivoRespuesta(raw) }.getOrNull()
         val detalle = "HTTP $codigo: ${mensaje?.takeIf { it.isNotBlank() } ?: response.message()}"
         val rechazo = codigo in listOf(400, 401, 403, 404, 409, 422)
         Hu56OfflineQueue.cambiarEstado(

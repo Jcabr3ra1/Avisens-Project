@@ -101,6 +101,7 @@
                     android:background="@drawable/bg_edittext"
                     android:gravity="center"
                     android:hint="000000"
+                    android:importantForAutofill="no"
                     android:inputType="number"
                     android:letterSpacing="0.25"
                     android:maxLength="6"

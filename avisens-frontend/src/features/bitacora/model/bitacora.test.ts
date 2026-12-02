@@ -7,6 +7,10 @@ import {
   PESO_MAXIMO_G,
   PESO_MINIMO_G,
   AVES_MAXIMO,
+  CAUSAS_MORTALIDAD,
+  opcionDeCausa,
+  OTRA_CAUSA,
+  evolucionDelCaso,
   type EventoSanitario,
   type FormularioRegistro,
 } from './bitacora'
@@ -146,5 +150,55 @@ describe('evento sanitario', () => {
     expect(
       errorDeRegistro('sanitario', { ...FORMULARIO_INICIAL, fecha: '2026-11-18', insumo_id: '2', cantidad_insumo: '0' }),
     ).toMatch(/mayor que 0/)
+  })
+})
+
+describe('causa presuntiva de mortalidad (HU-27, escenario 1)', () => {
+  it('ofrece la misma lista de causas que la app móvil', () => {
+    expect(CAUSAS_MORTALIDAD).toContain('Golpe de calor')
+    expect(CAUSAS_MORTALIDAD).toContain('Causa desconocida')
+    expect(CAUSAS_MORTALIDAD).toHaveLength(9)
+  })
+
+  it('reconoce una causa de la lista', () => {
+    expect(opcionDeCausa('Golpe de calor')).toBe('Golpe de calor')
+  })
+
+  it('una causa escrita a mano se muestra como «Otra causa»', () => {
+    expect(opcionDeCausa('Ataque de zarigüeya')).toBe(OTRA_CAUSA)
+  })
+
+  it('sin causa no selecciona nada', () => {
+    expect(opcionDeCausa('  ')).toBe('')
+  })
+})
+
+describe('seguimiento de caso sanitario (HU-57, escenario 2)', () => {
+  const seguimiento = { ...FORMULARIO_INICIAL, evento_padre_id: '5', tipo: 'tratamiento' }
+
+  it('pide las aves afectadas y su estado en cada seguimiento', () => {
+    expect(errorDeRegistro('sanitario', { ...seguimiento, diagnostico: 'En tratamiento' })).toMatch(/aves siguen afectadas/)
+    expect(errorDeRegistro('sanitario', { ...seguimiento, cantidad_aves: '12' })).toMatch(/estado de las aves/)
+    expect(errorDeRegistro('sanitario', { ...seguimiento, cantidad_aves: '12', diagnostico: 'En recuperación' })).toBe('')
+  })
+
+  it('arma la evolución del caso del más antiguo al más reciente', () => {
+    const evento = (id: number, fecha: string, cambios: object = {}) => ({
+      id, lote_id: 1, fecha, tipo: 'tratamiento', producto: null, diagnostico: null,
+      cantidad_aves: null, observaciones: null, ...cambios,
+    })
+    const pasos = evolucionDelCaso(
+      evento(5, '2026-11-01', { diagnostico: 'Coccidiosis', cantidad_aves: 30 }),
+      [
+        evento(9, '2026-11-06', { diagnostico: 'Recuperadas', cantidad_aves: 2 }),
+        evento(7, '2026-11-03', { diagnostico: 'En tratamiento', cantidad_aves: 18, observaciones: 'Mejor apetito' }),
+      ],
+    )
+    expect(pasos.map((p) => [p.etiqueta, p.aves, p.estado])).toEqual([
+      ['Caso abierto', 30, 'Coccidiosis'],
+      ['Seguimiento 1', 18, 'En tratamiento'],
+      ['Seguimiento 2', 2, 'Recuperadas'],
+    ])
+    expect(pasos[1].observaciones).toBe('Mejor apetito')
   })
 })

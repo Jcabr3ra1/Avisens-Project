@@ -267,7 +267,7 @@ export function useMonitoreoAmbiental() {
   }, [])
 
   useEffect(() => {
-    const id = setInterval(() => { void cargarMonitoreo() }, CACHE_MS / 2)
+    const id = setInterval(() => { void cargarMonitoreo(true) }, CACHE_MS / 2)
     return () => clearInterval(id)
   }, [])
 

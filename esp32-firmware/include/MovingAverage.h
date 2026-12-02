@@ -12,7 +12,7 @@ class MovingAverage
 {
 public:
   MovingAverage()
-      : index_(0), sum_(0), count_(0), filled_(false), sum_sq_(0)
+      : index_(0), sum_(0), sum_sq_(0), count_(0), filled_(false)
   {
     memset(buffer_, 0, sizeof(buffer_));
   }

@@ -44,7 +44,7 @@ interface AuthRequest extends Request {
 // queda porque analisis-bioacustico y analisis-vision lo comparten, y ahi el
 // propietario si debe poder escribir.
 @UseGuards(JwtAuthGuard, RolesGuard, PermisosGuard)
-@Roles(ROLES.ADMINISTRADOR, ROLES.PROPIETARIO)
+@Roles(ROLES.ADMINISTRADOR, ROLES.PROPIETARIO, ROLES.OPERARIO)
 @Permisos(PERMISOS.INFRAESTRUCTURA_LEER)
 @Controller('zonas-galpon')
 export class ZonasGalponController {

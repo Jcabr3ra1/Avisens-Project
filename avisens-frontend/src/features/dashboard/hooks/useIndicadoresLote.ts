@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { calcularIndicadores, compararConCurva, type ComparacionIndicador } from '@features/indicadores/api/indicadores'
+import { getRol } from '@shared/api'
+import { puedeRecalcularLote } from '@shared/auth/permisos'
 import { obtenerIndicadoresDeLote } from '../api/dashboard'
 import type { DashboardIndicador } from '../model/dashboard'
 
@@ -20,8 +22,10 @@ export function useIndicadoresLote(loteId: number | null) {
 
     setCargando(true)
 
-    // Sincroniza y calcula los indicadores del día con los datos más recientes de bitácora
-    await calcularIndicadores(loteId).catch(() => null)
+    // Sincroniza y calcula los indicadores del día con los datos más recientes
+    // de bitácora. Mi jornada del Operario usa este mismo hook: él no puede
+    // recalcular (403) y lee los que dejó el job nocturno.
+    if (puedeRecalcularLote(getRol())) await calcularIndicadores(loteId).catch(() => null)
 
     try {
       const [lista, datosComparacion] = await Promise.all([

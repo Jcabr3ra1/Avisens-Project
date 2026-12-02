@@ -3,9 +3,11 @@ import { Type } from 'class-transformer';
 import {
   IsISO8601,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -38,6 +40,21 @@ export class QueryAuditoriaDto extends PaginationQueryDto {
   @Min(1)
   @IsOptional()
   usuario_id?: number;
+
+  @ApiPropertyOptional({ example: 1, description: 'Organización del usuario' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  @IsOptional()
+  organizacion_id?: number;
+
+  @ApiPropertyOptional({ example: 'Administrador', description: 'Nombre del rol' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  @IsOptional()
+  rol?: string;
 
   @ApiPropertyOptional({
     example: '2026-10-01',

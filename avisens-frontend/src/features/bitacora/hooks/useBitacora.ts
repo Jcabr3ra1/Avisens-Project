@@ -2,8 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { listarLotes, type Lote } from '@features/lotes/api/lotes'
 import { listarConsumosDiarios, type ConsumoDiario } from '@features/consumos-diarios/api/consumosDiarios'
 import { calcularIndicadores } from '@features/indicadores/api/indicadores'
+import { getRol } from '@shared/api'
+import { puedeRecalcularLote } from '@shared/auth/permisos'
 import { mensajeDeError } from '@shared/utils/errores'
 import { actualizarEventoSanitario, actualizarMortalidad, actualizarPesaje, crearEventoSanitario, crearMortalidad, crearPesaje, eliminarEventoSanitario, eliminarMortalidad, eliminarPesaje, finalizarCasoSanitario, listarEventosSanitarios, listarMortalidad, listarPesajes } from '../api/bitacora'
+
+// Tras guardar un registro se piden los indicadores del lote al momento, solo
+// si el rol puede hacerlo; al Operario se los recalcula el job nocturno.
+function recalcularIndicadores(loteId: number) {
+  if (!puedeRecalcularLote(getRol())) return
+  void calcularIndicadores(loteId).catch(() => null)
+}
 import type { EventoSanitario, Mortalidad, Pesaje, TipoRegistro } from '../model/bitacora'
 
 export function useBitacora() {
@@ -59,12 +68,12 @@ export function useBitacora() {
     if (tipo === 'peso') {
       const registro = await crearPesaje(datos)
       setPesajes((actuales) => [registro, ...actuales])
-      if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      if (registro?.lote_id) recalcularIndicadores(registro.lote_id)
       return registro
     } else if (tipo === 'mortalidad') {
       const registro = await crearMortalidad(datos)
       setMortalidad((actuales) => [registro, ...actuales])
-      if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      if (registro?.lote_id) recalcularIndicadores(registro.lote_id)
       return registro
     } else {
       const registro = await crearEventoSanitario(datos)
@@ -77,12 +86,12 @@ export function useBitacora() {
     if (tipo === 'peso') {
       const registro = await actualizarPesaje(id, datos)
       setPesajes((actuales) => actuales.map((item) => (item.id === id ? registro : item)))
-      if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      if (registro?.lote_id) recalcularIndicadores(registro.lote_id)
       return registro
     } else if (tipo === 'mortalidad') {
       const registro = await actualizarMortalidad(id, datos)
       setMortalidad((actuales) => actuales.map((item) => (item.id === id ? registro : item)))
-      if (registro?.lote_id) void calcularIndicadores(registro.lote_id).catch(() => null)
+      if (registro?.lote_id) recalcularIndicadores(registro.lote_id)
       return registro
     } else {
       const registro = await actualizarEventoSanitario(id, datos)
@@ -102,12 +111,12 @@ export function useBitacora() {
       const loteId = pesajes.find((item) => item.id === id)?.lote_id
       await eliminarPesaje(id)
       setPesajes((actuales) => actuales.filter((registro) => registro.id !== id))
-      if (loteId) void calcularIndicadores(loteId).catch(() => null)
+      if (loteId) recalcularIndicadores(loteId)
     } else if (tipo === 'mortalidad') {
       const loteId = mortalidad.find((item) => item.id === id)?.lote_id
       await eliminarMortalidad(id)
       setMortalidad((actuales) => actuales.filter((registro) => registro.id !== id))
-      if (loteId) void calcularIndicadores(loteId).catch(() => null)
+      if (loteId) recalcularIndicadores(loteId)
     } else {
       await eliminarEventoSanitario(id)
       setSanitarios((actuales) => actuales.filter((registro) => registro.id !== id))

@@ -22,24 +22,16 @@ import { ALTO_LIENZO_POLLO, PX_POR_UNIDAD_POLLO } from '../model/reglaCiclo'
 
 const RUTA_POLLO = `${import.meta.env.BASE_URL}modelos/pollo-cgtrader-blanco.glb`
 
-type Props = { escala: number; mirada: -1 | 0 | 1 }
+type Props = { escala: number }
 
 const DISTANCIA_CAMARA = 4.1
-const YAW_ADELANTE = 1.25
-const YAW_REPOSO = 0.8
+const YAW_FRENTE = 0
 const CABECEO_PICOTAZO = 0.26
 const CICLO_PICOTAZO = 7
 const DURACION_PICOTAZO = 0.11
-const SALTO_DURACION = 0.95
-const SALTO_ALTURA = 0.1
-const VELOCIDAD_GIRO = 2.6
 const VELOCIDAD_RESPIRACION = 1.1
 const VELOCIDAD_BALANCEO = 0.4
 const INTERVALO_CUADRO_MS = 22
-
-function yawDe(mirada: -1 | 0 | 1): number {
-  return mirada === 0 ? YAW_REPOSO : mirada * YAW_ADELANTE
-}
 
 function cabeceoDe(t: number): number {
   const fase = (t % CICLO_PICOTAZO) / CICLO_PICOTAZO
@@ -72,13 +64,11 @@ function liberarModelo(raiz: Object3D) {
   materiales.forEach((material) => material.dispose())
 }
 
-function PolloMarcador3D({ escala, mirada }: Props) {
+function PolloMarcador3D({ escala }: Props) {
   const lienzoRef = useRef<HTMLDivElement>(null)
   const modeloRef = useRef<Group | null>(null)
   const dibujarRef = useRef<(() => void) | null>(null)
   const escalaRef = useRef(escala)
-  const miradaRef = useRef(mirada)
-  const saltoRef = useRef(-1)
   const [listo, setListo] = useState(false)
 
   useEffect(() => {
@@ -87,12 +77,6 @@ function PolloMarcador3D({ escala, mirada }: Props) {
     modeloRef.current.scale.setScalar(escala)
     dibujarRef.current?.()
   }, [escala])
-
-  useEffect(() => {
-    if (miradaRef.current !== mirada) saltoRef.current = performance.now() / 1000
-    miradaRef.current = mirada
-    dibujarRef.current?.()
-  }, [mirada])
 
   useEffect(() => {
     const contenedor = lienzoRef.current
@@ -104,7 +88,6 @@ function PolloMarcador3D({ escala, mirada }: Props) {
     let renderer: WebGLRenderer
     let marco = 0
     let ultimoCuadro = 0
-    let yawActual = yawDe(miradaRef.current)
     let visible = true
     const reducido = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -133,17 +116,13 @@ function PolloMarcador3D({ escala, mirada }: Props) {
     const poner = (t: number) => {
       if (!modelo || !cabeceo) return
       const quieto = reducido.matches
-      const ahora = performance.now() / 1000
-      modelo.rotation.y = yawActual + (quieto ? 0 : Math.sin(t * VELOCIDAD_BALANCEO) * 0.09)
+      modelo.rotation.y = YAW_FRENTE + (quieto ? 0 : Math.sin(t * VELOCIDAD_BALANCEO) * 0.05)
       cabeceo.rotation.x = quieto ? 0 : cabeceoDe(t)
-      const avanceSalto = (ahora - saltoRef.current) / SALTO_DURACION
-      const salto = !quieto && avanceSalto > 0 && avanceSalto < 1 ? Math.sin(avanceSalto * Math.PI) * SALTO_ALTURA : 0
       const respiracion = quieto ? 0 : Math.sin(t * VELOCIDAD_RESPIRACION) * 0.01
-      modelo.position.y = (salto + respiracion) * escalaRef.current
+      modelo.position.y = respiracion * escalaRef.current
     }
 
     const dibujar = () => {
-      if (reducido.matches) yawActual = yawDe(miradaRef.current)
       poner(performance.now() / 1000)
       renderer.render(escena, camara)
     }
@@ -152,9 +131,7 @@ function PolloMarcador3D({ escala, mirada }: Props) {
     const animar = (ahoraMs: number) => {
       marco = window.requestAnimationFrame(animar)
       if (!visible || document.hidden || ahoraMs - ultimoCuadro < INTERVALO_CUADRO_MS) return
-      const dt = Math.min(0.1, (ahoraMs - ultimoCuadro) / 1000)
       ultimoCuadro = ahoraMs
-      yawActual += (yawDe(miradaRef.current) - yawActual) * (1 - Math.exp(-dt * VELOCIDAD_GIRO))
       poner(ahoraMs / 1000)
       renderer.render(escena, camara)
     }

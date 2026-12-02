@@ -91,6 +91,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
         entradaTarjetas.reiniciar()
         ultimaLista = null
         configurarFiltros()
+        animarBuscadorBitacora(binding.edtBuscarMortalidad.parent as View)
         if (registrosCargados && galponBase == (requireActivity() as MainActivity).obtenerGalponSeleccionadoId()) {
             aplicarFiltros()
         }
@@ -127,9 +128,9 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
     }
 
-    fun actualizarSilenciosamente() {
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
         if (_binding != null && isAdded) {
-            cargarBitacora(silenciosa = true)
+            cargarBitacora(silenciosa = true, forzar = forzar)
         }
     }
 
@@ -138,9 +139,10 @@ class BitacoraFragment : BaseBottomNavFragment() {
     // ============================================================
 
     private fun cargarBitacora(
-        silenciosa: Boolean = false
+        silenciosa: Boolean = false,
+        forzar: Boolean = false
     ) {
-        if (silenciosa && cargaJob?.isActive == true) return
+        if (!forzar && silenciosa && cargaJob?.isActive == true) return
         cargaJob?.cancel()
         cargaJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -158,6 +160,9 @@ class BitacoraFragment : BaseBottomNavFragment() {
                     aplicarFiltros()
                 }
                 if (galponId == null) {
+                    if (binding.containerRegistros.findViewWithTag<View>("mortalidad:sinGalpon") == null) {
+                        mostrarRegistros(emptyList(), emptyMap())
+                    }
                     return@launch
                 }
                 for (soloCache in listOf(true, false)) {
@@ -253,7 +258,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
     private fun configurarFiltros() {
         binding.spinnerFiltroFecha.adapter =
-            MainActivity.SpinnerAdapterEstilizado(requireContext(), fechasFiltro.toMutableList())
+            FiltroSpinnerAdapter(requireContext(), fechasFiltro)
         binding.spinnerFiltroFecha.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(
@@ -354,7 +359,9 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
         val cantidad = causasAplicadas.size + if (fechaAplicada != 0) 1 else 0
         grupo.visibility = if (cantidad > 0) View.VISIBLE else View.GONE
-        binding.btnFiltros.text = if (cantidad > 0) "Filtros ($cantidad) ▾" else "Filtros ▾"
+        binding.btnFiltros.contentDescription =
+            if (cantidad > 0) "Filtros ($cantidad activos)" else "Filtros"
+        binding.btnFiltros.alpha = if (cantidad > 0) 0.65f else 1f
     }
 
     private fun seleccionarRango(anterior: Int) {
@@ -390,8 +397,11 @@ class BitacoraFragment : BaseBottomNavFragment() {
 
     private fun mostrarCausas(visible: Boolean) {
         binding.panelCausas.visibility = if (visible) View.VISIBLE else View.GONE
-        binding.btnDesplegarCausas.text =
-            if (visible) "Causa presuntiva ▴" else "Causa presuntiva ▾"
+        binding.btnDesplegarCausas.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            0, 0,
+            if (visible) R.drawable.ic_filtro_spinner_flecha_arriba else R.drawable.ic_filtro_spinner_flecha,
+            0
+        )
     }
 
     private fun actualizarCausas() {
@@ -466,30 +476,32 @@ class BitacoraFragment : BaseBottomNavFragment() {
         entradaTarjetas.comenzar()
         contenedor.removeAllViews()
 
+        if ((requireActivity() as MainActivity).obtenerGalponSeleccionadoId() == null) {
+            binding.btnRegistrarEvento.visibility = View.GONE
+            contenedor.addView(
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bitacora,
+                    "No hay galpón seleccionado",
+                    "Selecciona un galpón en Inicio. Si no tienes uno asignado, contacta con el propietario."
+                ).apply { tag = "mortalidad:sinGalpon" })
+            return
+        }
+        val sinFiltros =
+            registrosBase.isEmpty() && binding.edtBuscarMortalidad.text.isNullOrBlank() && fechaAplicada == 0 && causasAplicadas.isEmpty()
+        val puedeCrear =
+            sinFiltros && (requireActivity() as MainActivity).obtenerGalponSeleccionadoId() != null
+        binding.btnRegistrarEvento.visibility =
+            if (registros.isEmpty() && puedeCrear) View.GONE else View.VISIBLE
         if (registros.isEmpty()) {
             contenedor.addView(
-                TextView(requireContext()).apply {
-                    text =
-                        if (registrosBase.isEmpty()) "No hay registros de mortalidad" else "No hay registros que coincidan con los filtros"
-                    textSize = 15f
-                    gravity = Gravity.CENTER
-
-                    setTextColor(
-                        androidx.core.content.ContextCompat.getColor(
-                            context,
-                            R.color.adaptive_text_66736d
-                        )
-                    )
-
-                    setPadding(
-                        dp(16),
-                        dp(40),
-                        dp(16),
-                        dp(40)
-                    )
-                }
+                EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_bitacora,
+                    if (sinFiltros) "Aún no hay registros de mortalidad" else "No hay coincidencias",
+                    if (sinFiltros) "Los registros de mortalidad del galpón aparecerán aquí." else "Prueba con otros filtros.",
+                    if (puedeCrear) "+ Registrar evento" else null,
+                    if (puedeCrear) ({ binding.btnRegistrarEvento.performClick(); Unit }) else null
+                )
             )
-
             return
         }
 
@@ -557,8 +569,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
         val contexto = requireContext()
 
         val tarjeta = LinearLayout(contexto).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
 
             background = ContextCompat.getDrawable(
                 contexto,
@@ -585,7 +596,12 @@ class BitacoraFragment : BaseBottomNavFragment() {
         val detalles = LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
         }
-        tarjeta.addView(
+        val filaContenido = LinearLayout(contexto).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tarjeta.addView(filaContenido, LinearLayout.LayoutParams(-1, -2))
+        filaContenido.addView(
             detalles,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -622,19 +638,6 @@ class BitacoraFragment : BaseBottomNavFragment() {
         }
 
         // --------------------------------------------------------
-        // 1. NOMBRE DEL GALPÓN
-        // --------------------------------------------------------
-
-        detalles.addView(
-            crearTexto(
-                nombreGalpon,
-                14f,
-                "#345846",
-                true
-            )
-        )
-
-        // --------------------------------------------------------
         // 2. CANTIDAD DE AVES
         // --------------------------------------------------------
 
@@ -646,7 +649,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
         ).apply {
             setPadding(
                 0,
-                dp(9),
+                0,
                 0,
                 dp(5)
             )
@@ -687,10 +690,14 @@ class BitacoraFragment : BaseBottomNavFragment() {
         // 3. USUARIO QUE REALIZÓ EL REGISTRO
         // --------------------------------------------------------
 
-        agregarDetalle(
-            "Registró",
-            "Usuario #${registro.usuario_id}"
+        detalles.addView(
+            crearTexto(
+                "Lote: ${registro.lote.codigo.ifBlank { "#${registro.lote_id}" }}",
+                12f,
+                "#46544C"
+            ), 0
         )
+        // El autor se muestra en el pie de la tarjeta.
 
         // --------------------------------------------------------
         // 4. CAUSA PROBABLE
@@ -750,7 +757,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
                 ampliar, android.widget.FrameLayout.LayoutParams(
                     dp(26), dp(26), Gravity.BOTTOM or Gravity.END
                 ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
-            tarjeta.addView(miniatura, LinearLayout.LayoutParams(dp(90), dp(90)).apply {
+            filaContenido.addView(miniatura, LinearLayout.LayoutParams(dp(90), dp(90)).apply {
                 marginStart = dp(12)
             })
             viewLifecycleOwner.lifecycleScope.launch {
@@ -792,8 +799,30 @@ class BitacoraFragment : BaseBottomNavFragment() {
                         val visor =
                             android.app.Dialog(contexto, android.R.style.Theme_Material_NoActionBar)
                         visor.setContentView(imagen)
-                        imagen.setOnClickListener { visor.dismiss() }
+                        var cerrando = false
+                        fun cerrarVisor() {
+                            if (cerrando) return
+                            cerrando = true
+                            imagen.animate().cancel()
+                            imagen.animate().alpha(0f).scaleX(0.88f).scaleY(0.88f)
+                                .setDuration(180L).withEndAction { visor.dismiss() }.start()
+                        }
+                        imagen.alpha = 0f
+                        imagen.scaleX = 0.88f
+                        imagen.scaleY = 0.88f
+                        imagen.setOnClickListener { cerrarVisor() }
+                        visor.setOnKeyListener { _, keyCode, event ->
+                            if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                                if (event.action == android.view.KeyEvent.ACTION_UP) cerrarVisor()
+                                true
+                            } else false
+                        }
                         visor.show()
+                        visor.window?.setWindowAnimations(0)
+                        imagen.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setDuration(240L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator())
+                            .start()
                         if (pendiente != null && pendiente.exists() && OfflineCache.hayInternet(
                                 contexto
                             )
@@ -818,6 +847,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
             }
         }
 
+        tarjeta.agregarAutorRegistro(registro.usuario_id)
         binding.containerRegistros.addView(tarjeta)
         entradaTarjetas.mostrar(tarjeta, "mortalidad:${registro.id}")
     }
@@ -826,6 +856,7 @@ class BitacoraFragment : BaseBottomNavFragment() {
     // FORMATEAR FECHA
     // Ejemplo: 2026-11-20 -> Viernes, 20 de noviembre de 2026
     // ============================================================
+
 
     private fun formatearFechaLarga(
         fecha: String

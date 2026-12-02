@@ -5,16 +5,18 @@ import type { Usuario } from '@shared/api'
 import { useRefetchOnFocus } from '@shared/hooks/useRefetchOnFocus'
 import { mensajeDeError } from '@shared/utils/errores'
 import { descargarBlob, nombreConFecha } from '@shared/utils/descargas'
+import { crearLibroXlsx, TIPO_XLSX } from '@shared/utils/xlsx'
 import {
   asignarAsesor,
+  reactivarProspecto,
   cerrarProspecto,
   convertirProspecto,
   eliminarProspecto,
-  exportarProspectosCsv,
   listarTodosLosProspectos,
   type ConvertirProspectoPayload,
 } from '../api/prospectos'
 import { asesoresPosibles } from '../model/asesores'
+import { hojaDeProspectos } from '../model/prospectosExcel'
 import { aProspectoVista, type ProspectoVista } from '../model/prospectoVista'
 
 export function useProspectos() {
@@ -38,7 +40,7 @@ export function useProspectos() {
     setError('')
 
     try {
-      const lista = await listarTodosLosProspectos()
+      const lista = await listarTodosLosProspectos({ incluir_todos_estados: true })
       if (montado.current) setProspectos(lista.map(aProspectoVista))
     } catch {
       if (montado.current && !silencioso) setError('No se pudieron cargar los prospectos.')
@@ -81,11 +83,11 @@ export function useProspectos() {
     }
   }, [])
 
-  const exportar = useCallback(async () => {
+  const exportar = useCallback(async (lista: readonly ProspectoVista[]) => {
     setExportando(true)
     try {
-      const csv = await exportarProspectosCsv()
-      descargarBlob(csv, nombreConFecha('prospectos', 'csv'))
+      const libro = crearLibroXlsx([hojaDeProspectos(lista)])
+      descargarBlob(new Blob([libro], { type: TIPO_XLSX }), nombreConFecha('prospectos', 'xlsx'))
       toast.success('Exportación descargada')
     } catch (problema) {
       toast.error(mensajeDeError(problema, 'No se pudo exportar la lista.'))
@@ -118,6 +120,18 @@ export function useProspectos() {
     }
   }, [cargar])
 
+  const reactivar = useCallback(async (prospectoId: number) => {
+    try {
+      const actualizado = await reactivarProspecto(prospectoId)
+      if (montado.current) setProspectos((actuales) => actuales.map((prospecto) => prospecto.id === prospectoId ? aProspectoVista(actualizado) : prospecto))
+      toast.success('Flujo reactivado desde la última pregunta. Contacta al prospecto para que continúe.')
+      return true
+    } catch (problema) {
+      toast.error(mensajeDeError(problema, 'No se pudo reactivar el prospecto.'))
+      return false
+    }
+  }, [])
+
   const eliminar = useCallback(async (prospectoId: number, confirmacion: string) => {
     await eliminarProspecto(prospectoId, confirmacion)
     if (montado.current) {
@@ -128,6 +142,6 @@ export function useProspectos() {
 
   return {
     prospectos, asesores, cargando, asignandoId, exportando, error,
-    recargar: cargar, asignar, exportar, convertir, descartar, eliminar,
+    recargar: cargar, asignar, exportar, convertir, descartar, eliminar, reactivar,
   }
 }

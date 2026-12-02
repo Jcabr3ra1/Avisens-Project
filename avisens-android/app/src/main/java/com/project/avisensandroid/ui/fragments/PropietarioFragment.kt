@@ -60,11 +60,12 @@ class PropietarioFragment : BaseBottomNavFragment() {
     private fun mostrarGranjas(granjas: List<GranjaResponse>) {
         containerGranjas.removeAllViews()
         if (granjas.isEmpty()) {
-            containerGranjas.addView(TextView(requireContext()).apply {
-                text = "No tienes granjas disponibles."
-                textSize = 16f
-                setPadding(0, 12, 0, 12)
-            })
+            containerGranjas.addView(
+                EstadoVacio.crear(
+                    containerGranjas, R.drawable.ic_nav_home,
+                    "Aún no hay granjas", "Las granjas que te asignen aparecerán aquí."
+                )
+            )
             return
         }
 

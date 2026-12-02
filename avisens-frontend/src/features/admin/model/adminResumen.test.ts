@@ -72,7 +72,7 @@ describe('calcularAtencionAdmin', () => {
 
     expect(resumen.recuperacionesPendientes).toBe(1)
     expect(resumen.items).toHaveLength(1)
-    expect(resumen.items[0]).toMatchObject({ tipo: 'recuperacion', ruta: '/usuarios' })
+    expect(resumen.items[0]).toMatchObject({ tipo: 'recuperacion', ruta: '/recuperaciones-password' })
   })
 })
 

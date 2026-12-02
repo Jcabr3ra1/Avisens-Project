@@ -10,10 +10,24 @@
         android:id="@+id/mainFragmentContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        app:layout_constraintBottom_toTopOf="@id/bottomNav"
+        app:layout_constraintBottom_toTopOf="@id/navTopDivider"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Separador superior de la barra de navegación -->
+
+    <View
+        android:id="@+id/navTopDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="@color/nav_top_divider"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toTopOf="@id/bottomNav"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- Barra de navegación -->
 
     <com.project.avisensandroid.ui.SlidingBottomNavigationView
         android:id="@+id/bottomNav"

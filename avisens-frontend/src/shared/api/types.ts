@@ -83,6 +83,12 @@ export interface TokensResponse {
 
 // ----- Usuarios -----
 
+export interface CredencialesIniciales {
+  username: string
+  password_temporal: string
+  expira_en: string
+}
+
 export interface CrearUsuarioPayload {
   nombre_completo: string
   cedula: string

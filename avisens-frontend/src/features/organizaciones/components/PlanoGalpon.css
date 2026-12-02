@@ -1,0 +1,89 @@
+.plano-galpon {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.plano-galpon__figura {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.plano-galpon__figura p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.plano-galpon__svg {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: clamp(10rem, 50vw, 24rem);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-base);
+}
+
+.plano-galpon__fondo {
+  fill: var(--surface-subtle);
+}
+
+.plano-galpon__zona {
+  fill-opacity: 0.65;
+  stroke: var(--text-secondary);
+}
+
+.plano-galpon__zona--inactiva {
+  fill-opacity: 0.25;
+  stroke-dasharray: 4 3;
+}
+
+.plano-galpon__leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plano-galpon__leyenda li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plano-galpon__muestra {
+  flex: 0 0 auto;
+  width: 0.75em;
+  height: 0.75em;
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.plano-galpon__muestra--inactiva {
+  border-style: dashed;
+}
+
+.plano-galpon__vacio {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+.plano-galpon__sin-ubicacion h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.plano-galpon__sin-ubicacion ul {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+}

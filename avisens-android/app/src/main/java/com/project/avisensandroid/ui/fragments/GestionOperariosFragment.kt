@@ -115,6 +115,8 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
             mostrarDialogCrearOperario()
         }
 
+        configurarFiltrosOperarios(view)
+        animarBuscadorBitacora(view.findViewById<View>(R.id.buscarOperarios).parent as View)
         ultimosOperarios = null
         cargarOperarios()
     }
@@ -122,6 +124,140 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
     // ============================================================
     // CARGAR OPERARIOS
     // ============================================================
+
+    private var textoFiltro = ""
+    private var estadoFiltro = 0
+    private var granjasFiltro = emptySet<Int>()
+    private var filtroJob: Job? = null
+    private val granjasPorUsuario = mutableMapOf<Int, Set<Int>>()
+    private fun configurarFiltrosOperarios(v: View) {
+        textoFiltro = ""; estadoFiltro = 0; granjasFiltro = emptySet(); granjasPorUsuario.clear()
+        val panel = v.findViewById<View>(R.id.panelOperarios)
+        val estado = v.findViewById<Spinner>(R.id.estadoOperarios)
+        estado.adapter = FiltroSpinnerAdapter(requireContext(), listOf("Todos", "Activos", "Inactivos"))
+        val selectorGranjas = v.findViewById<Spinner>(R.id.selectorGranjasFiltro)
+        val quitar =
+            v.findViewById<com.google.android.material.chip.ChipGroup>(R.id.quitarOperarios)
+        val opcionesGranjas = linkedMapOf(-1 to "Sin granja asignada")
+        var granjasCargadas = false
+        var idsGranjas = emptyList<Int>()
+        fun actualizarSelector(seleccion: Int? = idsGranjas.getOrNull(selectorGranjas.selectedItemPosition - 1)) {
+            idsGranjas = opcionesGranjas.keys.toList()
+            selectorGranjas.adapter = FiltroSpinnerAdapter(
+                requireContext(), listOf("Todas") + opcionesGranjas.values.toList()
+            )
+            selectorGranjas.setSelection(seleccion?.let { idsGranjas.indexOf(it) + 1 } ?: 0)
+        }
+        actualizarSelector(null)
+        fun pintarChips() {
+            quitar.removeAllViews()
+            fun chip(nombre: String, eliminar: () -> Unit) {
+                quitar.addView(com.google.android.material.chip.Chip(requireContext()).apply {
+                    text = nombre
+                    isCloseIconVisible = true
+                    isCheckable = false
+                    setOnCloseIconClickListener { eliminar(); pintarChips(); filtrarOperarios() }
+                })
+            }
+            if (estadoFiltro != 0) chip(if (estadoFiltro == 1) "Activos" else "Inactivos") {
+                estadoFiltro = 0; estado.setSelection(0)
+            }
+            granjasFiltro.toList().forEach { id ->
+                val nombre = opcionesGranjas[id]
+                chip(nombre ?: "Granja $id") {
+                    granjasFiltro = granjasFiltro - id
+                    actualizarSelector(null)
+                }
+            }
+            quitar.visibility = if (quitar.childCount == 0) View.GONE else View.VISIBLE
+        }
+
+        v.findViewById<View>(R.id.filtrosOperarios).setOnClickListener {
+            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (panel.visibility == View.VISIBLE) {
+                estado.setSelection(estadoFiltro)
+                actualizarSelector(granjasFiltro.firstOrNull())
+            }
+            if (panel.visibility == View.VISIBLE && !granjasCargadas) viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val r = RetrofitClient.api.listarGranjas()
+                    if (r.isSuccessful) {
+                        r.body()?.data.orEmpty()
+                            .forEach { opcionesGranjas[it.id] = it.nombre }; granjasCargadas =
+                            true; actualizarSelector()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        requireContext(),
+                        "No se pudieron cargar las granjas",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+        v.findViewById<android.widget.EditText>(R.id.buscarOperarios)
+            .addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int
+                ) = Unit
+
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    textoFiltro = s.toString().trim(); filtrarOperarios()
+                }
+            })
+        v.findViewById<View>(R.id.aplicarOperarios).setOnClickListener {
+            estadoFiltro = estado.selectedItemPosition
+            granjasFiltro = idsGranjas.getOrNull(selectorGranjas.selectedItemPosition - 1)?.let { setOf(it) } ?: emptySet()
+            pintarChips()
+            panel.visibility = View.GONE; granjasPorUsuario.clear(); filtrarOperarios()
+        }
+
+    }
+
+    private fun filtrarOperarios() {
+        filtroJob?.cancel()
+        val lista = ultimosOperarios.orEmpty().filter { u ->
+            (estadoFiltro == 0 || u.activo == (estadoFiltro == 1)) &&
+                    listOf(u.nombre_completo, u.username.orEmpty(), u.cedula).any {
+                        it.contains(
+                            textoFiltro,
+                            true
+                        )
+                    }
+        }
+        if (granjasFiltro.isEmpty()) {
+            mostrarOperarios(lista); return
+        }
+        filtroJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                for (u in lista) if (u.id !in granjasPorUsuario) {
+                    val r = RetrofitClient.api.listarGalponesAsignados(u.id)
+                    check(r.isSuccessful)
+                    granjasPorUsuario[u.id] =
+                        r.body()?.data.orEmpty().filter { it.activa }.map { it.galpon.granja.id }
+                            .toSet()
+                }
+                mostrarOperarios(lista.filter { u ->
+                    val g =
+                        granjasPorUsuario[u.id].orEmpty(); g.any { it in granjasFiltro } || (g.isEmpty() && -1 in granjasFiltro)
+                })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(
+                    requireContext(),
+                    "No se pudieron verificar las granjas asignadas",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
 
     private var cargaOperarios: Job? = null
     private var ultimosOperarios: List<UsuarioGestionResponse>? = null
@@ -140,7 +276,7 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                 }
                 if (ultimosOperarios != operarios) {
                     ultimosOperarios = operarios
-                    mostrarOperarios(operarios)
+                    filtrarOperarios()
                 }
             }
             try {
@@ -194,55 +330,19 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
         entradaTarjetas.comenzar()
         containerOperarios.removeAllViews()
 
+        val filtrado = textoFiltro.isNotEmpty() || estadoFiltro != 0 || granjasFiltro.isNotEmpty()
+        view?.findViewById<View>(R.id.btnNuevoOperario)?.visibility =
+            if (operarios.isEmpty() && !filtrado) View.GONE else View.VISIBLE
         if (operarios.isEmpty()) {
-            val emptyCard = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(24), dp(28), dp(24), dp(28))
-                background = GradientDrawable().apply {
-                    setColor(ColoresAdaptativos.superficie(requireContext(), "#FFFFFF"))
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), Color.parseColor("#DDE8E2"))
-                }
-            }
-
-            val icon = TextView(requireContext()).apply {
-                text = "👥"
-                textSize = 30f
-                gravity = android.view.Gravity.CENTER
-            }
-            emptyCard.addView(icon, LinearLayout.LayoutParams(-1, dp(44)))
-
-            val title = TextView(requireContext()).apply {
-                text = "Aún no tienes operarios"
-                textSize = 16f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(
-                    androidx.core.content.ContextCompat.getColor(
-                        context,
-                        R.color.adaptive_text_1f5c42
-                    )
-                )
-                gravity = android.view.Gravity.CENTER
-            }
-            emptyCard.addView(title, LinearLayout.LayoutParams(-1, -2))
-
-            val message = TextView(requireContext()).apply {
-                text = "Crea un operario para comenzar a asignarle granjas."
-                textSize = 14f
-                setTextColor(
-                    androidx.core.content.ContextCompat.getColor(
-                        context,
-                        R.color.adaptive_text_78847e
-                    )
-                )
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(5), 0, 0)
-            }
-            emptyCard.addView(message, LinearLayout.LayoutParams(-1, -2))
-
-            containerOperarios.addView(emptyCard)
-            entradaTarjetas.mostrar(emptyCard, "operarios:vacio", true)
+            val tarjeta = EstadoVacio.crear(
+                containerOperarios, R.drawable.ic_nav_usuarios,
+                if (filtrado) "No hay coincidencias" else "Aún no hay operarios",
+                if (filtrado) "Prueba con otros filtros." else "Agrega un operario para gestionar tu equipo de trabajo.",
+                if (filtrado) null else "+ Nuevo operario",
+                if (filtrado) null else ({ mostrarDialogCrearOperario() })
+            )
+            containerOperarios.addView(tarjeta)
+            entradaTarjetas.mostrar(tarjeta, "operarios:vacio", true)
             return
         }
 
@@ -327,11 +427,66 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
 
             val info = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(60), dp(12), 0, 0)
+                setPadding(0, dp(14), 0, 0)
             }
-            info.addView(infoRow("✉", usuario.email))
-            info.addView(infoRow("ID", "Cédula: ${usuario.cedula}"))
-            info.addView(infoRow("☎", usuario.telefono ?: "Teléfono no registrado"))
+            info.addView(TextView(requireContext()).apply {
+                text = "DATOS DE LA CUENTA"
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    androidx.core.content.ContextCompat.getColor(
+                        context,
+                        R.color.adaptive_text_68756e
+                    )
+                )
+            })
+            val datos = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(
+                        androidx.core.content.ContextCompat.getColor(
+                            requireContext(),
+                            R.color.adaptive_surface_f1f7f4
+                        )
+                    )
+                    cornerRadius = dp(9).toFloat()
+                    setStroke(
+                        dp(1),
+                        androidx.core.content.ContextCompat.getColor(
+                            requireContext(),
+                            R.color.adaptive_surface_dde8e2
+                        )
+                    )
+                }
+            }
+            val fila = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+            }
+            fila.addView(
+                datoCuenta("CÉDULA", usuario.cedula),
+                LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginEnd = dp(8)
+                })
+            fila.addView(
+                datoCuenta("TELÉFONO", usuario.telefono),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            datos.addView(fila)
+            datos.addView(
+                datoCuenta("CORREO", usuario.email),
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(10)
+                })
+            datos.addView(
+                datoCuenta("ORGANIZACIÓN", usuario.organizacion?.nombre),
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(10)
+                })
+            info.addView(datos, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(7)
+            })
             card.addView(info)
 
             card.addView(View(requireContext()).apply {
@@ -386,6 +541,9 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                 topMargin = dp(12)
             })
 
+            val seguridad = GestionAccesoOperario(this, usuario)
+            seguridad.agregarBotones(card)
+
             val deleteButton =
                 com.google.android.material.button.MaterialButton(requireContext()).apply {
                     text = "Eliminar operario"
@@ -418,6 +576,31 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                 topMargin = dp(8)
             })
 
+            // Unificar las dimensiones visibles de los cuatro botones de la tarjeta.
+            for (indice in 0 until card.childCount) {
+                val boton = card.getChildAt(indice)
+                        as? com.google.android.material.button.MaterialButton ?: continue
+                boton.apply {
+                    insetTop = 0
+                    insetBottom = 0
+                    minHeight = 0
+                    minimumHeight = 0
+                    minWidth = 0
+                    minimumWidth = 0
+                    setPadding(dp(10), 0, dp(10), 0)
+                    gravity = android.view.Gravity.CENTER
+                    textSize = 13f
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    cornerRadius = dp(9)
+                    layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+                        width = LinearLayout.LayoutParams.MATCH_PARENT
+                        height = dp(42)
+                        topMargin = dp(if (boton === editButton) 12 else 8)
+                        bottomMargin = 0
+                    }
+                }
+            }
+
             val params = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(14)
             }
@@ -426,18 +609,32 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
         }
     }
 
-    private fun infoRow(icon: String, value: String): TextView =
-        TextView(requireContext()).apply {
-            text = "$icon   $value"
-            textSize = 12.5f
-            setTextColor(
-                androidx.core.content.ContextCompat.getColor(
-                    context,
-                    R.color.adaptive_text_68756e
+    private fun datoCuenta(etiqueta: String, valor: String?): LinearLayout =
+        LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(requireContext()).apply {
+                text = etiqueta
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    androidx.core.content.ContextCompat.getColor(
+                        context,
+                        R.color.adaptive_text_68756e
+                    )
                 )
-            )
-            setPadding(0, dp(3), 0, dp(3))
-            maxLines = 2
+            })
+            addView(TextView(requireContext()).apply {
+                text = valor?.takeIf { it.isNotBlank() } ?: "No registrado"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    androidx.core.content.ContextCompat.getColor(
+                        context,
+                        R.color.adaptive_text_183c2e
+                    )
+                )
+                setPadding(0, dp(3), 0, 0)
+            }, LinearLayout.LayoutParams(-1, -2))
         }
 
     private fun iniciales(nombre: String): String {
@@ -480,11 +677,6 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                     if (response.isSuccessful) {
                         registrarOperarioEliminado(usuario.id)
                         dialog.dismiss()
-                        Toast.makeText(
-                            requireContext(),
-                            "Operario eliminado correctamente",
-                            Toast.LENGTH_SHORT
-                        ).show()
                         cargarOperarios()
                     } else {
                         Toast.makeText(
@@ -795,85 +987,59 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
     // DIALOG PARA ASIGNAR GRANJA
     // ============================================================
 
-    private fun mostrarDialogAsignarGranja(
-        usuarioId: Int
-    ) {
-
-        viewLifecycleOwner.lifecycleScope.launch {
-
-            try {
-
-                val response =
-                    RetrofitClient.api.listarGranjas(
-                        page = 1,
-                        limit = 100
-                    )
-
-                if (!response.isSuccessful) {
-
-                    mostrarError(
-                        "No se pudieron cargar las granjas. " +
-                                "Código: ${response.code()}"
-                    )
-
-                    return@launch
-                }
-
-                val granjas =
-                    response.body()
-                        ?.data
-                        .orEmpty()
-                        .filter {
-                            it.activa
-                        }
-
-                if (granjas.isEmpty()) {
-
-                    mostrarError(
-                        "No hay granjas disponibles para asignar."
-                    )
-
-                    return@launch
-                }
-
-                val nombres =
-                    granjas
-                        .map { it.nombre }
-                        .toTypedArray()
-
-                AlertDialog.Builder(
-                    requireContext()
-                )
-                    .setTitle(
-                        "Asignar granja"
-                    )
-                    .setSingleChoiceItems(
-                        nombres,
-                        -1
-                    ) { dialog, which ->
-
-                        asignarGranja(
-                            usuarioId,
-                            granjas[which]
-                        )
-
-                        dialog.dismiss()
-                    }
-                    .setNegativeButton(
-                        "Cancelar",
-                        null
-                    )
-                    .show().estiloCancelar()
-
-            } catch (e: Exception) {
-
-                mostrarError(
-                    "Error al cargar granjas: " +
-                            (e.message
-                                ?: "sin detalle")
-                )
+    private fun mostrarDialogAsignarGranja(usuarioId: Int) {
+        val opciones = mutableListOf("Cargando...")
+        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, opciones)
+        var datos = emptyList<GranjaResponse>()
+        var confirmados = false
+        val dialog = AlertDialog.Builder(requireContext())
+            .setTitle("Asignar granja")
+            .setAdapter(adapter, null)
+            .setNegativeButton("Cancelar", null)
+            .create()
+        dialog.show()
+        dialog.estiloCancelar()
+        val lista = dialog.listView
+        lista.isEnabled = false
+        lista.setOnItemClickListener { _, _, posicion, _ ->
+            if (confirmados) datos.getOrNull(posicion)?.let { item ->
+                dialog.dismiss()
+                asignarGranja(usuarioId, item)
             }
         }
+        fun pintar(items: List<GranjaResponse>) {
+            datos = items
+            opciones.clear()
+            opciones.addAll(items.map { it.nombre })
+            if (opciones.isEmpty()) opciones.add("No hay opciones disponibles")
+            adapter.notifyDataSetChanged()
+        }
+        val carga = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                try {
+                    val r = RetrofitClient.apiCache.listarGranjas(page = 1, limit = 100)
+                    if (r.isSuccessful && dialog.isShowing) pintar(r.body()?.data.orEmpty().filter { it.activa })
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { }
+                val r = RetrofitClient.api.listarGranjas(page = 1, limit = 100)
+                check(r.isSuccessful) { "Código ${r.code()}" }
+                if (dialog.isShowing) {
+                    pintar(r.body()?.data.orEmpty().filter { it.activa })
+                    confirmados = datos.isNotEmpty()
+                    lista.isEnabled = confirmados
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                dialog.dismiss()
+                throw e
+            } catch (_: Exception) {
+                if (dialog.isShowing) {
+                    opciones.clear()
+                    opciones.add("No se pudieron cargar las granjas")
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        }
+        dialog.setOnDismissListener { carga.cancel() }
     }
 
     // ============================================================
@@ -1352,11 +1518,6 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
                     if (isAdded) {
                         dialog.dismiss()
                         cargarOperarios()
-                        Toast.makeText(
-                            requireContext(),
-                            "Cambios guardados correctamente",
-                            Toast.LENGTH_SHORT
-                        ).show()
                     }
                 } catch (e: Exception) {
                     if (isAdded) {
@@ -1976,11 +2137,6 @@ class GestionOperariosFragment : BaseBottomNavFragment() {
 
                     dialog.dismiss()
 
-                    Toast.makeText(
-                        requireContext(),
-                        "Operario creado correctamente",
-                        Toast.LENGTH_SHORT
-                    ).show()
 
                     // ------------------------------------------------
                     // Actualizar lista

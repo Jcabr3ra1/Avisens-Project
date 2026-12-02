@@ -70,6 +70,10 @@ class InicioFragment : BaseBottomNavFragment() {
 
     // Distingue "el galpón no tiene sensores" de "no se pudo consultar /v1/sensores".
     private var errorCargaSensores = false
+    private var tarjetasSensores: TarjetasSensores? = null
+    private var galponTarjetas: Int? = null
+    private var actuadoresMostrados: List<com.project.avisensandroid.model.ActuadorVista>? = null
+    private var loteSaludVerificadoId: Int? = null
 
     private var granjaSeleccionada: GranjaResponse? = null
     private var galponSeleccionadoId: Int? = null
@@ -77,6 +81,7 @@ class InicioFragment : BaseBottomNavFragment() {
     private val detalleSensor = DetalleSensorModal()
     private var dialogoUmbral: android.app.Dialog? = null
     private var cargaDashboardId: Int = 0
+    private var alertasLecturasInicio: List<AlertaResponse> = emptyList()
     private var cargaInicialJob: kotlinx.coroutines.Job? = null
     private var cargaDashboardJob: kotlinx.coroutines.Job? = null
     private val valoresYaAnimados = mutableSetOf<TextView>()
@@ -172,18 +177,22 @@ class InicioFragment : BaseBottomNavFragment() {
             )
         }
 
+        if (esPropietario()) {
+            conectarDetalleInicio(
+                binding.arcCo2Inicio, binding.txtCo2Inicio,
+                binding.txtEstadoCo2Inicio, "CO₂", null, "ppm"
+            )
+            conectarDetalleInicio(
+                binding.arcAmoniacoInicio, binding.txtAmoniacoInicio,
+                binding.txtEstadoAmoniacoInicio, "NH₃", null, "ppm"
+            )
+        }
+
         // Inicio es compartido entre Propietario y Operario, pero la sección
         // de sensores solo pertenece al Propietario porque el Operario ya
         // tiene su apartado propio de Sensores.
-        binding.operatorStatsContainer.visibility = View.VISIBLE
-        binding.sectionSensoresInicio.visibility =
-            if (esPropietario()) View.VISIBLE else View.GONE
-        if (esPropietario()) {
-            // Mostrar la sección de actuadores para todos los propietarios,
-            // incluso antes de recibir datos del galpón seleccionado.
-            binding.txtSinActuadoresInicio.text = "Cargando actuadores del galpón..."
-            binding.txtSinActuadoresInicio.visibility = View.VISIBLE
-        }
+        binding.operatorStatsContainer.visibility = View.GONE
+        ocultarDispositivosInicio()
 
         activity.actualizarAvatarInicio(binding.btnPerfil)
         binding.btnPerfil.setOnClickListener {
@@ -193,25 +202,65 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.btnAbrirLia.setOnClickListener {
             activity.mostrarAsistenteVoz()
         }
+        animarEntradaLia(binding.btnAbrirLia)
 
         binding.btnGuiaPeso.visibility =
             if (activity.obtenerRolActual() == UserRole.OPERARIO) View.GONE else View.VISIBLE
         binding.btnGuiaPeso.setOnClickListener { activity.mostrarGuiaPeso() }
 
         entradaAnimada = false
-        if (esPropietario()) binding.filaNivelAguaInicio.visibility = View.VISIBLE
+        entradaEstadoVacio.reiniciar()
+        tarjetasSensores = TarjetasSensores(
+            listOf(
+                VariableSensor.TEMPERATURA to DetalleSensorModal.tarjeta(binding.arcTemperaturaInicio),
+                VariableSensor.HUMEDAD to DetalleSensorModal.tarjeta(binding.arcHumedadInicio),
+                VariableSensor.CALIDAD_AIRE to DetalleSensorModal.tarjeta(binding.arcCalidadAireInicio),
+                VariableSensor.LUMINOSIDAD to DetalleSensorModal.tarjeta(binding.arcLuminosidadInicio),
+                VariableSensor.PESO to DetalleSensorModal.tarjeta(binding.arcPesoInicio),
+                VariableSensor.NIVEL_AGUA to DetalleSensorModal.tarjeta(binding.arcNivelAguaInicio),
+                VariableSensor.CO2 to DetalleSensorModal.tarjeta(binding.arcCo2Inicio),
+                VariableSensor.AMONIACO to DetalleSensorModal.tarjeta(binding.arcAmoniacoInicio)
+            )
+        )
+        tarjetasSensores?.limpiar()
+        galponTarjetas = null
+        actuadoresMostrados = null
+        loteSaludVerificadoId = null
         tarjetasIniciadas.clear()
         valoresYaAnimados.clear()
         valoresPendientes.clear()
-        datosInicialesRecibidos = false
+        binding.operatorStatsContainer.alpha = 0f
+        binding.sectionSensoresInicio.alpha = 0f
         valoresEntrada().forEach { it.text = "—" }
-        animarEntradaInicio()
         cargarDatosIniciales()
-        if (esPropietario()) iniciarActualizacionPeriodicaDeSensores()
+        if (esPropietario()) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (isActive) {
+                        delay(5_000L)
+                        val galpon = galponSeleccionadoId ?: continue
+                        if (_binding == null || !entradaAnimada ||
+                            cargaInicialJob?.isActive == true || cargaDashboardJob?.isActive == true ||
+                            !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                                requireContext()
+                            )
+                        ) continue
+                        val solicitud = cargaDashboardId
+                        val lecturas = cargarUltimasMediciones(galpon)
+                        if (_binding != null && galponSeleccionadoId == galpon &&
+                            solicitud == cargaDashboardId && cargaInicialJob?.isActive != true &&
+                            cargaDashboardJob?.isActive != true
+                        ) {
+                            actualizarSensores(lecturas, alertasLecturasInicio)
+                        }
+                    }
+                }
+            }
+        }
     }
 
+    private val entradaEstadoVacio = AnimacionesTarjetas()
     private var entradaAnimada = false
-    private var datosInicialesRecibidos = false
     private val tarjetasIniciadas = mutableSetOf<View>()
     private val valoresPendientes = mutableMapOf<TextView, String>()
 
@@ -222,10 +271,11 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtTemperaturaInicio, binding.txtHumedadInicio,
         binding.txtCalidadAireInicio, binding.txtLuminosidadInicio,
         binding.txtPesoInicio, binding.txtNivelAguaInicio,
+        binding.txtCo2Inicio, binding.txtAmoniacoInicio,
         binding.txtAves, binding.txtDiaLote, binding.txtAvesMuertas,
         binding.txtAlertas, binding.txtCalidadCrianza, binding.txtRendComida,
         binding.txtAlimento, binding.txtAgua
-    )
+    ) + tarjetasSensores?.valores().orEmpty()
 
     private fun mostrarValoresIniciales() {
         valoresEntrada().forEach { vista ->
@@ -246,7 +296,7 @@ class InicioFragment : BaseBottomNavFragment() {
     private var trabajoEntrada: kotlinx.coroutines.Job? = null
 
     private fun progresoSensorInicio(arco: SensorArcView, fraccion: Float) {
-        if (!tarjetaIniciada(arco) && trabajoEntrada?.isActive == true) arcosPendientes[arco] =
+        if (!tarjetaIniciada(arco) && (!entradaAnimada || trabajoEntrada?.isActive == true)) arcosPendientes[arco] =
             fraccion
         else arco.setProgressFraction(fraccion)
     }
@@ -277,7 +327,7 @@ class InicioFragment : BaseBottomNavFragment() {
         }
         var ultimoTexto = ""
         val animador = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1300L
+            duration = 450L
             interpolator = android.view.animation.DecelerateInterpolator()
             addUpdateListener { a ->
                 val avance = a.animatedValue as Float
@@ -319,11 +369,11 @@ class InicioFragment : BaseBottomNavFragment() {
                 val esResumen = perteneceATarjeta(tarjeta, binding.operatorStatsContainer)
                 val anteriorEsResumen = indice > 0 &&
                         perteneceATarjeta(tarjetas[indice - 1], binding.operatorStatsContainer)
-                if (indice > 0) delay(if (esResumen && anteriorEsResumen) 220L else 320L)
+                if (indice > 0) delay(55L)
                 if (_binding == null) return@launch
                 tarjetasIniciadas.add(tarjeta)
                 tarjeta.animate().alpha(1f).translationY(0f)
-                    .setStartDelay(0L).setDuration(if (esResumen) 800L else 1000L)
+                    .setStartDelay(0L).setDuration(300L)
                     .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
                 valoresPendientes.keys.filter { perteneceATarjeta(it, tarjeta) }.forEach { vista ->
                     valoresPendientes.remove(vista)?.let { texto ->
@@ -365,6 +415,7 @@ class InicioFragment : BaseBottomNavFragment() {
                 }
             }
         }
+        // Son contenedores hermanos: primero dispositivos, después el resumen.
         recorrer(binding.sectionSensoresInicio)
         recorrer(binding.operatorStatsContainer)
         return tarjetas
@@ -385,37 +436,31 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
+    private fun animarEntradaLia(boton: View) {
+        boton.animate().cancel()
+        boton.alpha = 0f
+        boton.translationY = 45f * resources.displayMetrics.density
+        boton.scaleX = 0.65f
+        boton.scaleY = 0.65f
+
+        boton.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setStartDelay(350L)
+            .setDuration(850L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.1f))
+            .start()
+    }
+
     private fun animarEntradaInicio() {
         if (_binding == null || entradaAnimada) return
         entradaAnimada = true
-        animarTarjetas(tarjetasEntradaInicio())
-    }
-
-    /** Refresca las lecturas del galpón seleccionado mientras Inicio está visible. */
-    private fun iniciarActualizacionPeriodicaDeSensores() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (isActive) {
-                    delay(15_000L)
-                    val galponId = galponSeleccionadoId
-                    if (galponId == null || !datosInicialesRecibidos || cargaDashboardJob?.isActive == true) continue
-                    try {
-                        val lecturas = cargarUltimasMediciones(galponId)
-                        if (_binding != null && galponSeleccionadoId == galponId) {
-                            val alertasGalpon = cargarAlertasGalpon(galponId)
-                            val rangos = cargarUmbralesInicio(galponId)
-                            if (_binding == null || galponSeleccionadoId != galponId) continue
-                            umbralesInicio = rangos
-                            actualizarSensores(lecturas, alertasGalpon)
-                        }
-                    } catch (cancelacion: CancellationException) {
-                        throw cancelacion
-                    } catch (_: Exception) {
-                        // La siguiente vuelta vuelve a intentar sin interrumpir Inicio.
-                    }
-                }
-            }
-        }
+        animarTarjetas(tarjetasEntradaInicio().filterNot { it in tarjetasIniciadas })
+        binding.sectionSensoresInicio.alpha = 1f
+        binding.operatorStatsContainer.alpha = 1f
+        mostrarValoresIniciales()
     }
 
     private fun configurarEncabezado(activity: MainActivity) {
@@ -437,91 +482,123 @@ class InicioFragment : BaseBottomNavFragment() {
     }
 
     fun actualizarSilenciosamente() {
-        if (_binding != null && isAdded) {
-            galponSeleccionadoId?.let { cargarDashboardDelGalpon(it) }
-        }
+        if (_binding == null || !isAdded) return
+        if (cargaInicialJob?.isActive == true || cargaDashboardJob?.isActive == true) return
+        cargarDatosIniciales(silenciosa = true)
     }
 
-    private fun cargarDatosIniciales() {
+    private fun cargarDatosIniciales(silenciosa: Boolean = false) {
         cargaInicialJob?.cancel()
         cargaInicialJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val activity = requireActivity() as MainActivity
-                for (soloCache in listOf(true, false)) {
-                    try {
-                        // Primero consultar la estructura y los sensores, sin competir con historiales.
-                        supervisorScope {
-                            val granjasDef = async { activity.obtenerGranjas(soloCache) }
-                            val galponesDef = async { activity.obtenerGalpones(soloCache) }
-                            val sensoresDef =
-                                async { if (esPropietario()) cargarTodosSensores(soloCache) else emptyList() }
-                            val rg = granjasDef.await()
-                            val rp = galponesDef.await()
-                            if (!rg.isSuccessful || !rp.isSuccessful) error("No se pudo consultar la estructura")
-                            granjas = rg.body()?.data.orEmpty().filter { it.activa }
-                            galpones = rp.body()?.data.orEmpty().filter { it.activo }
-                            errorCargaSensores = false
-                            sensores = try {
-                                sensoresDef.await()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                errorCargaSensores = true; emptyList()
-                            }
+            val activity = requireActivity() as MainActivity
+            val fuentes = if (silenciosa) listOf(false) else listOf(true, false)
+            for (soloCache in fuentes) {
+                try {
+                    val api = if (soloCache) RetrofitClient.apiCache else RetrofitClient.api
+                    supervisorScope {
+                        val granjasDef = async {
+                            cargarPaginas { api.listarGranjas(page = it, limit = 100) }
                         }
-                        configurarSpinnerGranjas()
+                        val galponesDef = async {
+                            cargarPaginas { api.listarGalpones(page = it, limit = 100) }
+                        }
+                        val sensoresDef = async {
+                            if (esPropietario()) cargarTodosSensores(soloCache) else emptyList()
+                        }
+                        val nuevasGranjas = granjasDef.await().filter { it.activa }
+                        val nuevosGalpones = galponesDef.await().filter { it.activo }
+                        val nuevosSensores = try {
+                            sensoresDef.await().also { errorCargaSensores = false }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            errorCargaSensores = true
+                            sensores
+                        }
+                        if (_binding == null) return@supervisorScope
+                        val estructuraCambio =
+                            granjas != nuevasGranjas || galpones != nuevosGalpones
+                        granjas = nuevasGranjas
+                        galpones = nuevosGalpones
+                        sensores = nuevosSensores
                         if (granjas.isEmpty()) {
-                            if (soloCache) continue
+                            if (soloCache) return@supervisorScope
+                            cargaDashboardJob?.cancel()
+                            cargaDashboardId++
                             granjaSeleccionada = null
+                            galponSeleccionadoId = null
                             activity.limpiarGranjaSeleccionada()
-                            activity.limpiarGalponSeleccionado()
+                            configurarSpinnerGranjas()
                             binding.txtCantidadGalpones.text = "0 galpones"
                             binding.containerGalpones.removeAllViews()
                             limpiarDashboard("Sin datos")
-                            return@launch
+                            return@supervisorScope
                         }
-                        val inicial =
-                            granjas.firstOrNull { it.id == activity.obtenerGranjaSeleccionadaId() }
-                                ?: granjas.first()
-                        seleccionarGranjaEnInicio(inicial)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (!soloCache && granjas.isEmpty()) throw e
+                        val inicial = granjas.firstOrNull {
+                            it.id == activity.obtenerGranjaSeleccionadaId()
+                        } ?: granjas.first()
+                        val galponValido = galpones.any {
+                            it.id == galponSeleccionadoId && it.granja.id == inicial.id
+                        }
+                        if (!silenciosa || estructuraCambio || granjaSeleccionada?.id != inicial.id || !galponValido) {
+                            configurarSpinnerGranjas()
+                            seleccionarGranjaEnInicio(inicial, soloCache)
+                        } else {
+                            galponSeleccionadoId?.let { cargarDashboardDelGalpon(it, soloCache) }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (!soloCache && _binding != null && galponSeleccionadoId != null && cargaDashboardJob?.isActive != true) {
+                        animarEntradaInicio()
+                    }
+                    if (!soloCache && !silenciosa && granjas.isEmpty() && _binding != null) {
+                        mostrarMensaje("No se pudieron cargar los datos de Inicio.")
                     }
                 }
-
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                mostrarMensaje("No se pudieron cargar los datos de Inicio.")
             }
         }
     }
 
-    private suspend fun cargarTodosLotes(): List<LoteResponse> =
+    private suspend fun cargarTodosLotes(soloCache: Boolean = false): List<LoteResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarLotesCompletos(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarLotesCompletos(
+                page = page,
+                limit = 100
+            )
         }
 
-    private suspend fun cargarTodasMortalidades(): List<RegistroMortalidadResponse> =
+    private suspend fun cargarTodasMortalidades(soloCache: Boolean = false): List<RegistroMortalidadResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarRegistrosMortalidad(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarRegistrosMortalidad(
+                page = page,
+                limit = 100
+            )
         }
 
-    private suspend fun cargarTodosEventosSanitarios(): List<EventoSanitarioResponse> =
+    private suspend fun cargarTodosEventosSanitarios(soloCache: Boolean = false): List<EventoSanitarioResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarEventosSanitarios(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarEventosSanitarios(
+                page = page,
+                limit = 100
+            )
         }
 
-    private suspend fun cargarTodosPesajes(): List<PesajeResponse> =
+    private suspend fun cargarTodosPesajes(soloCache: Boolean = false): List<PesajeResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarPesajes(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarPesajes(
+                page = page,
+                limit = 100
+            )
         }
 
-    private suspend fun cargarTodosConsumos(): List<ConsumoDiarioResponse> =
+    private suspend fun cargarTodosConsumos(soloCache: Boolean = false): List<ConsumoDiarioResponse> =
         cargarPaginas { page ->
-            RetrofitClient.api.listarConsumosDiarios(page = page, limit = 100)
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarConsumosDiarios(
+                page = page,
+                limit = 100
+            )
         }
 
     private suspend fun cargarTodosSensores(soloCache: Boolean = false): List<SensorResponse> =
@@ -588,6 +665,7 @@ class InicioFragment : BaseBottomNavFragment() {
             if (granjas.size >= 2) View.VISIBLE else View.GONE
         // No deshabilitar: Android atenúa el texto de los Spinner deshabilitados.
         binding.spinnerGranjas.isEnabled = true
+        binding.spinnerGranjas.onItemSelectedListener = null
         binding.spinnerGranjas.adapter = adapter
         binding.spinnerGranjas.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
@@ -603,7 +681,7 @@ class InicioFragment : BaseBottomNavFragment() {
             }
     }
 
-    private fun seleccionarGranjaEnInicio(granja: GranjaResponse) {
+    private fun seleccionarGranjaEnInicio(granja: GranjaResponse, soloCache: Boolean = false) {
         granjaSeleccionada = granja
 
         val activity = requireActivity() as MainActivity
@@ -623,15 +701,16 @@ class InicioFragment : BaseBottomNavFragment() {
             ?: galponesDeGranja.firstOrNull()?.id
 
         if (galponSeleccionadoId == null) {
+            cargaDashboardJob?.cancel()
+            cargaDashboardId++
             activity.limpiarGalponSeleccionado()
             limpiarDashboard("Sin galpones activos")
-            animarEntradaInicio()
             return
         }
 
         activity.seleccionarGalpon(galponSeleccionadoId!!)
         marcarGalponSeleccionado(galponSeleccionadoId!!)
-        cargarDashboardDelGalpon(galponSeleccionadoId!!)
+        cargarDashboardDelGalpon(galponSeleccionadoId!!, soloCache)
     }
 
     private fun mostrarGalponesDeGranja(
@@ -748,32 +827,79 @@ class InicioFragment : BaseBottomNavFragment() {
         )
     }
 
-    private fun cargarDashboardDelGalpon(galponId: Int) {
+    private fun cargarDashboardDelGalpon(galponId: Int, soloCache: Boolean = false) {
+        mostrarEstadoGalponInicio(true)
         cargaDashboardJob?.cancel()
+        if (galponTarjetas != galponId) {
+            terminarEntradaPendiente()
+            entradaAnimada = false
+            tarjetasIniciadas.clear()
+            valoresYaAnimados.clear()
+            umbralesInicio = emptyList()
+            alertasLecturasInicio = emptyList()
+            tarjetasSensores?.limpiar()
+            ocultarDispositivosInicio()
+            galponTarjetas = galponId
+            loteSaludVerificadoId = null
+            mostrarSaludSinVerificar("Consultando salud del lote")
+        }
+        if (!entradaAnimada) {
+            binding.operatorStatsContainer.alpha = 0f
+            if (tarjetasIniciadas.isEmpty() && trabajoEntrada?.isActive != true) binding.sectionSensoresInicio.alpha =
+                0f
+        }
         val solicitudId = ++cargaDashboardId
         cargaDashboardJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 if (galpones.none { it.id == galponId }) return@launch
                 supervisorScope {
-                    // La medición se pinta antes de iniciar los historiales.
-                    if (esPropietario()) {
-                        umbralesInicio = emptyList()
-                        val cache = cargarUltimasMediciones(galponId, true)
-                        if (cache.sensores.any { it.lectura?.valor != null }) {
-                            actualizarSensores(cache, emptyList())
-                            mostrarValoresIniciales()
+                    // Publicar lecturas únicamente junto con sus umbrales y alertas.
+                    val medicionesDef =
+                        async {
+                            if (esPropietario()) cargarUltimasMediciones(
+                                galponId,
+                                soloCache
+                            ) else LecturasGalpon.VACIAS
+                        }
+                    val lotesDef = async { cargarTodosLotes(soloCache) }
+                    val alertasDef = async { cargarAlertasGalpon(galponId, soloCache) }
+                    val umbralesDef = async {
+                        if (esPropietario()) consultarUmbralesInicio(
+                            galponId,
+                            soloCache
+                        ) else emptyList()
+                    }
+                    if (esPropietario() && !entradaAnimada && trabajoEntrada?.isActive != true &&
+                        (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                            requireContext()
+                        ))
+                    ) {
+                        val catalogo = sensoresFisicosDelGalpon(galponId)
+                        val nuevas = tarjetasSensores?.mostrar(catalogo).orEmpty()
+                        if (nuevas.isNotEmpty() && binding.sectionSensoresInicio.alpha == 0f) {
+                            nuevas.forEach { (sensor, tarjeta) ->
+                                val variable =
+                                    ClasificadorSensores.variableDe(sensor) ?: return@forEach
+                                tarjeta.tituloSensor.text = tarjetasSensores?.nombreCorto(
+                                    sensor,
+                                    catalogo,
+                                    nombreVariableInicio(variable)
+                                ) ?: nombreVariableInicio(variable)
+                                tarjeta.codigoSensor.visibility = View.GONE
+                                tarjeta.estadoSensor.text = "Consultando lectura…"
+                            }
+                            binding.sectionSensoresInicio.visibility = View.VISIBLE
+                            binding.cabeceraSensoresInicio.visibility = View.VISIBLE
+                            binding.txtSensoresActivos.text = "Consultando ${nuevas.size} sensores"
+                            animarTarjetas(nuevas.map { it.second.root })
+                            binding.sectionSensoresInicio.alpha = 1f
                         }
                     }
-                    val medicionesDef =
-                        async { if (esPropietario()) cargarUltimasMediciones(galponId) else LecturasGalpon.VACIAS }
-                    val lotesDef = async { cargarTodosLotes() }
                     val mediciones = medicionesDef.await()
                     if (solicitudId != cargaDashboardId || _binding == null) return@supervisorScope
-                    if (esPropietario()) {
-                        actualizarSensores(mediciones, emptyList())
-                        mostrarValoresIniciales()
-                    }
-                    lotes = lotesDef.safeAwait(lotes)
+                    val lotesConsultados = lotesDef.safeAwait(null)
+                    if (soloCache && lotesConsultados == null) return@supervisorScope
+                    lotes = lotesConsultados ?: lotes
                     val loteActivo = lotes.filter {
                         it.galpon.id == galponId && it.estado.equals(
                             "activo",
@@ -781,22 +907,46 @@ class InicioFragment : BaseBottomNavFragment() {
                         )
                     }
                         .maxByOrNull { parseDate(it.fecha_ingreso)?.time ?: 0L }
-                    val alertasDef = async { cargarAlertasGalpon(galponId) }
-                    val umbralesDef =
-                        async { if (esPropietario()) cargarUmbralesInicio(galponId) else emptyList() }
-                    val indicadorDef = async { loteActivo?.let { cargarUltimoIndicador(it.id) } }
-                    val comparacionDef = async { loteActivo?.let { cargarComparacion(it.id) } }
-                    val mortalidadesDef = async { cargarTodasMortalidades() }
-                    val eventosDef = async { cargarTodosEventosSanitarios() }
-                    val pesajesDef = async { cargarTodosPesajes() }
-                    val consumosDef = async { cargarTodosConsumos() }
+                    val indicadorDef =
+                        async { loteActivo?.let { cargarUltimoIndicador(it.id, soloCache) } }
+                    val comparacionDef =
+                        async { loteActivo?.let { cargarComparacion(it.id, soloCache) } }
+                    val mortalidadesDef = async { cargarTodasMortalidades(soloCache) }
+                    val eventosDef = async { cargarTodosEventosSanitarios(soloCache) }
+                    val pesajesDef = async { cargarTodosPesajes(soloCache) }
+                    val consumosDef = async { cargarTodosConsumos(soloCache) }
                     val rangos = umbralesDef.safeAwait(emptyList())
-                    val alertas = alertasDef.safeAwait(emptyList())
+                        .filter { it.vigente && it.galpon_id == galponId && it.semana_vida <= semanaUmbralInicio() }
+                        .groupBy { it.variable.lowercase(Locale.ROOT) }.values.mapNotNull { grupo -> grupo.maxByOrNull { it.semana_vida } }
+                    val alertasConsultadas = alertasDef.safeAwait(null)
+                    val alertas = alertasConsultadas.orEmpty()
                     if (solicitudId != cargaDashboardId || _binding == null) return@supervisorScope
                     umbralesInicio = rangos
-                    if (esPropietario()) actualizarSensores(mediciones, alertas)
-                    mortalidades = mortalidadesDef.safeAwait(mortalidades)
-                    eventosSanitarios = eventosDef.safeAwait(eventosSanitarios)
+                    alertasLecturasInicio = alertas
+                    if (esPropietario() && (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                            requireContext()
+                        ))
+                    ) {
+                        actualizarSensores(mediciones, alertas)
+                        if (!entradaAnimada && trabajoEntrada?.isActive != true &&
+                            binding.sectionSensoresInicio.visibility == View.VISIBLE &&
+                            binding.sectionSensoresInicio.alpha == 0f
+                        ) {
+                            val dispositivos = tarjetasEntradaInicio().filter {
+                                perteneceATarjeta(it, binding.sectionSensoresInicio)
+                            }
+                            if (dispositivos.isNotEmpty()) {
+                                animarTarjetas(dispositivos)
+                                binding.sectionSensoresInicio.alpha = 1f
+                                mostrarValoresIniciales()
+                            }
+                        }
+                    }
+                    val mortalidadesConsultadas = mortalidadesDef.safeAwait(null)
+                    val eventosConsultados = eventosDef.safeAwait(null)
+                    if (soloCache && (mortalidadesConsultadas == null || eventosConsultados == null || alertasConsultadas == null)) return@supervisorScope
+                    mortalidades = mortalidadesConsultadas ?: mortalidades
+                    eventosSanitarios = eventosConsultados ?: eventosSanitarios
                     pesajes = pesajesDef.safeAwait(pesajes)
                     consumos = consumosDef.safeAwait(consumos)
                     val indicador = indicadorDef.safeAwait(null)
@@ -808,20 +958,38 @@ class InicioFragment : BaseBottomNavFragment() {
                         eventosSanitarios.filter { it.lote_id == loteActivo?.id },
                         pesajes.filter { it.lote_id == loteActivo?.id },
                         consumos.filter { it.lote_id == loteActivo?.id },
-                        alertas, indicador, comparacion, mediciones
+                        alertas, indicador, comparacion, mediciones,
+                        pintarSensores = false,
+                        saludConsultada = !soloCache && lotesConsultados != null &&
+                                alertasConsultadas != null && mortalidadesConsultadas != null &&
+                                eventosConsultados != null
                     )
+                    // La caché en línea no debe consumir la animación antes de los sensores.
+                    if (!soloCache || !com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                            requireContext()
+                        )
+                    ) {
+                        trabajoEntrada?.join()
+                        if (solicitudId == cargaDashboardId && _binding != null) animarEntradaInicio()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (solicitudId == cargaDashboardId && _binding != null) mostrarMensaje("No se pudo actualizar Inicio")
+                if (!soloCache && solicitudId == cargaDashboardId && _binding != null) {
+                    animarEntradaInicio()
+                    mostrarMensaje("No se pudo actualizar Inicio")
+                }
             }
         }
     }
 
-    private suspend fun cargarAlertasGalpon(galponId: Int): List<AlertaResponse> {
+    private suspend fun cargarAlertasGalpon(
+        galponId: Int,
+        soloCache: Boolean = false
+    ): List<AlertaResponse> {
         return cargarPaginas { page ->
-            RetrofitClient.api.listarAlertasDeGalpon(
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarAlertasDeGalpon(
                 galponId = galponId,
                 page = page,
                 limit = 100
@@ -829,15 +997,27 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
-    private suspend fun cargarUltimoIndicador(loteId: Int): IndicadorLoteResponse? {
-        val response = RetrofitClient.api.listarIndicadoresLote(loteId)
+    private suspend fun cargarUltimoIndicador(
+        loteId: Int,
+        soloCache: Boolean = false
+    ): IndicadorLoteResponse? {
+        val response =
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarIndicadoresLote(
+                loteId
+            )
         if (!response.isSuccessful) return null
         return response.body()
             ?.maxByOrNull { parseDate(it.fecha)?.time ?: 0L }
     }
 
-    private suspend fun cargarComparacion(loteId: Int): com.project.avisensandroid.model.ComparacionIndicadorResponse? {
-        val response = RetrofitClient.api.compararIndicadorLote(loteId)
+    private suspend fun cargarComparacion(
+        loteId: Int,
+        soloCache: Boolean = false
+    ): com.project.avisensandroid.model.ComparacionIndicadorResponse? {
+        val response =
+            (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).compararIndicadorLote(
+                loteId
+            )
         if (!response.isSuccessful) return null
         return response.body()
     }
@@ -904,9 +1084,10 @@ class InicioFragment : BaseBottomNavFragment() {
         alertas: List<AlertaResponse>,
         indicador: IndicadorLoteResponse?,
         comparacion: com.project.avisensandroid.model.ComparacionIndicadorResponse?,
-        mediciones: LecturasGalpon
+        mediciones: LecturasGalpon,
+        saludConsultada: Boolean,
+        pintarSensores: Boolean = true
     ) {
-        val primeraCarga = !datosInicialesRecibidos
         // No interrumpir animaciones de entrada por una actualización de datos.
         val muertes = mortalidadesLote.sumOf { it.cantidad_aves }
         val avesVivas = lote?.let { (it.cantidad_inicial - muertes).coerceAtLeast(0) }
@@ -922,46 +1103,56 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtCalidadCrianza.text = indicador?.epef?.let { formatearNumero(it, 0) } ?: "—"
         binding.txtRendComida.text = indicador?.fcr?.let { formatearNumero(it, 2) } ?: "—"
 
-        val ultimoConsumo = consumosLote.maxByOrNull { parseDate(it.fecha)?.time ?: 0L }
-        binding.txtAlimento.text = ultimoConsumo?.alimento_kg?.let {
-            "${formatearNumero(it, 1)} Kg"
-        } ?: "—"
-        binding.txtAgua.text = ultimoConsumo?.agua_litros?.let {
-            "${formatearNumero(it, 1)} L"
-        } ?: "—"
+        actualizarConsumoDelDia(lote, consumosLote)
 
-        actualizarSalud(
-            alertas = alertas,
-            eventosSanitarios = eventosLote,
-            mortalidadPct = indicador?.mortalidad_acumulada_pct,
-            epef = indicador?.epef
-        )
-
-        if (esPropietario()) {
-            actualizarSensores(mediciones, alertas)
+        if (saludConsultada) {
+            actualizarSalud(lote, muertes, alertas, eventosLote)
+            loteSaludVerificadoId = lote?.takeIf { it.cantidad_inicial > 0 }?.id
+        } else if (lote == null || loteSaludVerificadoId != lote.id) {
+            loteSaludVerificadoId = null
+            mostrarSaludSinVerificar("No se pudo consultar la salud del lote")
         }
-        if (primeraCarga) {
-            mostrarValoresIniciales()
-            datosInicialesRecibidos = true
-            val actuadores = (0 until binding.contenedorActuadoresInicio.childCount)
-                .map { binding.contenedorActuadoresInicio.getChildAt(it) }
-                .filter { it.visibility == View.VISIBLE && it !in tarjetasIniciadas }
-            actuadores.forEachIndexed { indice, tarjeta ->
-                tarjeta.alpha = 0f
-                tarjeta.translationY = 60f * resources.displayMetrics.density
-                tarjeta.animate().alpha(1f).translationY(0f)
-                    .setStartDelay(indice * 320L).setDuration(1000L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            }
+        // Si falla una consulta, conservar el último indicador del mismo lote.
+
+
+        if (esPropietario() && pintarSensores) {
+            actualizarSensores(mediciones, alertas)
         }
     }
 
-    private fun actualizarSalud(
-        alertas: List<AlertaResponse>,
-        eventosSanitarios: List<EventoSanitarioResponse>,
-        mortalidadPct: Double?,
-        epef: Double?
+    private fun actualizarConsumoDelDia(
+        lote: LoteResponse?,
+        consumosLote: List<ConsumoDiarioResponse>
     ) {
+        // fecha es PostgreSQL DATE: conservar el día recibido, sin desplazarlo a UTC-5.
+        val hoy = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/Bogota")
+        }.format(Date())
+        val consumosHoy = consumosLote.filter {
+            lote != null && it.lote_id == lote.id && it.fecha.take(10) == hoy
+        }.distinctBy { it.id }
+
+        val alimentos = consumosHoy.mapNotNull { it.alimento_kg }
+        val aguas = consumosHoy.mapNotNull { it.agua_litros }
+
+        binding.txtAlimento.text = if (alimentos.isEmpty()) "—"
+        else "${formatearNumero(alimentos.sum(), 1)} Kg"
+        binding.txtAgua.text = if (aguas.isEmpty()) "—"
+        else "${formatearNumero(aguas.sum(), 1)} L"
+    }
+
+    private fun actualizarSalud(
+        lote: LoteResponse?,
+        muertes: Int,
+        alertas: List<AlertaResponse>,
+        eventosSanitarios: List<EventoSanitarioResponse>
+    ) {
+        if (lote == null || lote.cantidad_inicial <= 0) {
+            mostrarSaludSinVerificar("Sin lote activo con aves")
+            return
+        }
+        val supervivencia = ((lote.cantidad_inicial - muertes.coerceAtLeast(0))
+            .coerceAtLeast(0) * 100.0 / lote.cantidad_inicial).toInt()
         val alertasActivas = alertas.filter { it.estado.esActiva() }
         val alertaCritica = alertasActivas.any {
             it.criticidad.equals("alta", true) ||
@@ -973,9 +1164,6 @@ class InicioFragment : BaseBottomNavFragment() {
         }
 
         val (texto, drawable, colorTexto, progreso) = when {
-            loteSinDatos(mortalidadPct, epef, alertas, eventosSanitarios) ->
-                HealthState("Sin datos", R.drawable.bg_badge_regular, R.color.orange_badge_text, 0)
-
             alertaCritica ->
                 HealthState("Crítico", R.drawable.bg_badge_red, R.color.badge_red_text, 25)
 
@@ -990,10 +1178,37 @@ class InicioFragment : BaseBottomNavFragment() {
                     72
                 )
 
+            muertes > 0 ->
+                HealthState(
+                    "Seguimiento",
+                    R.drawable.bg_badge_orange,
+                    R.color.orange_badge_text,
+                    100
+                )
+
             else ->
                 HealthState("Estable", R.drawable.bg_badge_green, R.color.badge_green_text, 100)
         }
+        val estado = HealthState(texto, drawable, colorTexto, minOf(progreso, supervivencia))
+        val eventosAves = eventosSanitarios.sumOf { it.cantidad_aves ?: 0 }
+        val detalle = if (muertes == 0 && alertasActivas.isEmpty() && eventosSanitarios.isEmpty()) {
+            "Sin incidencias registradas"
+        } else {
+            "Mortalidad: $muertes aves · Eventos sanitarios: $eventosAves aves · Alertas: ${alertasActivas.size}"
+        }
+        mostrarEstadoSalud(estado, detalle, "${estado.progreso}%")
+    }
 
+    private fun mostrarSaludSinVerificar(detalle: String) {
+        mostrarEstadoSalud(
+            HealthState("Sin datos", R.drawable.bg_badge_regular, R.color.orange_badge_text, 0),
+            detalle,
+            "—"
+        )
+    }
+
+    private fun mostrarEstadoSalud(estado: HealthState, detalle: String, score: String) {
+        val (texto, drawable, colorTexto, progreso) = estado
         binding.txtEstadoSalud.text = texto
         binding.txtEstadoSalud.setBackgroundResource(drawable)
         binding.txtEstadoSalud.setTextColor(resources.getColor(colorTexto, null))
@@ -1009,45 +1224,37 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.progressSaludFill.requestLayout()
         binding.progressSaludRest.requestLayout()
 
-        val eventosAves = eventosSanitarios.sumOf { it.cantidad_aves ?: 0 }
-        val detalle = buildString {
-            append("Eventos sanitarios: $eventosAves aves")
-            append(" · Alertas activas: ${alertasActivas.size}")
-        }
         binding.txtSaludDetalle.text = detalle
-        binding.txtSaludScore.text = epef?.let { "EPEF ${formatearNumero(it, 0)}" } ?: "—"
+        binding.txtSaludScore.text = score
     }
-
-    private fun loteSinDatos(
-        mortalidadPct: Double?,
-        epef: Double?,
-        alertas: List<AlertaResponse>,
-        eventos: List<EventoSanitarioResponse>
-    ): Boolean = mortalidadPct == null && epef == null && alertas.isEmpty() && eventos.isEmpty()
 
     private fun actualizarSensores(
         lecturasGalpon: LecturasGalpon,
         alertas: List<AlertaResponse>
     ) {
         val mediciones = lecturasGalpon.sensores
-        binding.txtSinActuadoresInicio.text = when {
-            errorCargaSensores -> "No se pudieron consultar los actuadores. Intenta nuevamente."
-            else -> "No hay actuadores registrados en este galpón."
+        val vistasActuadores = lecturasGalpon.actuadores.map { Actuadores.vista(it) }
+        val hayActuadores = vistasActuadores.isNotEmpty()
+        binding.tituloActuadoresInicio.visibility = if (hayActuadores) View.VISIBLE else View.GONE
+        binding.contenedorActuadoresInicio.visibility =
+            if (hayActuadores) View.VISIBLE else View.GONE
+        if (hayActuadores && actuadoresMostrados != vistasActuadores) {
+            ListaActuadores.pintar(
+                binding.contenedorActuadoresInicio,
+                binding.txtSinActuadoresInicio, vistasActuadores
+            )
+        } else if (!hayActuadores) {
+            binding.contenedorActuadoresInicio.removeAllViews()
         }
-        ListaActuadores.pintar(
-            binding.contenedorActuadoresInicio,
-            binding.txtSinActuadoresInicio,
-            lecturasGalpon.actuadores.map { Actuadores.vista(it) }
-        )
-
+        actuadoresMostrados = vistasActuadores
+        binding.txtSinActuadoresInicio.visibility = View.GONE
 
         val sensoresDelGalpon = sensoresFisicosDelGalpon(galponSeleccionadoId)
-        val configuradas = VariableSensor.values().count { variable ->
-            sensoresDelGalpon.any { ClasificadorSensores.variableDe(it) == variable }
-        }
-        val recientes = VariableSensor.values().count { variable ->
-            val lectura = LecturasSensores.elegir(mediciones, variable)
-            lectura != null && !lectura.errorConsulta && lectura.vigencia == VigenciaLectura.RECIENTE
+        val tarjetas = tarjetasSensores?.mostrar(sensoresDelGalpon).orEmpty()
+        val porId = mediciones.associateBy { it.sensor.id }
+        val configuradas = sensoresDelGalpon.distinctBy { it.id }.size
+        val recientes = sensoresDelGalpon.distinctBy { it.id }.count { sensor ->
+            porId[sensor.id]?.let { !it.errorConsulta && it.vigencia == VigenciaLectura.RECIENTE } == true
         }
         binding.txtSensoresActivos.text = when {
             errorCargaSensores -> "Sensores sin consultar"
@@ -1064,54 +1271,41 @@ class InicioFragment : BaseBottomNavFragment() {
         binding.txtSensoresSinIdentificarInicio.visibility =
             if (aviso == null) View.GONE else View.VISIBLE
 
-        pintarSensorInicio(
-            VariableSensor.TEMPERATURA,
-            mediciones,
-            alertas,
-            binding.arcTemperaturaInicio,
-            binding.txtTemperaturaInicio,
-            binding.txtEstadoTemperaturaInicio
-        )
-        pintarSensorInicio(
-            VariableSensor.HUMEDAD, mediciones, alertas,
-            binding.arcHumedadInicio, binding.txtHumedadInicio, binding.txtEstadoHumedadInicio
-        )
-        pintarSensorInicio(
-            VariableSensor.CALIDAD_AIRE,
-            mediciones,
-            alertas,
-            binding.arcCalidadAireInicio,
-            binding.txtCalidadAireInicio,
-            binding.txtEstadoCalidadAireInicio,
-            binding.txtLabelCalidadAireInicio
-        )
-        pintarSensorInicio(
-            VariableSensor.PESO, mediciones, alertas,
-            binding.arcPesoInicio, binding.txtPesoInicio, binding.txtEstadoPesoInicio,
-            binding.txtLabelPesoInicio
-        )
-        pintarSensorInicio(
-            VariableSensor.LUMINOSIDAD,
-            mediciones,
-            alertas,
-            binding.arcLuminosidadInicio,
-            binding.txtLuminosidadInicio,
-            binding.txtEstadoLuminosidadInicio,
-            binding.txtLabelLuminosidadInicio
-        )
-        val hayNivelAgua = pintarSensorInicio(
-            VariableSensor.NIVEL_AGUA,
-            mediciones,
-            alertas,
-            binding.arcNivelAguaInicio,
-            binding.txtNivelAguaInicio,
-            binding.txtEstadoNivelAguaInicio,
-            binding.txtLabelNivelAguaInicio
-        )
-        // Mantener la misma estructura visual para todos los propietarios.
-        // Si el galpón no tiene HC-SR04, la tarjeta muestra "No configurado"
-        // en lugar de desaparecer.
-        binding.filaNivelAguaInicio.visibility = View.VISIBLE
+        binding.cabeceraSensoresInicio.visibility =
+            if (configuradas > 0) View.VISIBLE else View.GONE
+        binding.sectionSensoresInicio.visibility =
+            if (configuradas > 0 || hayActuadores || aviso != null) View.VISIBLE else View.GONE
+
+        tarjetas.forEach { (sensor, tarjeta) ->
+            val variable = ClasificadorSensores.variableDe(sensor) ?: return@forEach
+            tarjeta.codigoSensor.text = sensor.codigo
+            tarjeta.codigoSensor.visibility = View.GONE
+            val nombre = tarjetasSensores?.nombreCorto(
+                sensor,
+                sensoresDelGalpon,
+                nombreVariableInicio(variable)
+            ) ?: nombreVariableInicio(variable)
+            if (entradaAnimada && !tarjetaIniciada(tarjeta.root)) {
+                tarjetasIniciadas.add(tarjeta.root)
+            }
+            pintarSensorInicio(
+                variable, listOfNotNull(porId[sensor.id]), alertas,
+                tarjeta.arcoSensor, tarjeta.valorSensor, tarjeta.estadoSensor, tarjeta.tituloSensor,
+                sensor
+            )
+            tarjeta.tituloSensor.text = nombre
+            val clave = when (variable) {
+                VariableSensor.TEMPERATURA -> "temperatura"
+                VariableSensor.HUMEDAD -> "humedad"
+                VariableSensor.LUMINOSIDAD -> "luminosidad"
+                else -> null
+            }
+            conectarDetalleInicio(
+                tarjeta.arcoSensor, tarjeta.valorSensor, tarjeta.estadoSensor,
+                nombre, clave, unidadVisibleInicio(sensor)
+            )
+        }
+
     }
 
     /**
@@ -1215,14 +1409,11 @@ class InicioFragment : BaseBottomNavFragment() {
         }
 
         val selector = spinner(R.id.spinnerUmbralExistente)
-        val variable = spinner(R.id.spinnerVariableUmbral)
         val criticidad = spinner(R.id.spinnerCriticidadUmbral)
-        val semana = campo(R.id.edtSemanaUmbral)
         val minimo = campo(R.id.edtMinimoUmbral)
         val maximo = campo(R.id.edtMaximoUmbral)
         val guardar = formulario.findViewById<View>(R.id.btnGuardarUmbral)
         val cancelar = formulario.findViewById<View>(R.id.btnCancelarUmbral)
-        val variables = listOf(clave)
         val criticidades = (listOf("alta", "critica") + lista.map { it.criticidad }).distinct()
         val porSemana = lista.associateBy { it.semana_vida + 1 }.toMutableMap()
         val semanaActual = semanaUmbralInicio() + 1
@@ -1241,7 +1432,6 @@ class InicioFragment : BaseBottomNavFragment() {
             )
             selector.setSelection((seleccion - 1).coerceIn(0, totalSemanas - 1))
         }
-        adaptar(variable, listOf(clave.replaceFirstChar { it.uppercase() }))
         adaptar(criticidad, criticidades.map { it.replaceFirstChar { c -> c.uppercase() } })
         var actual: UmbralAmbientalResponse? = null
         selector.onItemSelectedListener =
@@ -1261,10 +1451,6 @@ class InicioFragment : BaseBottomNavFragment() {
                     if (position !in 0 until totalSemanas) return
                     actual = porSemana[position + 1]
                     val item = actual
-                    variable.setSelection(variables.indexOf(item?.variable).coerceAtLeast(0))
-                    variable.isEnabled = false
-                    semana.isEnabled = false
-                    semana.setText((position + 1).toString())
                     minimo.setText(item?.valor_minimo?.toString().orEmpty())
                     maximo.setText(item?.valor_maximo?.toString().orEmpty())
                     criticidad.setSelection(criticidades.indexOf(item?.criticidad).coerceAtLeast(0))
@@ -1278,15 +1464,20 @@ class InicioFragment : BaseBottomNavFragment() {
             }
             val min = minimo.text.toString().replace(',', '.').toDoubleOrNull()
             val max = maximo.text.toString().replace(',', '.').toDoubleOrNull()
-            val sem = semana.text.toString().toIntOrNull()
+            val sem = selector.selectedItemPosition + 1
             val uni = when (clave) {
                 "temperatura" -> "°C"
                 "humedad" -> "%"
                 "luminosidad" -> "lux"
                 else -> unidadSensor
             }
-            if (sem == null || sem !in 1..201) {
-                semana.error = "Semana entre 1 y 201"; return@setOnClickListener
+            if (sem !in 1..minOf(totalSemanas, 201)) {
+                android.widget.Toast.makeText(
+                    ctx,
+                    "Selecciona una semana válida",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
             }
             if (min == null || !min.isFinite() || min !in -50.0..100000.0) {
                 minimo.error = "Valor mínimo inválido"; return@setOnClickListener
@@ -1302,8 +1493,9 @@ class InicioFragment : BaseBottomNavFragment() {
                 "criticidad" to criticidades[criticidad.selectedItemPosition]
             )
             if (item == null) {
-                datos["galpon_id"] = galponId; datos["variable"] =
-                    variables[variable.selectedItemPosition]; datos["semana_vida"] = sem - 1
+                datos["galpon_id"] = galponId
+                datos["variable"] = clave
+                datos["semana_vida"] = sem - 1
             }
             guardar.isEnabled = false
             selector.isEnabled = false
@@ -1315,19 +1507,11 @@ class InicioFragment : BaseBottomNavFragment() {
                             datos
                         )
                     if (respuesta.isSuccessful) {
-                        val guardado = respuesta.body()
-                        if (guardado != null) {
-                            porSemana[sem] = guardado
-                            actualizarSemanas(sem)
-                            android.widget.Toast.makeText(
-                                ctx,
-                                "Semana $sem guardada",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            dialogo.dismiss()
+                        dialogo.dismiss()
+                        if (dialogoUmbral === dialogo) dialogoUmbral = null
+                        if (_binding != null && galponSeleccionadoId == galponId) {
+                            cargarDashboardDelGalpon(galponId)
                         }
-                        cargarDashboardDelGalpon(galponId)
                     } else minimo.error =
                         if (respuesta.code() == 409) "Ya existe un umbral para esta semana y variable" else "No se pudo guardar (HTTP ${respuesta.code()})"
                 } catch (e: CancellationException) {
@@ -1341,6 +1525,10 @@ class InicioFragment : BaseBottomNavFragment() {
         }
         dialogoUmbral?.dismiss()
         dialogoUmbral = dialogo
+        dialogo.window?.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        )
         dialogo.show()
         dialogo.window?.setLayout(
             (resources.displayMetrics.widthPixels * 0.90).toInt(),
@@ -1348,20 +1536,19 @@ class InicioFragment : BaseBottomNavFragment() {
         )
     }
 
-    private suspend fun cargarUmbralesInicio(galponId: Int): List<com.project.avisensandroid.model.UmbralAmbientalResponse> {
-        val lote = lotes.filter { it.galpon.id == galponId && it.estado.equals("activo", true) }
-            .maxByOrNull { it.fecha_ingreso }
-        val semana = ((lote?.let { calcularDiaVida(it.fecha_ingreso) } ?: 1) - 1) / 7
+    private suspend fun consultarUmbralesInicio(
+        galponId: Int,
+        soloCache: Boolean = false
+    ): List<com.project.avisensandroid.model.UmbralAmbientalResponse> {
         return try {
             cargarPaginas { pagina ->
-                RetrofitClient.api.listarUmbralesAmbientales(
+                (if (soloCache) RetrofitClient.apiCache else RetrofitClient.api).listarUmbralesAmbientales(
                     galponId,
                     page = pagina,
                     limit = 100
                 )
             }
-                .filter { it.vigente && it.galpon_id == galponId && it.semana_vida <= semana }
-                .groupBy { it.variable.lowercase(Locale.ROOT) }.values.mapNotNull { grupo -> grupo.maxByOrNull { it.semana_vida } }
+
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -1376,15 +1563,18 @@ class InicioFragment : BaseBottomNavFragment() {
         arco: SensorArcView,
         txtValor: TextView,
         txtEstado: TextView,
-        txtEtiqueta: TextView? = null
+        txtEtiqueta: TextView? = null,
+        sensorFisico: SensorResponse? = null
     ): Boolean {
-        val lectura = LecturasSensores.elegir(mediciones, variable)
+        val lectura =
+            if (sensorFisico != null) mediciones.firstOrNull { it.sensor.id == sensorFisico.id }
+            else LecturasSensores.elegir(mediciones, variable)
         val configurado = sensoresFisicosDelGalpon(galponSeleccionadoId)
             .any { ClasificadorSensores.variableDe(it) == variable }
 
         txtEtiqueta?.text = etiquetaSensor(
             nombreVariableInicio(variable),
-            lectura?.sensor?.let { unidadVisibleInicio(it) }
+            (lectura?.sensor ?: sensorFisico)?.let { unidadVisibleInicio(it) }
         )
         txtValor.setTextColor(resources.getColor(R.color.text_primary, null))
 
@@ -1449,6 +1639,15 @@ class InicioFragment : BaseBottomNavFragment() {
             VariableSensor.LUMINOSIDAD -> "luminosidad"
             else -> null
         }
+        if (clave == null && ultima.calidad.equals(
+                "ok",
+                true
+            ) && alertas.none { it.sensor_id == sensorId && it.estado.esActiva() }
+        ) {
+            txtEstado.text = "Sin umbral configurado"
+            txtEstado.setBackgroundResource(R.drawable.bg_badge_regular)
+            txtEstado.setTextColor(resources.getColor(R.color.text_secondary, null))
+        }
         if (clave != null && ultima.calidad.equals("ok", true)) {
             val umbral = umbralesInicio.firstOrNull {
                 it.variable.equals(
@@ -1456,12 +1655,12 @@ class InicioFragment : BaseBottomNavFragment() {
                     true
                 ) && it.galpon_id == galponSeleccionadoId
             }
-            if (umbral == null) {
+            if (umbral == null && alertas.none { it.sensor_id == sensorId && it.estado.esActiva() }) {
                 txtEstado.text = "Sin umbral configurado"
                 txtEstado.setBackgroundResource(R.drawable.bg_badge_regular)
                 txtEstado.setTextColor(resources.getColor(R.color.text_secondary, null))
-                arco.setArcColor(resources.getColor(R.color.ring_track, null))
-            } else {
+                arco.setArcColor(resources.getColor(R.color.gauge_green, null))
+            } else if (umbral != null && alertas.none { it.sensor_id == sensorId && it.estado.esActiva() }) {
                 val dentro = valorMedido in umbral.valor_minimo..umbral.valor_maximo
                 val rango = "${
                     formatearNumero(
@@ -1620,10 +1819,54 @@ class InicioFragment : BaseBottomNavFragment() {
         }
     }
 
+    private fun ocultarDispositivosInicio() {
+        actuadoresMostrados = null
+        binding.sectionSensoresInicio.visibility = View.GONE
+        binding.cabeceraSensoresInicio.visibility = View.GONE
+        binding.tituloActuadoresInicio.visibility = View.GONE
+        binding.contenedorActuadoresInicio.removeAllViews()
+        binding.contenedorActuadoresInicio.visibility = View.GONE
+        binding.txtSinActuadoresInicio.visibility = View.GONE
+        binding.txtSensoresSinIdentificarInicio.visibility = View.GONE
+    }
+
+    private fun mostrarEstadoGalponInicio(hayGalpon: Boolean) {
+        val resumen = binding.operatorStatsContainer
+        val padre = resumen.parent as? ViewGroup ?: return
+        val clave = "inicio:sinGalpon"
+        val anterior = padre.findViewWithTag<View>(clave)
+        resumen.visibility = if (hayGalpon) View.VISIBLE else View.GONE
+        if (hayGalpon) {
+            anterior?.let { padre.removeView(it) }
+            return
+        }
+        ocultarDispositivosInicio()
+        if (anterior != null) return
+        val propietario = esPropietario()
+        val tarjeta = EstadoVacio.crear(
+            padre,
+            R.drawable.ic_nav_moderno_home,
+            if (propietario) "No hay galpones disponibles" else "No tienes galpones asignados",
+            if (propietario) "Todavía no hay galpones disponibles en esta granja."
+            else "Contacta con el propietario para que te asigne un galpón."
+        ).apply { tag = clave }
+        padre.addView(tarjeta, padre.indexOfChild(resumen) + 1)
+        entradaEstadoVacio.comenzar()
+        entradaEstadoVacio.mostrar(tarjeta, clave)
+    }
+
     private fun limpiarDashboard(mensaje: String) {
-        if (datosInicialesRecibidos) terminarEntradaPendiente()
+        ocultarDispositivosInicio()
+        loteSaludVerificadoId = null
+        if (binding.operatorStatsContainer.visibility == View.VISIBLE) {
+            terminarEntradaPendiente()
+            entradaAnimada = false
+            tarjetasIniciadas.clear()
+            valoresYaAnimados.clear()
+        }
         valoresPendientes.clear()
         arcosPendientes.clear()
+        mostrarEstadoGalponInicio(false)
         binding.txtAves.text = "—"
         binding.txtDiaLote.text = "—"
         binding.txtAvesMuertas.text = "—"
@@ -1675,15 +1918,9 @@ class InicioFragment : BaseBottomNavFragment() {
             binding.txtEstadoLuminosidadInicio,
             binding.txtEstadoNivelAguaInicio
         ).forEach { marcarEstadoSinValor(it, "Sin datos", error = false) }
-        binding.filaNivelAguaInicio.visibility = View.VISIBLE
+        tarjetasSensores?.limpiar()
+        galponTarjetas = null
         binding.txtSensoresSinIdentificarInicio.visibility = View.GONE
-        binding.contenedorActuadoresInicio.removeAllViews()
-        binding.txtSinActuadoresInicio.text = when (mensaje) {
-            "Sin galpones activos" -> "No hay galpones activos para consultar actuadores."
-            else -> "Selecciona un galpón para consultar sus actuadores."
-        }
-        binding.txtSinActuadoresInicio.visibility =
-            if (esPropietario()) View.VISIBLE else View.GONE
         val colorValor = resources.getColor(R.color.text_primary, null)
         listOf(
             binding.txtTemperaturaInicio,
@@ -1702,9 +1939,25 @@ class InicioFragment : BaseBottomNavFragment() {
         String.format(Locale.getDefault(), "%.${decimales}f", valor)
 
     private fun calcularDiaVida(fechaIngreso: String): Int? {
-        val fecha = parseDate(fechaIngreso) ?: return null
-        val diferencia = System.currentTimeMillis() - fecha.time
-        return ((diferencia / (24L * 60L * 60L * 1000L)) + 1L)
+        // fecha_ingreso es una fecha de calendario (PostgreSQL DATE), no un instante.
+        val utc = TimeZone.getTimeZone("UTC")
+        val formato = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+            timeZone = utc
+        }
+        val fechaTexto = fechaIngreso.take(10)
+        if (!fechaTexto.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))) return null
+        val ingreso = try {
+            formato.parse(fechaTexto)
+        } catch (_: Exception) {
+            null
+        }
+            ?: return null
+        val hoyColombia = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/Bogota")
+        }.format(Date())
+        val hoy = formato.parse(hoyColombia) ?: return null
+        return ((hoy.time - ingreso.time) / (24L * 60L * 60L * 1000L) + 1L)
             .toInt()
             .coerceAtLeast(1)
     }
@@ -1752,6 +2005,7 @@ class InicioFragment : BaseBottomNavFragment() {
     )
 
     override fun onDestroyView() {
+        _binding?.btnAbrirLia?.animate()?.cancel()
         cargaInicialJob?.cancel()
         cargaDashboardJob?.cancel()
         trabajoEntrada?.cancel()
@@ -1763,6 +2017,7 @@ class InicioFragment : BaseBottomNavFragment() {
         detalleSensor.cerrar()
         dialogoUmbral?.dismiss()
         dialogoUmbral = null
+        tarjetasSensores = null
         super.onDestroyView()
         _binding = null
     }

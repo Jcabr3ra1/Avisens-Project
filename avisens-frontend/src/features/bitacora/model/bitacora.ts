@@ -1,7 +1,7 @@
 import { fechaDeHoy } from '@shared/utils/fechas'
 import { validarTextoSeguro } from '@shared/utils/validacion'
 export type Pesaje = { id:number; lote_id:number; fecha:string; peso_promedio_g:number; cantidad_aves_pesadas:number|null; peso_objetivo_g:number|null; observaciones:string|null }
-export type Mortalidad = { id:number; lote_id:number; fecha:string; cantidad_aves:number; causa_presuntiva:string|null; disposicion:string|null; observaciones:string|null; foto_mime_type?:string|null }
+export type Mortalidad = { id:number; lote_id:number; fecha:string; cantidad_aves:number; causa_presuntiva:string|null; disposicion:string|null; observaciones:string|null; foto_mime_type?:string|null; usuario?:{ id:number; nombre_completo:string }|null }
 export type EventoSanitario = {
   id: number
   lote_id: number
@@ -74,6 +74,75 @@ export const VIAS_APLICACION = [
   ['otra', 'Otra'],
 ] as const
 
+// HU-27, escenario 1: la causa presuntiva se elige de una lista. Es la misma
+// de la app Android (MainActivity.CausasMortalidad) para que los reportes por
+// causa sumen igual en las dos plataformas; «Otra causa» deja escribirla.
+export const CAUSAS_MORTALIDAD = [
+  'Golpe de calor',
+  'Estrés por frío',
+  'Enfermedad respiratoria',
+  'Enfermedad digestiva',
+  'Deshidratación',
+  'Aplastamiento',
+  'Lesiones físicas',
+  'Problemas de alimentación',
+  'Causa desconocida',
+] as const
+export const OTRA_CAUSA = 'Otra causa'
+
+// Qué opción de la lista corresponde a una causa guardada: la misma si está en
+// la lista, «Otra causa» si es un texto propio y vacío si no se indicó.
+export function opcionDeCausa(causa: string): string {
+  const limpia = causa.trim()
+  if (!limpia) return ''
+  return (CAUSAS_MORTALIDAD as readonly string[]).includes(limpia) ? limpia : OTRA_CAUSA
+}
+
+// HU-57, escenario 2: en cada seguimiento de un caso sanitario el operario
+// indica en qué estado están las aves afectadas. Se guarda en «diagnostico»
+// del seguimiento, que el backend ya conserva por cada evento hijo.
+export const ESTADOS_SEGUIMIENTO = [
+  'En tratamiento',
+  'En recuperación',
+  'Recuperadas',
+  'Sin mejoría',
+] as const
+
+export type PasoEvolucion = {
+  id: number
+  fecha: string
+  etiqueta: string
+  aves: number | null
+  estado: string
+  observaciones: string
+}
+
+// Línea de tiempo del caso: el registro inicial y sus seguimientos, del más
+// antiguo al más reciente, para ver cómo evolucionaron las aves.
+export function evolucionDelCaso(caso: EventoSanitario, seguimientos: EventoSanitario[]): PasoEvolucion[] {
+  const pasos = [...seguimientos]
+    .sort((a, b) => a.fecha.slice(0, 10).localeCompare(b.fecha.slice(0, 10)) || a.id - b.id)
+    .map((seguimiento, indice) => ({
+      id: seguimiento.id,
+      fecha: seguimiento.fecha,
+      etiqueta: `Seguimiento ${indice + 1}`,
+      aves: seguimiento.cantidad_aves,
+      estado: seguimiento.diagnostico || 'Sin estado indicado',
+      observaciones: seguimiento.observaciones || '',
+    }))
+  return [
+    {
+      id: caso.id,
+      fecha: caso.fecha,
+      etiqueta: 'Caso abierto',
+      aves: caso.cantidad_aves,
+      estado: caso.diagnostico || caso.producto || 'Sin diagnóstico',
+      observaciones: caso.observaciones || '',
+    },
+    ...pasos,
+  ]
+}
+
 // Alineado con el límite del backend (PESO_MAXIMO_POLLO_G = 10.000 g).
 export const PESO_MINIMO_G = 1
 export const PESO_MAXIMO_G = 10_000
@@ -126,6 +195,10 @@ export function errorDeRegistro(tipo: TipoRegistro, form: FormularioRegistro): s
     if (errorCausa) return errorCausa
   }
   if (tipo === 'sanitario') {
+    if (form.evento_padre_id) {
+      if (!form.cantidad_aves) return 'Indica cuántas aves siguen afectadas en este seguimiento.'
+      if (!form.diagnostico.trim()) return 'Indica el estado de las aves en este seguimiento.'
+    }
     if (form.producto.trim() && !TIENE_LETRAS.test(form.producto)) {
       return 'Escribe el nombre del producto o vacuna, no solo números.'
     }

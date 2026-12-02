@@ -34,6 +34,8 @@ describe('contrato de acceso por usuario', () => {
           username: cuenta.username,
           password: cuenta.password,
           granja_nombre: 'La Esperanza',
+          organizacion_nit: '900123456-7',
+          organizacion_plan: 'basic',
         },
       ],
       [SolicitarRecuperacionDto, { username: ' MARIA.LOPEZ ' }],
@@ -123,6 +125,9 @@ describe('contrato de acceso por usuario', () => {
   });
 
   it('no permite borrar el usuario de acceso al editar', async () => {
+    await expect(
+      validar(UpdateUsuarioDto, { nombre_completo: 'María López' }),
+    ).resolves.toMatchObject({ nombre_completo: 'María López' });
     await expect(
       validar(UpdateUsuarioDto, { username: null }),
     ).rejects.toBeInstanceOf(BadRequestException);

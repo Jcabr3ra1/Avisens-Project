@@ -200,6 +200,169 @@
 
 .gdc-ciclo-cabecera { display: grid; gap: 0.35rem; }
 
+.gdc-ciclo-cabecera--con-semaforo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1.5rem;
+}
+
+.gdc-ciclo-cabecera-info {
+  display: grid;
+  gap: 0.35rem;
+}
+
+/* ── Semáforo de crecimiento ─────────────────────────────── */
+.gdc-semaforo {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.95rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface-page);
+}
+
+.gdc-semaforo--encima {
+  border-color: color-mix(in srgb, var(--info) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--info) 8%, var(--surface-base));
+}
+
+.gdc-semaforo--en_previsto {
+  border-color: color-mix(in srgb, var(--success) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--success) 8%, var(--surface-base));
+}
+
+.gdc-semaforo--atencion {
+  border-color: color-mix(in srgb, var(--warning2) 45%, var(--border-subtle));
+  background: color-mix(in srgb, var(--warning2) 10%, var(--surface-base));
+}
+
+.gdc-semaforo--critico {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border-subtle));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-base));
+}
+
+.gdc-semaforo-luces {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 999px;
+  background: var(--avisens-ink, #203b32);
+}
+
+.gdc-semaforo-luz {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  opacity: 0.25;
+  transition: opacity 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.gdc-semaforo-luz--critico { background: #ef4444; }
+.gdc-semaforo-luz--atencion { background: #f59e0b; }
+.gdc-semaforo-luz--en_previsto { background: #22c55e; }
+.gdc-semaforo-luz--encima { background: #38bdf8; }
+
+.gdc-semaforo-luz.is-activa {
+  opacity: 1;
+  transform: scale(1.18);
+  box-shadow: 0 0 8px currentColor;
+}
+
+.gdc-semaforo-luz--critico.is-activa { box-shadow: 0 0 8px #ef4444; }
+.gdc-semaforo-luz--atencion.is-activa { box-shadow: 0 0 8px #f59e0b; }
+.gdc-semaforo-luz--en_previsto.is-activa { box-shadow: 0 0 8px #22c55e; }
+.gdc-semaforo-luz--encima.is-activa { box-shadow: 0 0 8px #38bdf8; }
+
+.gdc-semaforo-texto {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.gdc-semaforo-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.gdc-semaforo-titulo {
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--text-primary);
+}
+
+.gdc-semaforo--encima .gdc-semaforo-titulo { color: var(--info); }
+.gdc-semaforo--en_previsto .gdc-semaforo-titulo { color: var(--success); }
+.gdc-semaforo--atencion .gdc-semaforo-titulo { color: var(--warning); }
+.gdc-semaforo--critico .gdc-semaforo-titulo { color: var(--danger); }
+
+.gdc-semaforo-dia {
+  padding: 0.08rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.gdc-semaforo-detalle {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+/* ── Panel de información del día seleccionado ───────────── */
+.gdc-dia-panel {
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.gdc-dia-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.25rem;
+}
+
+.gdc-dia-resumen-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+}
+
+.gdc-dia-etapa {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.gdc-dia-metricas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.1rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.gdc-dia-metricas strong {
+  color: var(--text-primary);
+  font-weight: 750;
+}
+
+.gdc-alerta--fija {
+  cursor: default;
+}
+
 .gdc-ciclo-cabecera h2 {
   margin: 0;
   font-size: clamp(1.7rem, 3vw, 2.3rem);

@@ -7,6 +7,7 @@ import { AGUA_MAXIMO_LITROS, ALIMENTO_MAXIMO_KG } from '@features/consumos-diari
 import type { JornadaOperario } from '../model/jornadaOperario'
 import { validarTextoSeguro } from '@shared/utils/validacion'
 import { validarConsumo, validarFechaRegistro, validarMortalidad } from '../model/registroOperario'
+import SelectorCausaMortalidad from '@features/bitacora/components/SelectorCausaMortalidad'
 
 type TipoRegistro = 'mortalidad' | 'consumo'
 
@@ -167,10 +168,7 @@ function ModalRegistroOperario({
                 required
               />
             </label>
-            <label className="modal-campo">
-              <span>Causa probable <em>(opcional)</em></span>
-              <input value={causa} maxLength={150} onChange={(evento) => setCausa(evento.target.value)} />
-            </label>
+            <SelectorCausaMortalidad valor={causa} onCambiar={setCausa} />
             <label className="modal-campo">
               <span>¿Qué hiciste con las aves? <em>(opcional)</em></span>
               <select value={disposicion} onChange={(evento) => setDisposicion(evento.target.value)}>

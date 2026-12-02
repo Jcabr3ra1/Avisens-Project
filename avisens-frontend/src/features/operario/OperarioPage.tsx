@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useRefetchOnFocus } from '@shared/hooks/useRefetchOnFocus'
+import { semanaDeVida } from '@shared/utils/fechas'
 import RiesgoCalorResumen from '@features/dashboard/components/RiesgoCalorResumen'
+import { MapaTermicoGalpon } from '@features/granjas/propietario/pestanas/ambiente/MapaTermicoGalpon'
 import SinGalponesAsignados from '@shared/ui/Estados/SinGalponesAsignados'
 import BannerSaludo from '@shared/ui/BannerSaludo/BannerSaludo'
 import { saludoSegunHora } from '@shared/ui/BannerSaludo/saludo'
@@ -23,8 +25,10 @@ import ResumenLoteOperario from './components/ResumenLoteOperario'
 import TarjetaJornada from './components/TarjetaJornada'
 import { useInicioOperario } from './hooks/useInicioOperario'
 import { useJornadaOperario } from './hooks/useJornadaOperario'
+import { useRangosSemana } from './hooks/useRangosSemana'
 import { useResumenLoteOperario } from './hooks/useResumenLoteOperario'
 import { rutaDeAtencion } from './model/destinosOperario'
+import { rangosDeLaSemana } from './model/rangosSemana'
 import type { JornadaOperario } from './model/jornadaOperario'
 import '@shared/ui/admin/AdminKit.css'
 import './OperarioPage.css'
@@ -55,6 +59,14 @@ function OperarioPage() {
   const registrosLote = useResumenLoteOperario()
   const [registroAbierto, setRegistroAbierto] = useState<RegistroAbierto>(null)
   const { dashboard } = inicio
+  const umbralesGalpon = useRangosSemana(dashboard.lote ? dashboard.galponId : null)
+  const semanaVida = dashboard.lote && dashboard.diaLote !== null ? semanaDeVida(dashboard.diaLote) : null
+  const rangosSemana = useMemo(
+    () => (semanaVida !== null && dashboard.galponId !== null
+      ? rangosDeLaSemana(umbralesGalpon.umbrales, dashboard.galponId, semanaVida)
+      : []),
+    [umbralesGalpon.umbrales, dashboard.galponId, semanaVida],
+  )
   const nombre = dashboard.usuario?.nombre?.trim().split(/\s+/)[0] || 'Operario'
   const fecha = capitalizar(
     new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -278,6 +290,9 @@ function OperarioPage() {
           cargandoIndicadores={inicio.cargandoLote}
           error={registrosLote.error}
           onAbrirGuia={(loteId) => navigate(`/guia-crecimiento?lote=${loteId}`)}
+          semanaVida={semanaVida}
+          rangos={rangosSemana}
+          cargandoRangos={umbralesGalpon.cargando}
         />
 
         {jornada.jornadas.length > 0 && (
@@ -361,6 +376,13 @@ function OperarioPage() {
                 </li>
               ))}
             </ul>
+          )}
+
+          {inicio.galponMonitoreo && (
+            <MapaTermicoGalpon
+              key={inicio.galponMonitoreo.id}
+              galpon={inicio.galponMonitoreo}
+            />
           )}
 
           {dashboard.galponId !== null && (

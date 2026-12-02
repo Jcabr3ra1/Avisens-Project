@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import com.project.avisensandroid.R
 import com.project.avisensandroid.controller.RetrofitClient
 import com.project.avisensandroid.databinding.FragmentGuiaPesoBinding
+import com.project.avisensandroid.databinding.ItemGuiaEtapaAlimentoBinding
 import com.project.avisensandroid.model.AlimentoEstimadoApi
 import com.project.avisensandroid.model.CrearEstimacionAlimentoRequest
 import com.project.avisensandroid.model.CrearPlanLoteRequest
@@ -67,7 +68,9 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
     private var programandoObjetivo = false
     private var datosListos = false
     private var estabaSinRed = false
-    private fun apiLectura() = if (!com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())) RetrofitClient.apiCache else RetrofitClient.api
+    private fun apiLectura() =
+        if (!com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())) RetrofitClient.apiCache else RetrofitClient.api
+
     private val puedeEditarPlan: Boolean
         get() = (activity as? MainActivity)?.obtenerRolActual() == UserRole.PROPIETARIO
 
@@ -94,6 +97,8 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         super.onViewCreated(view, savedInstanceState)
         selectorGuia = null
         pestanaGuia = -1
+        animacionesEntradaGuia.reiniciar()
+        pestanasAnimadasGuia.clear()
         configurarBottomNav(R.id.nav_inicio)
         panel = PanelCrecimiento(this, view.findViewById(R.id.panelCrecimiento))
 
@@ -101,6 +106,29 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             view.findViewById<View>(id).setOnClickListener { mostrarPestanaGuia(i) }
         }
         mostrarPestanaGuia(0)
+
+        binding.txtEstadoCargaGuia.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) =
+                Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                binding.txtEstadoCargaGuia.visibility =
+                    if (s.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        binding.txtEstadoPlanGuia.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) =
+                Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                binding.txtIconoPlanCalculado.visibility =
+                    if (s.toString() == "Plan calculado") View.VISIBLE else View.GONE
+            }
+
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
 
         binding.btnVolverGuia.setOnClickListener {
             val manager = parentFragmentManager
@@ -177,7 +205,9 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     delay(15000)
-                    val online = com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
+                    val online = com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                        requireContext()
+                    )
                     if (!online) estabaSinRed = true
                     else if (estabaSinRed || !datosListos) {
                         estabaSinRed = false
@@ -254,8 +284,7 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
                 return@launch
             }
 
-            binding.txtEstadoCargaGuia.text =
-                "Consultando lote, pesajes, alimento y curva genética..."
+            binding.txtEstadoCargaGuia.text = ""
             binding.btnCalcularProyeccion.isEnabled = false
             binding.btnCancelarObjetivoGuia.isEnabled = false
             try {
@@ -275,13 +304,17 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
                     }
                     .sortedByDescending { parseFecha(it.fecha_ingreso)?.time ?: 0L }
 
-                if (lotesActivos.isEmpty()) {
+                if (lotesActivos.size != 1) {
+                    loteSeleccionado = null
+                    panel?.limpiar()
+                    val aviso =
+                        if (lotesActivos.isEmpty()) "No hay un ciclo activo en el galpón seleccionado." else "Hay varios lotes activos en el galpón. Consulta al propietario."
                     binding.txtEstadoCargaGuia.text =
-                        "No hay un lote activo en el galpón seleccionado."
-                    binding.txtCodigoLote.text = "Lote activo: no encontrado"
+                        aviso
+                    binding.txtCodigoLote.text = "Ciclo no disponible"
                     binding.txtEstadoPlanGuia.text =
-                        "No se encontró un lote al que consultar o asignar un objetivo."
-                    mostrarProyeccionNoDisponible("No hay un lote activo en el galpón seleccionado.")
+                        aviso
+                    mostrarProyeccionNoDisponible(aviso)
                     return@launch
                 }
 
@@ -330,23 +363,29 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
                 mortalidades = fuentes.third.datos
                 datosListos = true
                 configurarSpinnerLotes()
-                binding.btnCalcularProyeccion.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
-                binding.btnCancelarObjetivoGuia.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
+                binding.btnCalcularProyeccion.isEnabled =
+                    puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                        requireContext()
+                    )
+                binding.btnCancelarObjetivoGuia.isEnabled =
+                    puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                        requireContext()
+                    )
                 val fallos = listOfNotNull(
                     fuentes.first.error,
                     fuentes.second.error,
                     fuentes.third.error
                 )
                 binding.txtEstadoCargaGuia.text = if (fallos.isEmpty()) {
-                    if (com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())) "Datos actualizados" else ""
+                    ""
                 } else {
-                    "Datos parciales: ${fallos.joinToString(" · ")}. Revisa conexión o permisos."
+                    "No se pudieron cargar todos los datos. Revisa tu conexión."
                 }
             } catch (cancelacion: CancellationException) {
                 throw cancelacion
             } catch (e: Exception) {
                 binding.txtEstadoCargaGuia.text =
-                    "No se pudo cargar el lote: ${e.message ?: "error de conexión"}"
+                    "No se pudo cargar la información del galpón. Inténtalo nuevamente."
                 binding.btnCalcularProyeccion.isEnabled = false
                 binding.btnCancelarObjetivoGuia.isEnabled = false
             }
@@ -366,11 +405,13 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
 
     private fun configurarSpinnerLotes() {
         binding.spinnerLotesActivos.visibility = View.GONE
-        seleccionarLote(lotesActivos.first())
+        lotesActivos.singleOrNull()?.let { seleccionarLote(it) }
     }
 
     private var selectorGuia: SelectorAnimado? = null
     private var pestanaGuia = -1
+    private val animacionesEntradaGuia = AnimacionesTarjetas()
+    private val pestanasAnimadasGuia = mutableSetOf<Int>()
 
     private fun mostrarPestanaGuia(indice: Int) {
         val ids = listOf(R.id.guiaTab0, R.id.guiaTab1, R.id.guiaTab2)
@@ -404,28 +445,66 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             binding.root.findViewById<View>(id).visibility =
                 if (i == indice) View.VISIBLE else View.GONE
         }
-        if (anterior >= 0 && anterior != indice) {
-            val visibles = listOf(
-                R.id.guiaPlan,
-                R.id.guiaAlimento,
-                R.id.guiaSimPanel,
-                R.id.guiaCurvaPanel,
-                R.id.guiaReportPanel
-            )
-            visibles.map { binding.root.findViewById<View>(it) }
-                .filter { it.visibility == View.VISIBLE }.forEach { v ->
-                    animarContenidoHorizontal(
-                        v, if (indice > anterior) 1 else -1,
-                        barra.width.toFloat().takeIf { it > 0 }
-                            ?: resources.displayMetrics.widthPixels.toFloat())
+        val panelRaiz = binding.root.findViewById<View>(R.id.panelCrecimiento)
+        val tarjetas = listOf(
+            R.id.guiaPlan, R.id.guiaAlimento, R.id.guiaSimPanel,
+            R.id.guiaCurvaPanel, R.id.guiaReportPanel
+        ).map { binding.root.findViewById<View>(it) }
+        // Restablecer una transición anterior si se cambia de pestaña rápidamente.
+        (tarjetas + panelRaiz).forEach { vista ->
+            vista.animate().cancel()
+            vista.alpha = 1f
+            vista.translationX = 0f
+            vista.translationY = 0f
+        }
+        val primeraVez = pestanasAnimadasGuia.add(indice)
+        animacionesEntradaGuia.comenzar()
+        if (anterior < 0) {
+            val padre = barra.parent as? ViewGroup
+            if (padre != null) {
+                for (i in 0 until padre.indexOfChild(barra)) {
+                    val vista = padre.getChildAt(i)
+                    if (vista.visibility == View.VISIBLE) {
+                        animacionesEntradaGuia.mostrar(vista, "guia:encabezado:$i")
+                    }
                 }
+            }
+            animacionesEntradaGuia.mostrar(barra, "guia:pestanas", true)
+        }
+        if (primeraVez) {
+            if (indice == 0) {
+                // Plan, alimento y tarjeta de simulación son superficies independientes.
+                listOf(R.id.guiaPlan, R.id.guiaAlimento, R.id.panelCrecimiento).forEach { id ->
+                    animacionesEntradaGuia.mostrar(
+                        binding.root.findViewById(id),
+                        "guia:$indice:$id"
+                    )
+                }
+            } else {
+                // Animar la tarjeta exterior; el panel interior conserva el deslizamiento horizontal.
+                animacionesEntradaGuia.mostrar(panelRaiz, "guia:panel:$indice")
+            }
+        }
+        if (anterior >= 0) {
+            tarjetas.filter { it.visibility == View.VISIBLE }.forEach { vista ->
+                animarContenidoHorizontal(
+                    vista, if (indice > anterior) 1 else -1,
+                    barra.width.toFloat().takeIf { it > 0 }
+                        ?: resources.displayMetrics.widthPixels.toFloat()
+                )
+            }
         }
     }
 
     private fun seleccionarLote(lote: LoteResponse) {
         if (loteSeleccionado?.id == lote.id && planActual != null && !estabaSinRed) {
             viewLifecycleOwner.lifecycleScope.launch {
-                try { cargarPlanCurvaYAlimento(lote, conservarObjetivoActual = true) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+                try {
+                    cargarPlanCurvaYAlimento(lote, conservarObjetivoActual = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
             }
             return
         }
@@ -461,8 +540,8 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             ?.replaceFirstChar { it.titlecase(Locale("es", "CO")) }
             ?: "—"
         binding.txtTituloGuiaPeso.text = "Guía de crecimiento"
-        binding.txtBreadcrumbGuia.text = "Lotes  ›  ${lote.codigo}  ›  Guía de crecimiento"
-        binding.txtCodigoLote.text = lote.codigo
+        binding.txtBreadcrumbGuia.text = "${lote.galpon.nombre}  ›  Guía de crecimiento"
+        binding.txtCodigoLote.text = lote.galpon.nombre
         binding.txtGalponGuia.text = lote.galpon.nombre
         binding.txtDiaVidaGuia.text = edad?.toString() ?: "—"
         binding.txtDiaActualSeguimientoGuia.text = edad?.toString() ?: "—"
@@ -523,19 +602,19 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         alimentoActual = cargarEstimacionAlimentoSiDisponible(lote.id)
         if (loteSeleccionado?.id != lote.id) return
 
-        binding.btnCalcularProyeccion.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
-        binding.btnCancelarObjetivoGuia.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
+        binding.btnCalcularProyeccion.isEnabled =
+            puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                requireContext()
+            )
+        binding.btnCancelarObjetivoGuia.isEnabled =
+            puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                requireContext()
+            )
         if (plan.desactualizado) {
             binding.txtEstadoPlanGuia.text = "Requiere recálculo"
             mostrarAdvertencia("La configuración del lote cambió. Recalcula el plan.")
         } else {
-            binding.txtEstadoPlanGuia.text = when (plan.estado_dia) {
-                "calculado" -> "Calculado"
-                "sin_curva" -> "Sin curva de referencia"
-                "fuera_de_rango" -> "Fuera de rango"
-                "datos_insuficientes" -> "Datos insuficientes"
-                else -> "Pendiente"
-            }
+            binding.txtEstadoPlanGuia.text = estadoPlanVisible(plan)
         }
         actualizarResumen()
     }
@@ -617,7 +696,7 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         val objetivoG = libras * GRAMOS_POR_LIBRA
         binding.btnCalcularProyeccion.isEnabled = false
         binding.btnCancelarObjetivoGuia.isEnabled = false
-        binding.txtEstadoCargaGuia.text = "Guardando objetivo…"
+        binding.txtEstadoCargaGuia.text = ""
         var avisoAlimento: String? = null
 
         try {
@@ -659,6 +738,7 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             val planActualizado = planActual
                 ?: throw IllegalStateException("El backend no devolvió el plan.")
 
+            binding.txtEstadoPlanGuia.text = estadoPlanVisible(planActualizado)
             curvaActual = cargarCurvaDelPlan(planActualizado) ?: cargarCurvaVigenteLote(lote)
             // Actualiza fecha y requisitos aunque el cálculo de alimento falle después.
             actualizarResumen()
@@ -695,11 +775,7 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             }
 
             actualizarResumen()
-            binding.txtEstadoCargaGuia.text = if (avisoAlimento == null) {
-                "Objetivo y proyección actualizados"
-            } else {
-                "Objetivo guardado · alimento pendiente"
-            }
+            binding.txtEstadoCargaGuia.text = ""
 
             if (avisoAlimento != null) {
                 mostrarAdvertencia("La proyección de peso está actualizada, pero el alimento no: $avisoAlimento")
@@ -708,12 +784,6 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
                     "Objetivo guardado; revisa el cálculo de alimento.",
                     Toast.LENGTH_LONG
                 ).show()
-            } else {
-                Toast.makeText(
-                    requireContext(),
-                    "Objetivo y proyección actualizados.",
-                    Toast.LENGTH_SHORT
-                ).show()
             }
 
         } catch (cancelacion: CancellationException) {
@@ -721,11 +791,18 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         } catch (e: Exception) {
             // Si el plan ya quedó guardado, conserva sus datos visibles y permite reintentar.
             actualizarResumen()
-            binding.txtEstadoCargaGuia.text = e.message ?: "No se pudo guardar el objetivo."
+            binding.txtEstadoCargaGuia.text =
+                "No se pudo actualizar el objetivo. Inténtalo nuevamente."
             mostrarAdvertencia(e.message ?: "No se pudo actualizar el plan.")
         } finally {
-            binding.btnCalcularProyeccion.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
-            binding.btnCancelarObjetivoGuia.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
+            binding.btnCalcularProyeccion.isEnabled =
+                puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                    requireContext()
+                )
+            binding.btnCancelarObjetivoGuia.isEnabled =
+                puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                    requireContext()
+                )
         }
     }
 
@@ -752,7 +829,7 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         binding.btnRecalcularPlanGuia.isEnabled = false
         binding.btnCalcularProyeccion.isEnabled = false
         binding.btnCancelarObjetivoGuia.isEnabled = false
-        binding.txtEstadoCargaGuia.text = "Recalculando plan…"
+        binding.txtEstadoCargaGuia.text = ""
 
         try {
             val respuesta = RetrofitClient.api.recalcularPlanLote(
@@ -767,6 +844,7 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
 
             planActual = respuesta.body()
             val plan = planActual ?: throw IllegalStateException("El backend no devolvió el plan.")
+            binding.txtEstadoPlanGuia.text = estadoPlanVisible(plan)
             curvaActual = cargarCurvaDelPlan(plan) ?: cargarCurvaVigenteLote(lote)
             actualizarResumen()
 
@@ -776,21 +854,39 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
             )
             if (respuestaAlimento.isSuccessful && respuestaAlimento.body() != null) {
                 alimentoActual = respuestaAlimento.body()
-                binding.txtEstadoCargaGuia.text = "Plan actualizado"
+                binding.txtEstadoCargaGuia.text = ""
             } else {
                 alimentoActual = null
-                binding.txtEstadoCargaGuia.text = "Plan actualizado · alimento pendiente"
+                binding.txtEstadoCargaGuia.text =
+                    "No se pudo calcular el alimento. Inténtalo nuevamente."
             }
             actualizarResumen()
         } catch (cancelacion: CancellationException) {
             throw cancelacion
         } catch (error: Exception) {
-            binding.txtEstadoCargaGuia.text = error.message ?: "No se pudo recalcular el plan."
+            binding.txtEstadoCargaGuia.text = "No se pudo recalcular el plan. Inténtalo nuevamente."
             mostrarAdvertencia(error.message ?: "No se pudo recalcular el plan.")
         } finally {
             binding.btnRecalcularPlanGuia.isEnabled = puedeEditarPlan
-            binding.btnCalcularProyeccion.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
-            binding.btnCancelarObjetivoGuia.isEnabled = puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(requireContext())
+            binding.btnCalcularProyeccion.isEnabled =
+                puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                    requireContext()
+                )
+            binding.btnCancelarObjetivoGuia.isEnabled =
+                puedeEditarPlan && com.project.avisensandroid.controller.OfflineCache.hayInternet(
+                    requireContext()
+                )
+        }
+    }
+
+    private fun estadoPlanVisible(plan: PlanLoteApiResponse): String = when {
+        plan.desactualizado -> "Requiere recálculo"
+        else -> when (plan.estado_dia) {
+            "calculado" -> "Plan calculado"
+            "sin_curva" -> "Sin curva de referencia"
+            "fuera_de_rango" -> "Fuera de rango"
+            "datos_insuficientes" -> "Datos insuficientes"
+            else -> "Pendiente"
         }
     }
 
@@ -802,11 +898,8 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
 
         val diaObjetivo = objetivoG?.let { diaObjetivoParaPeso(it, plan) }
         binding.txtDiaObjetivoPlan.text = diaObjetivo?.let {
-            if (abs(it - kotlin.math.round(it)) < 0.05) {
-                kotlin.math.round(it).toInt().toString()
-            } else {
-                formatoDecimal.format(it)
-            }
+            val dias = ceil(it).toInt()
+            if (dias == 1) "1 día" else "$dias días"
         } ?: "—"
     }
 
@@ -1260,10 +1353,13 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         binding.txtFechaEstimadaSalida.text = formatoFecha.format(fechaEstimada)
         binding.txtRangoFechasSalida.text =
             "Rango: ${formatoFecha.format(fechaInicio)} – ${formatoFecha.format(fechaFin)}"
-        binding.txtDiasRestantesSalida.text = when {
-            fechaEstimada.before(fechaActual()) -> "Fecha teórica pasada · confirma con pesaje actual"
-            diasRestantes <= 0 -> "Objetivo previsto para hoy"
-            else -> "$diasRestantes días restantes"
+        // La edad y los días restantes visibles corresponden a la fecha mostrada.
+        // No se alteran la proyección ni el cálculo del alimento.
+        val edadSalida = loteSeleccionado?.let { lote ->
+            edadEnFecha(lote, formatoIso.format(fechaEstimada))
+        }
+        if (edadSalida != null) {
+            binding.txtDiaObjetivoPlan.text = if (edadSalida == 1) "1 día" else "$edadSalida días"
         }
         binding.txtMetodoProyeccion.text = metodo
     }
@@ -1299,65 +1395,37 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
                 (it.consumo_total_kg ?: 0.0) / 40.0
             ).toLong()
         }) else "—"
-        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-        fun texto(valor: String, tam: Float, medio: Boolean = false) =
-            android.widget.TextView(requireContext()).apply {
-                text = valor; textSize = tam
-                typeface = android.graphics.Typeface.create(
-                    if (medio) "sans-serif-medium" else "sans-serif",
-                    0
-                )
+        animacionesGuia.comenzar()
+        if (filas.isEmpty()) {
+            lista.addView(android.widget.TextView(requireContext()).apply {
+                text = "Desglose no disponible"
+                textSize = 13f
                 setTextColor(
                     androidx.core.content.ContextCompat.getColor(
                         requireContext(),
-                        if (medio) R.color.text_primary else R.color.text_secondary
+                        R.color.text_secondary
                     )
                 )
-            }
-        animacionesGuia.comenzar()
-        if (filas.isEmpty()) lista.addView(texto("Desglose no disponible", 13f))
+            })
+        }
         filas.forEachIndexed { i, f ->
-            val fila = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, dp(10), 0, dp(10))
-            }
+            val tarjeta = ItemGuiaEtapaAlimentoBinding.inflate(layoutInflater, lista, false)
             val color = when {
                 f.etapa.orEmpty().contains("preinicio", true) -> 0xff10b981.toInt()
                 f.etapa.orEmpty().contains("inicio", true) -> 0xff5289ed.toInt()
                 f.etapa.orEmpty().contains("engorde", true) -> 0xfff5a623.toInt()
                 else -> 0xff8b5cf6.toInt()
             }
-            fila.addView(
-                View(requireContext()).apply { setBackgroundColor(color) },
-                android.widget.LinearLayout.LayoutParams(dp(4), dp(56))
-            )
-            val izq = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.VERTICAL; setPadding(
-                dp(10),
-                0,
-                dp(8),
-                0
-            )
-            }
-            izq.addView(texto(f.etapa?.replaceFirstChar { it.uppercase() } ?: "Alimento",
-                14f,
-                true))
-            izq.addView(texto("Días ${f.dia_inicio}–${f.dia_fin}", 12f))
-            izq.addView(texto(f.tipo_alimento_nombre_snapshot ?: "Alimento", 12f))
-            fila.addView(izq, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-            val der = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.VERTICAL; gravity =
-                android.view.Gravity.END
-            }
-            der.addView(texto(f.consumo_total_kg?.let { "${formatoDecimal.format(it)} kg" } ?: "—",
-                14f,
-                true))
-            der.addView(texto(f.consumo_total_kg?.let { "${formatoEntero.format(ceil(it / 40.0))} bultos" }
-                ?: "—", 12f))
-            fila.addView(der)
-            lista.addView(fila)
-            animacionesGuia.mostrar(fila, "$clave:$i")
+            tarjeta.indicadorEtapa.setBackgroundColor(color)
+            tarjeta.nombreEtapa.text = f.etapa?.replaceFirstChar { it.uppercase() } ?: "Alimento"
+            tarjeta.diasEtapa.text = "Días ${f.dia_inicio}–${f.dia_fin}"
+            tarjeta.nombreAlimento.text = f.tipo_alimento_nombre_snapshot ?: "Alimento"
+            tarjeta.kilosEtapa.text =
+                f.consumo_total_kg?.let { "${formatoDecimal.format(it)} kg" } ?: "—"
+            tarjeta.bultosEtapa.text =
+                f.consumo_total_kg?.let { "${formatoEntero.format(ceil(it / 40.0))} bultos" } ?: "—"
+            lista.addView(tarjeta.root)
+            animacionesGuia.mostrar(tarjeta.root, "$clave:$i")
         }
     }
 
@@ -1458,7 +1526,6 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
     private fun mostrarProyeccionNoDisponible(mensaje: String) {
         binding.txtFechaEstimadaSalida.text = "—"
         binding.txtRangoFechasSalida.text = mensaje
-        binding.txtDiasRestantesSalida.text = "— días restantes"
         binding.txtMetodoProyeccion.text = ""
     }
 
@@ -1569,6 +1636,8 @@ class GuiaPesoFragment : BaseBottomNavFragment() {
         panel = null
         claveEtapasGuia = null
         animacionesGuia.reiniciar()
+        animacionesEntradaGuia.reiniciar()
+        pestanasAnimadasGuia.clear()
         _binding = null
         super.onDestroyView()
     }

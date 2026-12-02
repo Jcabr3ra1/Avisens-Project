@@ -14,6 +14,7 @@ import { GalponesModule } from '../src/modules/galpones/galpones.module';
 import { GranjasModule } from '../src/modules/granjas/granjas.module';
 import { PrismaModule } from '../src/prisma/prisma.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { JobsModule } from '../src/common/jobs/jobs.module';
 import { validateEnv } from '../src/config/env.validation';
 import { CatalogoSensoresModule } from '../src/modules/catalogo-sensores/catalogo-sensores.module';
 import { PERMISOS } from '../src/common/auth/permisos';
@@ -83,6 +84,7 @@ describe('Núcleo multi-tenant (e2e)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
         PrismaModule,
+        JobsModule,
         AuthModule,
         GranjasModule,
         GalponesModule,
@@ -865,6 +867,10 @@ describe('Núcleo multi-tenant (e2e)', () => {
   });
 
   describe('exclusividad de alertas automáticas por sensor', () => {
+    beforeEach(async () => {
+      await prisma.medicion.deleteMany({ where: { sensor_id: ids.sensor } });
+    });
+
     afterEach(async () => {
       const alertasDelSensor = await prisma.alerta.findMany({
         where: { sensor_id: ids.sensor },
@@ -877,6 +883,7 @@ describe('Núcleo multi-tenant (e2e)', () => {
         },
       });
       await prisma.alerta.deleteMany({ where: { sensor_id: ids.sensor } });
+      await prisma.medicion.deleteMany({ where: { sensor_id: ids.sensor } });
       await prisma.umbralAmbiental.deleteMany({
         where: {
           galpon_id: ids.galpones[0],
@@ -886,7 +893,7 @@ describe('Núcleo multi-tenant (e2e)', () => {
       });
     });
 
-    it('una alerta manual no absorbe una lectura automática fuera de rango', async () => {
+    it('dos lecturas seguidas fuera de rango generan una alerta automática separada de la manual', async () => {
       const manual = await request(servidor)
         .post('/v1/alertas')
         .set('Authorization', `Bearer ${tokenPropietario}`)
@@ -916,34 +923,92 @@ describe('Núcleo multi-tenant (e2e)', () => {
         },
       });
 
-      const medicion = await request(servidor)
+      const fechaPrimeraLectura = Date.now() - 30_000;
+      const primeraLectura = await request(servidor)
         .post('/v1/mediciones')
         .set('Authorization', `Bearer ${tokenPropietario}`)
-        .send({ sensor_id: ids.sensor, valor: 40 })
+        .send({
+          sensor_id: ids.sensor,
+          valor: 39,
+          fecha_hora: new Date(fechaPrimeraLectura).toISOString(),
+        })
         .expect(201);
-      const medicionCuerpo = JSON.parse(medicion.text) as {
+      const primeraLecturaCuerpo = JSON.parse(primeraLectura.text) as {
         advertencia_evaluacion?: string;
       };
-      expect(medicionCuerpo.advertencia_evaluacion).toBeUndefined();
+      expect(primeraLecturaCuerpo.advertencia_evaluacion).toBeUndefined();
+      await expect(
+        prisma.alerta.count({
+          where: { sensor_id: ids.sensor, origen: 'automatica' },
+        }),
+      ).resolves.toBe(0);
 
-      const manualTrasLectura = await request(servidor)
+      const segundaLectura = await request(servidor)
+        .post('/v1/mediciones')
+        .set('Authorization', `Bearer ${tokenPropietario}`)
+        .send({
+          sensor_id: ids.sensor,
+          valor: 40,
+          fecha_hora: new Date(fechaPrimeraLectura + 1000).toISOString(),
+        })
+        .expect(201);
+      const segundaLecturaCuerpo = JSON.parse(segundaLectura.text) as {
+        advertencia_evaluacion?: string;
+      };
+      expect(segundaLecturaCuerpo.advertencia_evaluacion).toBeUndefined();
+
+      const manualTrasLasLecturas = await request(servidor)
         .get(`/v1/alertas/${manualCuerpo.id}`)
         .set('Authorization', `Bearer ${tokenPropietario}`)
         .expect(200);
-      expect(JSON.parse(manualTrasLectura.text)).toMatchObject({
+      expect(JSON.parse(manualTrasLasLecturas.text)).toMatchObject({
         origen: 'manual',
         valor_detectado: null,
       });
 
-      const alertasDelSensor = await prisma.alerta.findMany({
-        where: { sensor_id: ids.sensor },
+      const automaticas = await prisma.alerta.findMany({
+        where: { sensor_id: ids.sensor, origen: 'automatica' },
       });
-      const automaticas = alertasDelSensor.filter(
-        (a) => a.origen === 'automatica',
-      );
       expect(automaticas).toHaveLength(1);
       expect(automaticas[0].valor_detectado).toBe(40);
       expect(automaticas[0].estado).toBe('abierta');
+    });
+
+    it('no crea alerta automática si una lectura en rango interrumpe la racha', async () => {
+      await prisma.umbralAmbiental.create({
+        data: {
+          galpon_id: ids.galpones[0],
+          variable: 'temperatura',
+          semana_vida: 0,
+          valor_minimo: 20,
+          valor_maximo: 25,
+          unidad: 'C',
+          criticidad: 'alta',
+        },
+      });
+
+      const fechaInicial = Date.now() - 30_000;
+      for (const [indice, valor] of [39, 22, 40].entries()) {
+        const respuesta = await request(servidor)
+          .post('/v1/mediciones')
+          .set('Authorization', `Bearer ${tokenPropietario}`)
+          .send({
+            sensor_id: ids.sensor,
+            valor,
+            fecha_hora: new Date(fechaInicial + indice * 1000).toISOString(),
+          })
+          .expect(201);
+        const cuerpo = JSON.parse(respuesta.text) as {
+          advertencia_evaluacion?: string;
+        };
+        expect(cuerpo.advertencia_evaluacion).toBeUndefined();
+      }
+
+      await expect(
+        prisma.alerta.count({
+          where: { sensor_id: ids.sensor, origen: 'automatica' },
+        }),
+      ).resolves.toBe(0);
     });
 
     it('una alerta manual y una automática conviven para el mismo sensor', async () => {
@@ -1093,10 +1158,10 @@ describe('Núcleo multi-tenant (e2e)', () => {
     };
 
     describe('por HTTP', () => {
-      it('POST /lotes permite crear un segundo lote activo en el mismo galpón sin desactivar el anterior', async () => {
+      it('POST /lotes rechaza (409) crear un segundo lote activo en el mismo galpón', async () => {
         const activo = await crearLoteDirecto('activo');
 
-        const respuesta = await request(servidor)
+        await request(servidor)
           .post('/v1/lotes')
           .set('Authorization', `Bearer ${tokenAdminLotes}`)
           .send({
@@ -1104,39 +1169,36 @@ describe('Núcleo multi-tenant (e2e)', () => {
             fecha_ingreso: '2026-02-01',
             cantidad_inicial: 200,
           })
-          .expect(201);
-        const creado = JSON.parse(respuesta.text) as { id: number; estado: string };
-        idsLotesCreados.push(creado.id);
+          .expect(409);
 
         const activosEnGalpon = await prisma.lote.count({
           where: { galpon_id: ids.galpones[0], estado: 'activo' },
         });
-        expect(activosEnGalpon).toBe(2);
+        expect(activosEnGalpon).toBe(1);
         const sigueActivo = await prisma.lote.findUnique({
           where: { id: activo.id },
         });
         expect(sigueActivo?.estado).toBe('activo');
-        expect(creado.estado).toBe('activo');
       });
 
-      it('PATCH /lotes/:id/activar permite activar otro lote en un galpón que ya tiene uno activo', async () => {
+      it('PATCH /lotes/:id/activar rechaza (409) activar otro lote en un galpón que ya tiene uno activo', async () => {
         const activo = await crearLoteDirecto('activo');
         const candidato = await crearLoteDirecto('inactivo');
 
         await request(servidor)
           .patch(`/v1/lotes/${candidato.id}/activar`)
           .set('Authorization', `Bearer ${tokenAdminLotes}`)
-          .expect(200);
+          .expect(409);
 
         const [activoTrasCambio, candidatoTrasCambio] = await Promise.all([
           prisma.lote.findUnique({ where: { id: activo.id } }),
           prisma.lote.findUnique({ where: { id: candidato.id } }),
         ]);
         expect(activoTrasCambio?.estado).toBe('activo');
-        expect(candidatoTrasCambio?.estado).toBe('activo');
+        expect(candidatoTrasCambio?.estado).toBe('inactivo');
       });
 
-      it('PATCH /lotes/:id con estado activo permite activar otro lote aunque el galpón ya tenga uno activo', async () => {
+      it('PATCH /lotes/:id con estado activo rechaza (409) activar otro lote aunque el galpón ya tenga uno activo', async () => {
         const activo = await crearLoteDirecto('activo');
         const candidato = await crearLoteDirecto('inactivo');
 
@@ -1144,14 +1206,14 @@ describe('Núcleo multi-tenant (e2e)', () => {
           .patch(`/v1/lotes/${candidato.id}`)
           .set('Authorization', `Bearer ${tokenAdminLotes}`)
           .send({ estado: 'activo' })
-          .expect(200);
+          .expect(409);
 
         const [activoTrasCambio, candidatoTrasCambio] = await Promise.all([
           prisma.lote.findUnique({ where: { id: activo.id } }),
           prisma.lote.findUnique({ where: { id: candidato.id } }),
         ]);
         expect(activoTrasCambio?.estado).toBe('activo');
-        expect(candidatoTrasCambio?.estado).toBe('activo');
+        expect(candidatoTrasCambio?.estado).toBe('inactivo');
       });
 
       it('activar el propio lote ya activo no se rechaza por encontrarse a sí mismo', async () => {

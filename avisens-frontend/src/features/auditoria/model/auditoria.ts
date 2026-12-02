@@ -9,7 +9,13 @@ export type RegistroAuditoria = {
   ip_origen: string | null
   user_agent: string | null
   fecha_hora: string
-  usuario: { nombre_completo: string; email: string | null } | null
+  usuario: {
+    nombre_completo: string
+    email: string | null
+    rol: { nombre: string }
+    organizacion: { id: number; nombre: string } | null
+  } | null
+  revisado: boolean | null
 }
 
 export type ListadoAuditoria = {
@@ -23,6 +29,8 @@ export type FiltrosAuditoria = {
   accion?: string
   entidad?: string
   usuario_id?: number
+  organizacion_id?: number
+  rol?: string
   desde?: string
   hasta?: string
 }
@@ -31,6 +39,13 @@ export type OpcionesAuditoria = {
   acciones: string[]
   entidades: string[]
   usuarios: Array<{ id: number; nombre_completo: string }>
+  organizaciones: Array<{ id: number; nombre: string }>
+  roles: string[]
+}
+
+export function etiquetaRevision({ accion, revisado }: Pick<RegistroAuditoria, 'accion' | 'revisado'>) {
+  if (accion !== 'acceso_denegado') return null
+  return revisado ? 'Revisado' : 'Pendiente de revisión'
 }
 
 export type PeriodoRapido = 'todo' | 'hoy' | '7d' | '30d'
@@ -51,6 +66,8 @@ export function contarFiltrosActivos(filtros: FiltrosAuditoria): number {
   if (filtros.accion) cuenta += 1
   if (filtros.entidad) cuenta += 1
   if (filtros.usuario_id !== undefined) cuenta += 1
+  if (filtros.organizacion_id !== undefined) cuenta += 1
+  if (filtros.rol) cuenta += 1
   if (filtros.desde || filtros.hasta) cuenta += 1
   return cuenta
 }

@@ -39,6 +39,8 @@ class BodegaFragment : BaseBottomNavFragment() {
     private val binding get() = _binding!!
 
     private var cargando = false
+    private var cargaBodega: kotlinx.coroutines.Job? = null
+    private var generacionCarga = 0L
     private var datosMostrados = false
     private var ultimosInsumos: List<InsumoResponse>? = null
 
@@ -88,6 +90,34 @@ class BodegaFragment : BaseBottomNavFragment() {
 
         configurarBottomNav(R.id.nav_bodega)
 
+        if (activity.obtenerRolActual() == UserRole.OPERARIO && activity.obtenerGranjaSeleccionadaId() == null) {
+            datosMostrados = false
+            ultimosInsumos = emptyList()
+            ultimaGranja = null
+            animacionesStock.values.forEach { it.cancel() }
+            animacionesStock.clear()
+            barrasStock.clear()
+            textosAutonomia.clear()
+            binding.btnNuevoInsumo.visibility = View.GONE
+            binding.progressInsumos.visibility = View.GONE
+            binding.txtSinInsumos.visibility = View.GONE
+            binding.txtCriticos.text = "● 0 críticos"
+            (binding.txtCriticos.parent as View).visibility = View.GONE
+            val contenedor = binding.contenedorInsumos
+            if (contenedor.findViewWithTag<View>("insumos:sinGranja") == null) {
+                contenedor.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bodega,
+                    "No hay granja seleccionada",
+                    "Selecciona una granja en Inicio. Si no tienes una asignada, contacta con el propietario."
+                ).apply { tag = "insumos:sinGranja" }
+                contenedor.addView(tarjeta)
+                entradaTarjetas.comenzar()
+                entradaTarjetas.mostrar(tarjeta, "insumos:sinGranja")
+            }
+            return
+        }
+
         binding.btnNuevoInsumo.visibility =
             if (activity.obtenerRolActual() == UserRole.PROPIETARIO) {
                 View.VISIBLE
@@ -98,8 +128,6 @@ class BodegaFragment : BaseBottomNavFragment() {
         binding.btnNuevoInsumo.setOnClickListener {
             activity.mostrarDialogNuevoInsumo()
         }
-
-        // onResume realiza la carga inicial y las recargas al volver de un diálogo.
     }
 
     override fun onResume() {
@@ -118,23 +146,29 @@ class BodegaFragment : BaseBottomNavFragment() {
         }
     }
 
-    fun actualizarSilenciosamente() {
+    fun actualizarSilenciosamente(forzar: Boolean = false) {
 
         if (_binding != null && isAdded) {
-            cargarDatosBodega(silenciosa = true)
+            cargarDatosBodega(silenciosa = true, forzar = forzar)
         }
     }
 
     private fun cargarDatosBodega(
-        silenciosa: Boolean = false
+        silenciosa: Boolean = false,
+        forzar: Boolean = false
     ) {
 
-        if (cargando || _binding == null) return
+        if (_binding == null || (cargando && !forzar)) return
+        val generacion = ++generacionCarga
+        cargaBodega?.cancel()
 
         val activity = requireActivity() as MainActivity
 
         binding.btnNuevoInsumo.visibility =
-            if (activity.obtenerRolActual() == UserRole.PROPIETARIO) {
+            if (activity.obtenerRolActual() == UserRole.PROPIETARIO && binding.contenedorInsumos.findViewWithTag<View>(
+                    "insumos:vacio"
+                ) == null
+            ) {
                 View.VISIBLE
             } else {
                 View.GONE
@@ -151,7 +185,7 @@ class BodegaFragment : BaseBottomNavFragment() {
         binding.txtSinInsumos.text =
             "No hay insumos registrados"
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        cargaBodega = viewLifecycleOwner.lifecycleScope.launch {
 
             val indicador = launch {
 
@@ -192,6 +226,7 @@ class BodegaFragment : BaseBottomNavFragment() {
                             RetrofitClient.apiCache
                         )
 
+                        if (generacion != generacionCarga || _binding == null) return@launch
                         mostrarInsumos(locales)
 
                         datosMostrados = true
@@ -212,6 +247,7 @@ class BodegaFragment : BaseBottomNavFragment() {
 
                 val insumos = remoto.await().getOrThrow()
 
+                if (generacion != generacionCarga || _binding == null) return@launch
                 mostrarInsumos(insumos)
 
                 datosMostrados = true
@@ -227,6 +263,7 @@ class BodegaFragment : BaseBottomNavFragment() {
             } catch (e: Exception) {
 
                 if (
+                    generacion == generacionCarga &&
                     !silenciosa &&
                     !datosMostrados &&
                     _binding != null &&
@@ -252,10 +289,10 @@ class BodegaFragment : BaseBottomNavFragment() {
 
                 indicador.cancel()
 
-                cargando = false
-
-                _binding?.progressInsumos?.visibility =
-                    View.GONE
+                if (generacion == generacionCarga) {
+                    cargando = false
+                    _binding?.progressInsumos?.visibility = View.GONE
+                }
             }
         }
     }
@@ -320,20 +357,47 @@ class BodegaFragment : BaseBottomNavFragment() {
 
         val activity = requireActivity() as MainActivity
 
+        if (activity.obtenerRolActual() == UserRole.OPERARIO && activity.obtenerGranjaSeleccionadaId() == null) {
+            datosMostrados = false
+            ultimosInsumos = emptyList()
+            ultimaGranja = null
+            animacionesStock.values.forEach { it.cancel() }
+            animacionesStock.clear()
+            barrasStock.clear()
+            textosAutonomia.clear()
+            binding.btnNuevoInsumo.visibility = View.GONE
+            binding.progressInsumos.visibility = View.GONE
+            binding.txtSinInsumos.visibility = View.GONE
+            binding.txtCriticos.text = "● 0 críticos"
+            (binding.txtCriticos.parent as View).visibility = View.GONE
+            val contenedor = binding.contenedorInsumos
+            if (contenedor.findViewWithTag<View>("insumos:sinGranja") == null) {
+                contenedor.removeAllViews()
+                val tarjeta = EstadoVacio.crear(
+                    contenedor, R.drawable.ic_nav_moderno_bodega,
+                    "No hay granja seleccionada",
+                    "Selecciona una granja en Inicio. Si no tienes una asignada, contacta con el propietario."
+                ).apply { tag = "insumos:sinGranja" }
+                contenedor.addView(tarjeta)
+                entradaTarjetas.comenzar()
+                entradaTarjetas.mostrar(tarjeta, "insumos:sinGranja")
+            }
+            return
+        }
+
         val granjaIdSeleccionada =
             activity.obtenerGranjaSeleccionadaId()
 
         if (
-            ultimosInsumos == insumos &&
+            datosMostrados && ultimosInsumos == insumos &&
             ultimaGranja == granjaIdSeleccionada
         ) {
 
-            binding.txtSinInsumos.visibility =
-                if (binding.contenedorInsumos.childCount == 0) {
-                    View.VISIBLE
-                } else {
-                    View.GONE
-                }
+            binding.txtSinInsumos.visibility = View.GONE
+            binding.btnNuevoInsumo.visibility = if (
+                activity.obtenerRolActual() == UserRole.PROPIETARIO &&
+                binding.contenedorInsumos.findViewWithTag<View>("insumos:vacio") == null
+            ) View.VISIBLE else View.GONE
 
             return
         }
@@ -374,13 +438,25 @@ class BodegaFragment : BaseBottomNavFragment() {
                     insumo.granja_id == granjaIdSeleccionada
         }
 
+        val puedeCrear =
+            activity.obtenerRolActual() == UserRole.PROPIETARIO && granjaIdSeleccionada != null
+        binding.btnNuevoInsumo.visibility =
+            if (activity.obtenerRolActual() == UserRole.PROPIETARIO && activos.isNotEmpty()) View.VISIBLE else View.GONE
         if (activos.isEmpty()) {
-
-            binding.txtSinInsumos.visibility =
-                View.VISIBLE
-
+            binding.txtSinInsumos.visibility = View.GONE
             binding.txtCriticos.text = "● 0 críticos"
-
+            (binding.txtCriticos.parent as View).visibility = View.GONE
+            val tarjeta = EstadoVacio.crear(
+                binding.contenedorInsumos,
+                R.drawable.ic_nav_bodega,
+                "Aún no hay insumos",
+                if (puedeCrear) "Registra tu primer insumo para comenzar a gestionar el inventario." else "Los insumos de tu granja aparecerán aquí.",
+                if (puedeCrear) "+ Nuevo insumo" else null,
+                if (puedeCrear) ({ activity.mostrarDialogNuevoInsumo() }) else null
+            )
+            tarjeta.tag = "insumos:vacio"
+            binding.contenedorInsumos.addView(tarjeta)
+            entradaTarjetas.mostrar(tarjeta, "insumos:vacio")
             return
         }
 
@@ -394,6 +470,7 @@ class BodegaFragment : BaseBottomNavFragment() {
             minimo > 0.0 && stock <= minimo
         }
 
+        (binding.txtCriticos.parent as View).visibility = View.VISIBLE
         binding.txtCriticos.text =
             "● $cantidadCriticos críticos"
 
@@ -1130,16 +1207,12 @@ class BodegaFragment : BaseBottomNavFragment() {
 
                     if (isAdded) {
 
-                        Toast.makeText(
-                            requireContext(),
-                            "Entrada registrada",
-                            Toast.LENGTH_SHORT
-                        ).show()
 
                         dialog.dismiss()
 
                         cargarDatosBodega(
-                            silenciosa = true
+                            silenciosa = true,
+                            forzar = true
                         )
                     }
 
@@ -1365,6 +1438,9 @@ class BodegaFragment : BaseBottomNavFragment() {
     }
 
     override fun onDestroyView() {
+        generacionCarga++
+        cargaBodega?.cancel()
+        cargaBodega = null
 
         animacionesStock.values.forEach {
             it.cancel()

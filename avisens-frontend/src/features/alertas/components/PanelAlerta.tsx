@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { getRol } from '@shared/api/tokens'
+import { ROL_OPERARIO } from '@shared/auth/permisos'
 import Modal from '@shared/ui/Modal/Modal'
 import { IcPaperclip, IcTrash } from '@shared/ui/icons/icons'
 import { validarArchivoFoto } from '@shared/utils/fotos'
@@ -15,17 +16,27 @@ import {
   type EvidenciaAlerta,
 } from '../api/evidencias-alerta'
 import { listarDestinatariosAlerta, type Alerta, type DestinatarioAlerta } from '../api/alertas'
-import { etiquetaCriticidad, etiquetaEstado } from '../model/alerta'
+import {
+  conUnidad,
+  desviacionAlerta,
+  etiquetaCriticidad,
+  etiquetaEstado,
+  etiquetaTipoAlerta,
+  MENSAJE_CIERRE_SIN_COMENTARIO,
+  requiereConfirmarLectura,
+  textoDesviacion,
+} from '../model/alerta'
 
 interface PanelAlertaProps {
   alerta: Alerta | null
   cerrando: boolean
+  onConfirmarLectura: (id: number) => void
   onCerrar: (id: number, accion: string) => Promise<Alerta | null>
   onEscalar: (id: number, usuarioId: number) => Promise<boolean>
   onSalir: () => void
 }
 
-function PanelAlerta({ alerta, cerrando, onCerrar, onEscalar, onSalir }: PanelAlertaProps) {
+function PanelAlerta({ alerta, cerrando, onConfirmarLectura, onCerrar, onEscalar, onSalir }: PanelAlertaProps) {
   const [accion, setAccion] = useState('')
   const [enlaceEvidencia, setEnlaceEvidencia] = useState('')
   const [fotoPendiente, setFotoPendiente] = useState<File | null>(null)
@@ -41,6 +52,7 @@ function PanelAlerta({ alerta, cerrando, onCerrar, onEscalar, onSalir }: PanelAl
 
   const rol = getRol()
   const puedeEscalar = rol === 'Administrador' || rol === 'Propietario'
+  const esOperario = rol === ROL_OPERARIO
 
   useEffect(() => {
     if (!fotoPendiente) {
@@ -181,6 +193,10 @@ function PanelAlerta({ alerta, cerrando, onCerrar, onEscalar, onSalir }: PanelAl
 
   async function guardarCierre(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!accion.trim()) {
+      toast.error(MENSAJE_CIERRE_SIN_COMENTARIO)
+      return
+    }
     const errorAccion = validarTextoSeguro(accion, 'La acción correctiva', {
       requerido: true,
       max: 500,
@@ -241,8 +257,12 @@ function PanelAlerta({ alerta, cerrando, onCerrar, onEscalar, onSalir }: PanelAl
         <span className={`ale-estado ale-estado--${alerta.estado}`}>{etiquetaEstado(alerta.estado)}</span>
       </div>
       <dl className="ale-panel-datos">
-        <div><dt>Lectura detectada</dt><dd>{alerta.valor_detectado ?? '—'}</dd></div>
-        <div><dt>Valor de referencia</dt><dd>{alerta.valor_umbral ?? '—'}</dd></div>
+        <div><dt>Variable</dt><dd>{etiquetaTipoAlerta(alerta.tipo)}</dd></div>
+        <div><dt>Galpón</dt><dd>{alerta.galpon.nombre}</dd></div>
+        {alerta.sensor && <div><dt>Zona</dt><dd>{alerta.sensor.zona?.nombre ?? 'Sin zona asignada'}</dd></div>}
+        <div><dt>Lectura detectada</dt><dd>{conUnidad(alerta.valor_detectado, alerta.tipo)}</dd></div>
+        <div><dt>Límite del rango</dt><dd>{conUnidad(alerta.valor_umbral, alerta.tipo)}</dd></div>
+        <div><dt>Desviación</dt><dd>{textoDesviacion(desviacionAlerta(alerta))}</dd></div>
         <div><dt>Sensor</dt><dd>{alerta.sensor?.codigo ?? 'Sin sensor'}</dd></div>
         <div><dt>Lote</dt><dd>{alerta.lote?.codigo ?? 'Sin lote activo'}</dd></div>
         <div><dt>Responsable</dt><dd>{alerta.responsable?.nombre_completo ?? 'Sin asignar'}</dd></div>
@@ -313,16 +333,31 @@ function PanelAlerta({ alerta, cerrando, onCerrar, onEscalar, onSalir }: PanelAl
         )}
       </section>
 
-      {alerta.estado !== 'cerrada' && (
+      {requiereConfirmarLectura(alerta.estado, esOperario) ? (
+        <div className="ale-confirmar-lectura" role="status">
+          <p>
+            <strong>Confirma que leíste esta alerta.</strong>{' '}
+            Después podrás registrar lo que hiciste para resolverla y cerrarla.
+          </p>
+          <button
+            type="button"
+            className="adm-btn adm-btn--primario"
+            onClick={() => onConfirmarLectura(alerta.id)}
+            disabled={cerrando}
+          >
+            {cerrando ? 'Confirmando…' : 'Confirmar lectura'}
+          </button>
+        </div>
+      ) : alerta.estado !== 'cerrada' && (
         <>
-          <form className="ale-form-cierre" onSubmit={(event) => void guardarCierre(event)}>
+          <form className="ale-form-cierre" noValidate onSubmit={(event) => void guardarCierre(event)}>
             <label>¿Qué hiciste para resolverla?
               <textarea
                 value={accion}
                 onChange={(event) => setAccion(event.target.value)}
                 placeholder="Ej.: ajusté la ventilación y confirmé una lectura estable."
                 maxLength={500}
-                required
+                aria-required="true"
                 rows={4}
               />
             </label>

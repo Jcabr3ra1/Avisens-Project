@@ -27,7 +27,9 @@ export interface CrearZonaPayload {
   color_visualizacion?: string
 }
 
-export type ActualizarZonaPayload = Partial<CrearZonaPayload> & { activa?: boolean }
+export type ActualizarZonaPayload = Partial<Pick<CrearZonaPayload, 'galpon_id' | 'nombre'>> & {
+  [Campo in Exclude<keyof CrearZonaPayload, 'galpon_id' | 'nombre'>]?: CrearZonaPayload[Campo] | null
+} & { activa?: boolean }
 
 export async function listarZonas(galponId?: number): Promise<ZonaGalpon[]> {
   return listarTodasLasPaginas<ZonaGalpon>('/zonas-galpon', { galpon_id: galponId })

@@ -1,17 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_dialog_gestion_operario"
+    android:background="@drawable/bg_dialog_white"
     android:orientation="vertical"
-    android:padding="20dp">
+    android:padding="18dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:fontFamily="sans-serif"
         android:text="Editar operario"
-        android:textColor="@color/adaptive_text_183c2e"
+        android:textColor="@color/text_primary"
         android:textSize="20sp"
         android:textStyle="bold" />
 
@@ -20,8 +21,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
+        android:fontFamily="sans-serif"
         android:textColor="@color/adaptive_text_2f8b5e"
-        android:textSize="16sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <TextView
@@ -29,7 +31,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="sans-serif"
         android:textColor="@color/adaptive_text_78847e"
         android:textSize="13sp" />
 
@@ -37,16 +39,16 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="sans-serif"
         android:text="Nombre completo"
         android:textColor="@color/adaptive_text_183c2e"
         android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="42dp"
         android:layout_marginTop="4dp"
-        android:background="@drawable/bg_input_verde"
+        android:background="@drawable/bg_input_event"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -58,12 +60,15 @@
             android:background="@android:color/transparent"
             android:cursorVisible="false"
             android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:importantForAutofill="no"
             android:inputType="textPersonName"
             android:paddingStart="12dp"
             android:paddingEnd="8dp"
             android:singleLine="true"
-            android:textColor="@color/adaptive_text_183c2e"
-            android:textSize="15sp" />
+            android:textColor="@color/adaptive_text_000000"
+            android:textColorHint="@color/adaptive_text_68736e"
+            android:textSize="13sp" />
 
         <ImageButton
             android:id="@+id/btnHabilitarNombreOperario"
@@ -81,16 +86,16 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="sans-serif"
         android:text="Teléfono"
         android:textColor="@color/adaptive_text_183c2e"
         android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="42dp"
         android:layout_marginTop="4dp"
-        android:background="@drawable/bg_input_verde"
+        android:background="@drawable/bg_input_event"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -102,12 +107,15 @@
             android:background="@android:color/transparent"
             android:cursorVisible="false"
             android:focusable="false"
+            android:fontFamily="sans-serif-medium"
+            android:importantForAutofill="no"
             android:inputType="phone"
             android:paddingStart="12dp"
             android:paddingEnd="8dp"
             android:singleLine="true"
-            android:textColor="@color/adaptive_text_183c2e"
-            android:textSize="15sp" />
+            android:textColor="@color/adaptive_text_000000"
+            android:textColorHint="@color/adaptive_text_68736e"
+            android:textSize="13sp" />
 
         <ImageButton
             android:id="@+id/btnHabilitarTelefonoOperario"
@@ -142,9 +150,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
+        android:fontFamily="sans-serif"
         android:text="Granjas asignadas"
-        android:textColor="@color/adaptive_text_1f5c42"
-        android:textSize="15sp"
+        android:textColor="@color/text_primary"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <ScrollView
@@ -165,16 +174,17 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
+        android:fontFamily="sans-serif"
         android:text="Asignar nueva granja"
-        android:textColor="@color/adaptive_text_1f5c42"
-        android:textSize="15sp"
+        android:textColor="@color/text_primary"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="42dp"
         android:layout_marginTop="7dp"
-        android:background="@drawable/bg_input_verde"
+        android:background="@drawable/bg_input_event"
         android:padding="0dp">
 
         <Spinner
@@ -182,6 +192,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@android:color/transparent"
+            android:dropDownWidth="match_parent"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:popupBackground="@drawable/bg_spinner_dropdown"
@@ -192,17 +203,24 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:gravity="end|center_vertical"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCancelarEditarOperario"
-            android:layout_width="100dp"
-            android:layout_height="40dp"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="0dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minWidth="0dp"
             android:minHeight="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="Cancelar"
             android:textAllCaps="false"
             android:textColor="@color/cancel_text"
@@ -215,21 +233,28 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnGuardarEditarOperario"
-            android:layout_width="100dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="0dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minWidth="0dp"
             android:minHeight="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="Guardar"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
+            android:textColor="@android:color/white"
             android:textSize="13sp"
             android:textStyle="bold"
-            app:backgroundTint="#2F8B5E"
+            app:backgroundTint="#2E8B57"
             app:cornerRadius="9dp"
-            app:rippleColor="#245F42" />
+            app:rippleColor="#245F42"
+            app:strokeWidth="0dp" />
     </LinearLayout>
 
 </LinearLayout>

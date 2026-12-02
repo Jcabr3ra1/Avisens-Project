@@ -19,9 +19,10 @@ describe('la criticidad de la alerta sale del umbral', () => {
   const prisma = {
     sensor: { findUnique: jest.fn() },
     umbralAmbiental: { findFirst: jest.fn() },
-    alerta: { findFirst: jest.fn(), create: jest.fn() },
+    alerta: { findFirst: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
     usuarioGalpon: { findMany: jest.fn() },
     notificacion: { createMany: jest.fn() },
+    medicion: { findMany: jest.fn() },
   };
   const notificaciones = { crear: jest.fn(), crearParaVarios: jest.fn() };
 
@@ -52,6 +53,8 @@ describe('la criticidad de la alerta sale del umbral', () => {
     prisma.alerta.findFirst.mockResolvedValue(null);
     prisma.alerta.create.mockResolvedValue({ id: 1, mensaje: 'x' });
     prisma.usuarioGalpon.findMany.mockResolvedValue([]);
+    // Dos lecturas seguidas fuera de rango: la actual y la anterior.
+    prisma.medicion.findMany.mockResolvedValue([{ valor }, { valor }]);
 
     await service.evaluarLectura(3, valor);
     return criticidadCreada();

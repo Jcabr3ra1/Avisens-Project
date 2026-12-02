@@ -8,6 +8,19 @@ async function errores(datos: Record<string, unknown>) {
 }
 
 describe('QueryAuditoriaDto', () => {
+  it('acepta un cliente y un nombre de rol juntos', async () => {
+    const dto = plainToInstance(QueryAuditoriaDto, { organizacion_id: '8', rol: 'Operario' });
+    expect(dto.organizacion_id).toBe(8);
+    await expect(validate(dto)).resolves.toEqual([]);
+  });
+
+  it.each([0, -1, '1.5', 'abc', 2147483648])('rechaza el identificador de cliente %s', async (organizacion_id) => {
+    await expect(errores({ organizacion_id })).resolves.toEqual(['organizacion_id']);
+  });
+
+  it.each([42, '', 'x'.repeat(101)])('rechaza un rol inválido', async (rol) => {
+    await expect(errores({ rol })).resolves.toEqual(['rol']);
+  });
   it('acepta un rango de fechas válido', async () => {
     await expect(
       errores({ desde: '2026-10-01', hasta: '2026-10-17' }),
