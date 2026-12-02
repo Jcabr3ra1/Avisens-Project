@@ -16,10 +16,9 @@ import { getRol } from "@shared/api";
 import { ROL_ADMIN } from "@shared/auth/permisos";
 import { listarAlertasDeGalpon, type Alerta } from "@features/alertas/api/alertas";
 import { etiquetaEstado } from "@features/alertas/model/alerta";
-import type { GalponConLotes } from "../../../hooks/useEstructuraGranjas";
+import type { GalponMonitoreoVista } from "@features/monitoreo/hooks/useMonitoreoAmbiental";
 import { cargarGalponDetallado } from "@features/dashboard/components/escena/modeloGalpon";
 import { cargarPiezasGranja, cargarGallina } from "@features/granjas/propietario/modeloGranja";
-import { esLecturaVigente } from "@features/monitoreo/hooks/useMonitoreoAmbiental";
 import { LUCES } from "@features/dashboard/components/escena/lucesPorFase";
 import { FONDOS_POR_FASE } from "@features/dashboard/components/escena/fondosPorFase";
 import { useFaseDelDia } from "@features/dashboard/hooks/useFaseDelDia";
@@ -49,7 +48,7 @@ const C = {
 type Vista = "superior" | "3d" | "libre";
 
 type Props = {
-  galpon: GalponConLotes;
+  galpon: GalponMonitoreoVista;
   onIrABitacora?: (loteId: number) => void;
   onGuardado?: () => void;
 };
@@ -903,43 +902,6 @@ function crearAlumbrado(env: THREE.Group) {
   };
 }
 
-// --- Modo prueba (solo desarrollo): lecturas inventadas para ver el mapa de calor ---
-const ESTADOS_PRUEBA = ["ok", "normal", "vigente", "en_rango", "activo", "online", "conectado", "alerta"];
-
-function estadoVigenteDePrueba(): SensorVista["estado"] {
-  const hallado = ESTADOS_PRUEBA.find((e) => esLecturaVigente(e as unknown as SensorVista["estado"]));
-  return (hallado ?? "ok") as unknown as SensorVista["estado"];
-}
-
-function simularPuntos(reales: PuntoTermico[], largo: number): PuntoTermico[] {
-  const estado = estadoVigenteDePrueba();
-  const base: PuntoTermico[] =
-    reales.length > 0
-      ? reales
-      : [0, 1, 2, 3].map((i) => ({
-          id: -(i + 1),
-          codigo: `SIM-${i + 1}`,
-          x: i % 2 === 0 ? -2.4 : 2.4,
-          z: ((i % 3) - 1) * (largo / 3),
-          altura: 1.4,
-          valor: null,
-          minUmbral: null,
-          maxUmbral: null,
-          estado,
-          sinCalibrar: false,
-          antiguedadSegundos: 0,
-        }));
-  const temps = [24.2, 27.1, 29.8, 32.4, 25.6, 30.9];
-  return base.map((p, i) => ({
-    ...p,
-    valor: temps[i % temps.length],
-    estado,
-    sinCalibrar: false,
-    antiguedadSegundos: 5,
-    minUmbral: p.minUmbral ?? 24,
-    maxUmbral: p.maxUmbral ?? 28,
-  }));
-}
 
 /** Mantiene un sensor dentro del galpón (coordenadas en metros, centradas en 0). */
 function limitar(valor: number, total: number) {
@@ -1011,7 +973,7 @@ export function MapaTermicoGalpon({
   const anchoInicial = galponVivo?.anchoMetros ?? ANCHO_BASE;
   const largoInicial = galponVivo?.largoMetros ?? LARGO_BASE;
 
-  const [vista, setVista] = useState<Vista>("3d");
+  const [, setVista] = useState<Vista>("3d");
   const [modoEdicion, setModoEdicion] = useState(false);
   const [zonas, setZonas] = useState<ZonaGalpon[]>([]);
   const [dimensiones, setDimensiones] = useState({
@@ -1079,12 +1041,7 @@ export function MapaTermicoGalpon({
     });
   }, [galponVivo, largoInicial, anchoInicial]);
 
-  // Solo desarrollo: lecturas simuladas para probar el mapa de calor sin sensores
-  const [simulando, setSimulando] = useState(false);
-  const puntosBase = useMemo<PuntoTermico[]>(
-    () => (simulando ? simularPuntos(puntosReales, largoInicial) : puntosReales),
-    [simulando, puntosReales, largoInicial],
-  );
+  const puntosBase = puntosReales;
 
   useEffect(() => {
     if (!modoEdicion) {
@@ -1613,25 +1570,6 @@ export function MapaTermicoGalpon({
       </header>
 
       <div className="mt-barra">
-        <div className="mt-grupo" role="group" aria-label="Vista de cámara">
-          <button
-            type="button"
-            className={`mt-btn ${vista === "superior" ? "is-activo" : ""}`}
-            aria-pressed={vista === "superior"}
-            onClick={() => ctxRef.current?.irAVista("superior")}
-          >
-            Vista superior
-          </button>
-          <button
-            type="button"
-            className={`mt-btn ${vista === "3d" ? "is-activo" : ""}`}
-            aria-pressed={vista === "3d"}
-            onClick={() => ctxRef.current?.irAVista("3d")}
-          >
-            Vista 3D
-          </button>
-        </div>
-
         <div className="mt-grupo" role="group" aria-label="Zoom">
           <button
             type="button"
@@ -1673,18 +1611,6 @@ export function MapaTermicoGalpon({
           </svg>
           Mapa de calor
         </button>
-
-        {import.meta.env.DEV && (
-          <button
-            type="button"
-            className={`mt-btn${simulando ? " is-activo" : ""}`}
-            aria-pressed={simulando}
-            title="Solo desarrollo: simula lecturas de temperatura"
-            onClick={() => setSimulando((v) => !v)}
-          >
-            Simular datos
-          </button>
-        )}
 
         {puedeEditar && (
           <div className="mt-grupo">
@@ -1766,11 +1692,11 @@ export function MapaTermicoGalpon({
                   ))}
                 </div>
               )}
-              {falla && galpon.loteEnCurso && onIrABitacora && (
+              {falla && galpon.loteActivo && onIrABitacora && (
                 <button
                   type="button"
                   className="mt-badge__accion"
-                  onClick={() => onIrABitacora(galpon.loteEnCurso!.id)}
+                  onClick={() => onIrABitacora(galpon.loteActivo!.id)}
                 >
                   Bitácora
                 </button>
