@@ -15,11 +15,13 @@ import AlertasTempranas from './components/AlertasTempranas'
 import LecturaDelDia from './components/LecturaDelDia'
 import MetaDelLote from './components/MetaDelLote'
 import ReglaCiclo from './components/ReglaCiclo'
+import SemaforoCrecimiento from './components/SemaforoCrecimiento'
 import ProyeccionFaena from './components/ProyeccionFaena'
 import ReportesCrecimiento from './components/ReportesCrecimiento'
 import ResumenAlimentacionLote from './components/ResumenAlimentacionLote'
 import ModalCompararLotes from './components/ModalCompararLotes'
 import { fraseDeCrecimiento, severidadPorDia } from './model/reglaCiclo'
+import { evaluarSemaforoDia } from './model/semaforoCrecimiento'
 import { formatearPeso } from './model/proyeccion'
 import { obtenerEtapaDelDia, obtenerFasesCiclo } from './model/etapasAlimentacion'
 import './GuiaCrecimientoPage.css'
@@ -155,6 +157,8 @@ function GuiaCrecimientoPage() {
     lote.fecha_ingreso,
   )
   const etapaDia = obtenerEtapaDelDia(diaSeleccionado, fases)
+  const alertasDelDiaSeleccionado = alertasDelCiclo.filter((alerta) => alerta.dia === diaSeleccionado)
+  const semaforoDia = evaluarSemaforoDia(curva, diaSeleccionado, alertasDelDiaSeleccionado)
   const totalMuertes = guia.mortalidad.reduce((total, m) => total + m.cantidad_aves, 0)
   const avesVivas = Math.max(0, lote.cantidad_inicial - totalMuertes)
   const mortalidadPct = lote.cantidad_inicial > 0 ? (totalMuertes / lote.cantidad_inicial) * 100 : 0
@@ -263,11 +267,14 @@ function GuiaCrecimientoPage() {
       </ul>
 
       <section className="gdc-ciclo" aria-labelledby="gdc-ciclo-titulo">
-        <div className="gdc-ciclo-cabecera">
-          <h2 id="gdc-ciclo-titulo">
-            Día {diaHoy} <span>de {diaFinal}</span>
-          </h2>
-          <p className="gdc-ciclo-frase" aria-live="polite">{fraseDeCrecimiento(curva)}</p>
+        <div className="gdc-ciclo-cabecera gdc-ciclo-cabecera--con-semaforo">
+          <div className="gdc-ciclo-cabecera-info">
+            <h2 id="gdc-ciclo-titulo">
+              Día {diaHoy} <span>de {diaFinal}</span>
+            </h2>
+            <p className="gdc-ciclo-frase" aria-live="polite">{fraseDeCrecimiento(curva)}</p>
+          </div>
+          <SemaforoCrecimiento semaforo={semaforoDia} />
         </div>
         <ReglaCiclo
           primerDia={primerDia}
@@ -286,8 +293,10 @@ function GuiaCrecimientoPage() {
           error={anomalias.error}
           cargando={anomalias.cargando}
           diaSeleccionado={diaSeleccionado}
+          diaActual={diaHoy}
+          curva={curva}
+          etapaDia={etapaDia}
           onReintentar={anomalias.recargar}
-          onSeleccionarDia={setDiaElegido}
         />
       </section>
 

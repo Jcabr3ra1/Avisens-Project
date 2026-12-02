@@ -1,11 +1,15 @@
 import { useEffect, useState, useMemo } from 'react'
+import { toast } from 'sonner'
 import Modal from '@shared/ui/Modal/Modal'
+import { descargarBlob, nombreConFecha } from '@shared/utils/descargas'
 import { mensajeDeError } from '@shared/utils/errores'
+import { TIPO_PDF } from '@shared/utils/pdf'
 import { listarLotes, type Lote } from '@features/lotes/api/lotes'
 import {
   compararLotes,
   type RespuestaComparacionLotes,
 } from '../api/guiaCrecimiento'
+import { crearPdfComparativaLotes } from '../model/reportes'
 import { gramosALibras } from '@features/lotes/model/pesoObjetivo'
 import './ModalCompararLotes.css'
 
@@ -83,8 +87,16 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
     }
   }, [lote1Id, lote2Id])
 
-  function imprimir() {
-    window.print()
+  function descargarPdfComparativa() {
+    if (!comparacion) return
+    const bytes = crearPdfComparativaLotes(comparacion)
+    const c1 = comparacion.lote_1.codigo.replace(/[^a-z0-9-]+/gi, '-')
+    const c2 = comparacion.lote_2.codigo.replace(/[^a-z0-9-]+/gi, '-')
+    descargarBlob(
+      new Blob([bytes as BlobPart], { type: TIPO_PDF }),
+      nombreConFecha(`comparativa-${c1}-vs-${c2}`, 'pdf'),
+    )
+    toast.success('Comparativa descargada en PDF')
   }
 
   const opcionesLote1 = useMemo(() => {
@@ -122,15 +134,15 @@ export default function ModalCompararLotes({ loteActualId, onCerrar }: Props) {
             <button
               type="button"
               className="modal-btn modal-btn--primary"
-              onClick={imprimir}
+              onClick={descargarPdfComparativa}
             >
-              Imprimir / Guardar PDF
+              Descargar PDF
             </button>
           )}
         </>
       }
     >
-      <div className="modal-comparar-container mcl-imprimible">
+      <div className="modal-comparar-container">
         <div className="mcl-selectores">
           <div className="mcl-campo">
             <label htmlFor="selector-lote-1">Lote Base (1)</label>

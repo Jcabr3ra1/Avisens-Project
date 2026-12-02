@@ -1,102 +1,102 @@
-import { useState } from 'react'
-import type { AnomaliasLote } from '@features/predicciones/api/predicciones'
+import type { AnomaliasLote, CurvaCrecimiento } from '@features/predicciones/api/predicciones'
 import { IcCheck } from '@shared/ui/icons/icons'
-import { etiquetaSeveridad, resumenDeAlertas } from '../model/confianza'
-
-const LIMITE_ALERTAS_INICIAL = 3
+import { etiquetaSeveridad } from '../model/confianza'
+import type { InfoEtapaDia } from '../model/etapasAlimentacion'
+import { formatearPeso } from '../model/proyeccion'
+import { lecturaDelDia } from '../model/reglaCiclo'
 
 type Props = {
   datos: AnomaliasLote | null
   error: string
   cargando: boolean
   diaSeleccionado: number
+  diaActual: number
+  curva: CurvaCrecimiento | null
+  etapaDia?: InfoEtapaDia | null
   onReintentar: () => void
-  onSeleccionarDia: (dia: number) => void
 }
 
-function AlertasTempranas({ datos, error, cargando, diaSeleccionado, onReintentar, onSeleccionarDia }: Props) {
-  const [desplegado, setDesplegado] = useState(false)
-  const [oculto, setOculto] = useState(false)
+function AlertasTempranas({
+  datos,
+  error,
+  cargando,
+  diaSeleccionado,
+  diaActual,
+  curva,
+  etapaDia,
+  onReintentar,
+}: Props) {
+  const lectura = lecturaDelDia(curva, diaSeleccionado)
+  const suficiente = (curva?.modelo.puntos_usados ?? 0) >= 3
+  const esHoy = diaSeleccionado === diaActual
+  const esFuturo = diaSeleccionado > diaActual
+  const referencia = curva?.referencias.genetica?.linea ?? null
 
-  if (cargando) {
-    return <p className="gdc-alertas-estado" role="status">Revisando pesos, consumo y mortalidad…</p>
-  }
-  if (error) {
-    return (
-      <div className="guia-error" role="alert">
-        <span>{error}</span>
-        <button type="button" onClick={onReintentar}>Reintentar</button>
-      </div>
-    )
-  }
-  if (!datos) return null
-
-  if (datos.anomalias.length === 0) {
-    return (
-      <p className="gdc-alertas-estado gdc-alertas-estado--limpio" role="status">
-        <IcCheck size={16} aria-hidden="true" />
-        {resumenDeAlertas(datos.resumen)}
-      </p>
-    )
-  }
-
-  const total = datos.anomalias.length
-  const hayMas = total > LIMITE_ALERTAS_INICIAL
-  // Si el usuario selecciona un día específico en la regla que está más allá del límite,
-  // mostramos todas para no ocultar la alerta activa.
-  const indiceActivo = datos.anomalias.findIndex((a) => a.dia === diaSeleccionado)
-  const debeMostrarTodas = desplegado || (indiceActivo >= LIMITE_ALERTAS_INICIAL)
-  const alertasVisibles = debeMostrarTodas ? datos.anomalias : datos.anomalias.slice(0, LIMITE_ALERTAS_INICIAL)
+  const alertasDelDia = datos?.anomalias.filter((a) => a.dia === diaSeleccionado) ?? []
 
   return (
-    <section className="gdc-alertas" aria-label="Alertas tempranas del lote">
-      <div className="gdc-alertas-cabecera">
-        <p className={`gdc-alertas-resumen gdc-alertas-resumen--${datos.resumen.severidad_maxima}`} role="status">
-          {resumenDeAlertas(datos.resumen)}
-        </p>
-        <button
-          type="button"
-          className="gdc-alertas-btn-accion"
-          onClick={() => setOculto((prev) => !prev)}
-          aria-expanded={!oculto}
-        >
-          {oculto ? 'Mostrar alertas' : 'Ocultar'}
-        </button>
+    <section className="gdc-alertas gdc-dia-panel" aria-label={`Información y alertas del día ${diaSeleccionado}`}>
+      <div className="gdc-dia-resumen">
+        <div className="gdc-dia-resumen-titulo">
+          <strong>Día {diaSeleccionado}</strong>
+          {esHoy && <span className="gdc-lectura-sello">Hoy</span>}
+          {esFuturo && <span className="gdc-lectura-sello gdc-lectura-sello--tenue">Estimado</span>}
+          {etapaDia && (
+            <span className="gdc-dia-etapa">
+              <span className={`regla-etapa-punto regla-etapa-punto--${etapaDia.etapa}`} aria-hidden="true" />
+              {etapaDia.nombreEtapa} · {etapaDia.alimento}
+            </span>
+          )}
+        </div>
+
+        {lectura && (
+          <div className="gdc-dia-metricas">
+            <span>
+              {lectura.real !== null
+                ? <>Pesaje real: <strong>{formatearPeso(lectura.real)}</strong></>
+                : suficiente
+                  ? <>Peso proyectado: <strong>{formatearPeso(lectura.proyectado)}</strong></>
+                  : <>Pesaje real: <strong>Sin registro</strong></>}
+            </span>
+            {lectura.estandar !== null && (
+              <span>
+                {referencia ? `Curva ${referencia}` : 'Curva estándar'}: <strong>{formatearPeso(lectura.estandar)}</strong>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      {!oculto && (
-        <>
+      {cargando && (
+        <p className="gdc-alertas-estado" role="status">Revisando alertas del día {diaSeleccionado}…</p>
+      )}
+
+      {!cargando && error && (
+        <div className="guia-error" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={onReintentar}>Reintentar</button>
+        </div>
+      )}
+
+      {!cargando && !error && datos && (
+        alertasDelDia.length === 0 ? (
+          <p className="gdc-alertas-estado gdc-alertas-estado--limpio" role="status">
+            <IcCheck size={16} aria-hidden="true" />
+            Sin alertas registradas en el día {diaSeleccionado}.
+          </p>
+        ) : (
           <ul className="gdc-alertas-lista">
-            {alertasVisibles.map((alerta) => (
+            {alertasDelDia.map((alerta) => (
               <li key={`${alerta.tipo}-${alerta.dia}`}>
-                <button
-                  type="button"
-                  className={`gdc-alerta gdc-alerta--${alerta.severidad}`}
-                  aria-pressed={alerta.dia === diaSeleccionado}
-                  onClick={() => onSeleccionarDia(alerta.dia)}
-                >
+                <div className={`gdc-alerta gdc-alerta--${alerta.severidad} gdc-alerta--fija`}>
                   <span className="gdc-alerta-etiqueta">{etiquetaSeveridad(alerta.severidad)}</span>
                   <span className="gdc-alerta-dia">Día {alerta.dia}</span>
                   <span className="gdc-alerta-mensaje">{alerta.mensaje}</span>
-                </button>
+                </div>
               </li>
             ))}
           </ul>
-          {hayMas && (
-            <div className="gdc-alertas-pie">
-              <button
-                type="button"
-                className="gdc-alertas-btn-accion"
-                onClick={() => setDesplegado((prev) => !prev)}
-                aria-expanded={debeMostrarTodas}
-              >
-                {debeMostrarTodas
-                  ? `Mostrar menos (primeras ${LIMITE_ALERTAS_INICIAL})`
-                  : `Ver todas las alertas (${total})`}
-              </button>
-            </div>
-          )}
-        </>
+        )
       )}
     </section>
   )

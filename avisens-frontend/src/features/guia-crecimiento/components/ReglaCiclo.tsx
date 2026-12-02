@@ -119,10 +119,7 @@ function ReglaCiclo({
           aria-hidden="true"
           style={{ '--alto-pollo': `${(escalaPollito * PX_POR_UNIDAD_POLLO).toFixed(1)}px` } as CSSProperties}
         >
-          <PolloMarcador3D
-            escala={escalaPollito}
-            mirada={Math.sign(diaSeleccionado - hoy) as -1 | 0 | 1}
-          />
+          <PolloMarcador3D escala={escalaPollito} />
           <span className="regla-hoy-texto">Hoy</span>
         </span>
 
