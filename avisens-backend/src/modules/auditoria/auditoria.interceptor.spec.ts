@@ -1,6 +1,11 @@
 import { usernameDePrueba } from '../../../test/soporte/username';
-import { of } from 'rxjs';
-import type { CallHandler, ExecutionContext } from '@nestjs/common';
+import { of, throwError } from 'rxjs';
+import {
+  ForbiddenException,
+  NotFoundException,
+  type CallHandler,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { AuditoriaInterceptor } from './auditoria.interceptor';
 import { AuditoriaService } from './auditoria.service';
 
@@ -11,7 +16,7 @@ type ReqMock = {
   body?: unknown;
   headers: Record<string, string | undefined>;
   ip?: string;
-  user?: { id: number };
+  user?: { id: number; rol?: string };
 };
 
 describe('AuditoriaInterceptor', () => {
@@ -21,6 +26,7 @@ describe('AuditoriaInterceptor', () => {
 
   const ctx = (req: ReqMock): ExecutionContext =>
     ({
+      getType: () => 'http',
       switchToHttp: () => ({ getRequest: () => req }),
     }) as unknown as ExecutionContext;
 
@@ -36,7 +42,57 @@ describe('AuditoriaInterceptor', () => {
   const arg = (): Record<string, unknown> =>
     (registrar.mock.calls[0] as [Record<string, unknown>])[0];
 
+  const fallar = (req: ReqMock, error: Error): Promise<void> =>
+    new Promise((resolve) => {
+      interceptor
+        .intercept(ctx(req), { handle: () => throwError(() => error) })
+        .subscribe({ error: () => resolve() });
+    });
+
   afterEach(() => jest.clearAllMocks());
+
+  describe('HU-40: accesos denegados', () => {
+    it('registra el 403 de una lectura con usuario, ruta y rol', async () => {
+      await fallar(
+        {
+          method: 'GET',
+          path: '/v1/lotes/7',
+          params: { id: '7' },
+          headers: { 'user-agent': 'navegador' },
+          ip: '10.0.0.1',
+          user: { id: 4, rol: 'Operario' },
+        },
+        new ForbiddenException('Sin acceso'),
+      );
+
+      expect(registrar).toHaveBeenCalledTimes(1);
+      expect(arg()).toMatchObject({
+        usuario_id: 4,
+        accion: 'acceso_denegado',
+        entidad_afectada: 'lotes',
+        registro_id: 7,
+        datos_despues: { metodo: 'GET', ruta: '/v1/lotes/7', rol: 'Operario' },
+        ip_origen: '10.0.0.1',
+      });
+    });
+
+    it('registra el 403 de una escritura y no la cuenta como creación', async () => {
+      await fallar(
+        { method: 'POST', path: '/v1/lotes', body: {}, headers: {}, user: { id: 4 } },
+        new ForbiddenException(),
+      );
+      expect(registrar).toHaveBeenCalledTimes(1);
+      expect(arg().accion).toBe('acceso_denegado');
+    });
+
+    it('no registra otros errores', async () => {
+      await fallar(
+        { method: 'GET', path: '/v1/lotes/7', headers: {}, user: { id: 4 } },
+        new NotFoundException(),
+      );
+      expect(registrar).not.toHaveBeenCalled();
+    });
+  });
 
   it('audita una escritura (POST) con accion crear, entidad y usuario del token', async () => {
     await run({

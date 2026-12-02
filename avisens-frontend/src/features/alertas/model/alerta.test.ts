@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { Alerta } from '../api/alertas'
 import {
+  conUnidad,
+  desviacionAlerta,
   esCriticidadAlta,
   etiquetaCriticidad,
+  etiquetaTipoAlerta,
   filtrarAlertas,
   normalizarCriticidad,
   obtenerResumenAlertas,
+  requiereConfirmarLectura,
+  textoDesviacion,
 } from './alerta'
 
 function alerta(criticidad: string, estado = 'abierta'): Alerta {
@@ -133,5 +138,51 @@ describe('filtrar por los niveles leves', () => {
 describe('etiquetaCriticidad con mayúsculas', () => {
   it('Media sigue siendo Atención', () => {
     expect(etiquetaCriticidad('Media')).toBe('Atención')
+  })
+})
+
+describe('detalle de la alerta (HU-22, escenario 1)', () => {
+  it('calcula la desviación respecto al límite que cruzó', () => {
+    expect(desviacionAlerta({ valor_detectado: 27, valor_umbral: 24 })).toBe(12.5)
+    expect(desviacionAlerta({ valor_detectado: 45, valor_umbral: 50 })).toBe(-10)
+  })
+
+  it('sin lectura o sin límite no inventa una desviación', () => {
+    expect(desviacionAlerta({ valor_detectado: null, valor_umbral: 24 })).toBeNull()
+    expect(desviacionAlerta({ valor_detectado: 27, valor_umbral: null })).toBeNull()
+    expect(desviacionAlerta({ valor_detectado: 27, valor_umbral: 0 })).toBeNull()
+  })
+
+  it('muestra la desviación con signo', () => {
+    expect(textoDesviacion(12.5)).toBe('+12,5 %')
+    expect(textoDesviacion(-10)).toBe('-10 %')
+    expect(textoDesviacion(null)).toBe('—')
+  })
+
+  it('nombra la variable de las alertas del motor de producción', () => {
+    expect(etiquetaTipoAlerta('mortalidad')).toBe('Mortalidad')
+    expect(etiquetaTipoAlerta('agua_baja')).toBe('Consumo de agua')
+    expect(etiquetaTipoAlerta('Temperatura')).toBe('Temperatura')
+  })
+
+  it('pone la unidad de cada variable', () => {
+    expect(conUnidad(26.4, 'Temperatura')).toBe('26,4 °C')
+    expect(conUnidad(74, 'Humedad')).toBe('74 %')
+    expect(conUnidad(60, 'agua_baja')).toBe('60 L')
+    expect(conUnidad(null, 'Temperatura')).toBe('—')
+  })
+})
+
+describe('confirmación de lectura (HU-22, escenario 2)', () => {
+  it('el operario confirma la lectura de una alerta por atender antes de cerrarla', () => {
+    expect(requiereConfirmarLectura('abierta', true)).toBe(true)
+  })
+
+  it('una alerta ya tomada no pide confirmar otra vez', () => {
+    expect(requiereConfirmarLectura('en_proceso', true)).toBe(false)
+  })
+
+  it('no aplica a los demás roles', () => {
+    expect(requiereConfirmarLectura('abierta', false)).toBe(false)
   })
 })

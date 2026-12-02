@@ -1,13 +1,15 @@
 import {
   CallHandler,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { Observable } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
 import { AuditoriaService } from './auditoria.service';
+import { registrarAccesoDenegado } from './acceso-denegado';
 
 const ACCION_POR_METODO: Record<string, string> = {
   POST: 'crear',
@@ -53,11 +55,22 @@ export class AuditoriaInterceptor implements NestInterceptor {
     // El servicio registra esta revisión dentro de su propia transacción.
     const revision = req.method === 'POST' && entidad === 'auditoria' &&
       segmentos.length === 3 && segmentos[2] === 'revisar';
+    // HU-40: los servicios también responden 403 (por ejemplo, un recurso de
+    // otra organización pedido por su id). Esos intentos, de lectura o de
+    // escritura, quedan en la auditoría igual que los que corta el guard.
+    const registrarDenegado = catchError((error: unknown) => {
+      if (error instanceof ForbiddenException) {
+        registrarAccesoDenegado(this.auditoria, context);
+      }
+      return throwError(() => error);
+    });
+
     if (!accionBase || entidad === 'ingest' || revision) {
-      return next.handle();
+      return next.handle().pipe(registrarDenegado);
     }
 
     return next.handle().pipe(
+      registrarDenegado,
       tap((respuesta: unknown) => {
         if (entidad === 'auth' && req.path.includes('/refresh')) return;
 

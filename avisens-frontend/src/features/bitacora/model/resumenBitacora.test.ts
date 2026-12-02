@@ -6,7 +6,9 @@ import {
   calcularSaludCicloLote,
   crearActividadReciente,
   crearFilasRegistro,
+  desviacionPeso,
   filtrarRegistrosPorLote,
+  recomendacionPeso,
 } from './resumenBitacora'
 
 const pesaje = (id: number, loteId: number, peso: number, fecha = '2026-09-01'): Pesaje => ({
@@ -90,13 +92,13 @@ describe('resumenBitacora', () => {
       [],
       [
         { ...mortalidad(3, 10, 2), foto_mime_type: 'image/jpeg' },
-        { ...mortalidad(4, 10, 1), foto_mime_type: null },
+        { ...mortalidad(4, 10, 1), foto_mime_type: null, usuario: { id: 7, nombre_completo: 'Operario Prueba' } },
       ],
       [],
     )
     expect(filasMortalidad).toEqual([
       { id: 3, fecha: '2026-09-01', principal: '2 aves', detalle: 'Sin causa registrada', tieneFoto: true },
-      { id: 4, fecha: '2026-09-01', principal: '1 aves', detalle: 'Sin causa registrada', tieneFoto: false },
+      { id: 4, fecha: '2026-09-01', principal: '1 aves', detalle: 'Sin causa registrada', tieneFoto: false, registradoPor: 'Operario Prueba' },
     ])
   })
 
@@ -125,5 +127,23 @@ describe('resumenBitacora', () => {
       'consumo-4',
       'peso-1',
     ])
+  })
+})
+
+describe('desviación del pesaje (HU-26)', () => {
+  it('calcula la desviación porcentual frente al objetivo', () => {
+    expect(desviacionPeso(1070, 1000)).toBe(7)
+    expect(desviacionPeso(900, 1000)).toBe(-10)
+    expect(desviacionPeso(900, null)).toBeNull()
+  })
+
+  it('marca en rojo y recomienda solo cuando pasa de ±7 %', () => {
+    expect(recomendacionPeso(7)).toBeUndefined()
+    expect(recomendacionPeso(-10)).toMatch(/debajo de la curva/)
+    expect(recomendacionPeso(8.5)).toMatch(/encima de la curva/)
+
+    const [fila] = crearFilasRegistro('peso', [{ ...pesaje(1, 10, 900), peso_objetivo_g: 1000 }], [], [])
+    expect(fila).toMatchObject({ fueraDeCurva: true, detalle: 'Objetivo 1,00 kg · -10 %' })
+    expect(fila.recomendacion).toMatch(/debajo de la curva/)
   })
 })

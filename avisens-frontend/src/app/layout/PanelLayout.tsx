@@ -9,6 +9,9 @@ import { puedeAcceder, rutaInicioPorRol } from './Sidebar/navConfig'
 import { matchesPath, navigationSpaces, spaceForPath, tituloDeRuta, visibleSections } from './Sidebar/navigation'
 import { getAccessToken, getRol, getUsuario } from '@shared/api'
 import { usePauseOnHidden } from '@shared/hooks/usePauseOnHidden'
+import { useCierrePorInactividad } from '@shared/hooks/useCierrePorInactividad'
+import { ROL_OPERARIO } from '@shared/auth/permisos'
+import { useAvisoAlertasNuevas } from '@features/alertas/hooks/useAvisoAlertasNuevas'
 import { IcChevronRight, IcSearch, IcSidebar } from '@shared/ui/icons/icons'
 import logoAvisens from '@shared/assets/logo-avisens.png'
 import { obtenerFotoPerfil } from '@features/perfil/api/perfil'
@@ -229,6 +232,9 @@ function PanelLayout() {
   const location = useLocation()
   const accesosRegistrados = useRef(new Set<string>())
   usePauseOnHidden()
+  useCierrePorInactividad(Boolean(getAccessToken()))
+  // HU-22: al operario le suena y se le muestra cada alerta nueva de sus galpones.
+  useAvisoAlertasNuevas(getRol() === ROL_OPERARIO && Boolean(getAccessToken()))
 
   useEffect(() => {
     window.localStorage.setItem('avisens.sidebarCollapsed', sidebarCollapsed ? '1' : '0')

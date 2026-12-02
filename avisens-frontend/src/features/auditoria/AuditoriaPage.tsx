@@ -44,6 +44,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
   consultar: 'Consulta', leer: 'Consulta', read: 'Consulta',
   acceso_denegado: 'Acceso denegado',
   revisar_seguridad: 'Revisión de seguridad',
+  // HU-40: intentos de abrir un módulo que el rol no permite (respuesta 403).
 }
 
 const ENTIDADES_ETIQUETA: Record<string, string> = {

@@ -16,7 +16,16 @@ export type ConsumoLote = {
   alerta_agua_baja: boolean
 }
 
-export type EventoSanitarioLote = { id: number; lote_id: number; fecha: string; cantidad_aves: number | null }
+export type EventoSanitarioLote = {
+  id: number
+  lote_id: number
+  fecha: string
+  cantidad_aves: number | null
+  // Seguimiento de un caso (HU-57): apunta al caso que sigue.
+  evento_padre_id?: number | null
+  // Un caso finalizado (HU-57, escenario 3) ya no deja aves en seguimiento.
+  estado?: string | null
+}
 
 export type EstadoSalud = 'sin_datos' | 'critico' | 'atencion' | 'seguimiento' | 'estable'
 
@@ -90,6 +99,21 @@ function restarDias(fechaIso: string, dias: number): string {
   return fecha.toISOString().slice(0, 10)
 }
 
+// Un caso y sus seguimientos son las mismas aves: de cada caso cuenta solo el
+// registro más reciente (el último seguimiento dice cuántas siguen afectadas).
+function avesEnSeguimiento(eventos: EventoSanitarioLote[]): number {
+  const ultimoPorCaso = new Map<number, EventoSanitarioLote>()
+  for (const evento of eventos) {
+    const caso = evento.evento_padre_id ?? evento.id
+    const actual = ultimoPorCaso.get(caso)
+    const masReciente = !actual
+      || dia(evento.fecha) > dia(actual.fecha)
+      || (dia(evento.fecha) === dia(actual.fecha) && evento.id > actual.id)
+    if (masReciente) ultimoPorCaso.set(caso, evento)
+  }
+  return [...ultimoPorCaso.values()].reduce((total, evento) => total + (evento.cantidad_aves ?? 0), 0)
+}
+
 // Misma regla que la app: manda la alerta activa más grave; sin alertas, un
 // evento sanitario de los últimos 7 días deja el lote en seguimiento.
 export function saludDelLote(params: {
@@ -104,7 +128,16 @@ export function saludDelLote(params: {
   const activas = alertas.filter((alerta) => alerta.galponId === galponId && alerta.estado !== 'cerrada')
   const eventosLote = eventos.filter((evento) => evento.lote_id === loteId)
   const desde = restarDias(hoy, DIAS_SEGUIMIENTO_SANITARIO)
-  const recientes = eventosLote.filter((evento) => dia(evento.fecha) >= desde && dia(evento.fecha) <= hoy)
+  // Los casos que el operario finalizó (y sus seguimientos) ya no cuentan:
+  // las aves se recuperaron o el caso se cerró.
+  const casosFinalizados = new Set(eventosLote
+    .filter((evento) => !evento.evento_padre_id && evento.estado === 'finalizado')
+    .map((evento) => evento.id))
+  const recientes = eventosLote.filter((evento) => (
+    dia(evento.fecha) >= desde
+    && dia(evento.fecha) <= hoy
+    && !casosFinalizados.has(evento.evento_padre_id ?? evento.id)
+  ))
   const critica = activas.some((alerta) => ['alta', 'critica'].includes(alerta.criticidad.toLowerCase()))
 
   let estado: EstadoSalud
@@ -118,6 +151,6 @@ export function saludDelLote(params: {
     estado,
     ...SALUD[estado],
     alertasActivas: activas.length,
-    avesEnSeguimiento: recientes.reduce((total, evento) => total + (evento.cantidad_aves ?? 0), 0),
+    avesEnSeguimiento: avesEnSeguimiento(recientes),
   }
 }

@@ -4,6 +4,7 @@ import { fechaDeHoy } from '@shared/utils/fechas'
 import type { Insumo } from '@features/inventario/api/insumos'
 import {
   AVES_MAXIMO,
+  ESTADOS_SEGUIMIENTO,
   PESO_MAXIMO_G,
   PESO_MINIMO_G,
   VIAS_APLICACION,
@@ -11,6 +12,7 @@ import {
   type FormularioRegistro as Datos,
   type TipoRegistro,
 } from '../model/bitacora'
+import SelectorCausaMortalidad from './SelectorCausaMortalidad'
 import SelectorFotoMortalidad from './SelectorFotoMortalidad'
 
 type Props = {
@@ -76,6 +78,7 @@ function FormularioRegistro({
 }: Props) {
   const fechaRef = useRef<HTMLInputElement>(null)
   const insumoSeleccionado = insumos.find((item) => String(item.id) === form.insumo_id)
+  const esSeguimiento = tipo === 'sanitario' && Boolean(form.evento_padre_id)
 
   useEffect(() => {
     fechaRef.current?.focus()
@@ -174,14 +177,10 @@ function FormularioRegistro({
                 required
               />
             </label>
-            <label className="modal-campo">
-              <span>Causa probable <em>(Opcional)</em></span>
-              <input
-                value={form.causa_presuntiva}
-                maxLength={200}
-                onChange={(evento) => onCambiar('causa_presuntiva', evento.target.value)}
-              />
-            </label>
+            <SelectorCausaMortalidad
+              valor={form.causa_presuntiva}
+              onCambiar={(causa) => onCambiar('causa_presuntiva', causa)}
+            />
             {onCambiarFotoMortalidad && (
               <SelectorFotoMortalidad
                 archivo={fotoMortalidad}
@@ -303,7 +302,9 @@ function FormularioRegistro({
             </div>
             <div className="modal-fila">
               <label className="modal-campo">
-                <span>Aves tratadas <em>(Opcional)</em></span>
+                {esSeguimiento
+                  ? <span>Aves afectadas</span>
+                  : <span>Aves tratadas <em>(Opcional)</em></span>}
                 <input
                   type="number"
                   min="1"
@@ -314,14 +315,32 @@ function FormularioRegistro({
                   onChange={(evento) => onCambiar('cantidad_aves', evento.target.value)}
                 />
               </label>
-              <label className="modal-campo">
-                <span>Diagnóstico <em>(Opcional)</em></span>
-                <input
-                  value={form.diagnostico}
-                  maxLength={200}
-                  onChange={(evento) => onCambiar('diagnostico', evento.target.value)}
-                />
-              </label>
+              {esSeguimiento ? (
+                <label className="modal-campo">
+                  <span>Estado de las aves</span>
+                  <select
+                    value={form.diagnostico}
+                    onChange={(evento) => onCambiar('diagnostico', evento.target.value)}
+                  >
+                    <option value="">Selecciona el estado</option>
+                    {ESTADOS_SEGUIMIENTO.map((estado) => (
+                      <option key={estado} value={estado}>{estado}</option>
+                    ))}
+                    {form.diagnostico && !(ESTADOS_SEGUIMIENTO as readonly string[]).includes(form.diagnostico) && (
+                      <option value={form.diagnostico}>{form.diagnostico}</option>
+                    )}
+                  </select>
+                </label>
+              ) : (
+                <label className="modal-campo">
+                  <span>Diagnóstico <em>(Opcional)</em></span>
+                  <input
+                    value={form.diagnostico}
+                    maxLength={200}
+                    onChange={(evento) => onCambiar('diagnostico', evento.target.value)}
+                  />
+                </label>
+              )}
             </div>
           </>
         )}
