@@ -21,7 +21,8 @@ data class AlertaResponse(
     val lote: LoteAlertaResponse?,
     val sensor: SensorAlertaResponse?,
     val responsable: UsuarioAlertaResponse?,
-    val escalado_a: UsuarioAlertaResponse?
+    val escalado_a: UsuarioAlertaResponse?,
+    val historialEscalamiento: EscalamientoHistorialItem? = null
 )
 
 data class GalponAlertaResponse(
@@ -53,4 +54,32 @@ data class UsuarioAlertaResponse(
     val id: Int,
     val nombre_completo: String,
     val email: String
+)
+
+
+data class EscalamientoHistorialResponse(
+    val data: List<EscalamientoHistorialItem>,
+    val config: EscalamientoConfigResponse? = null
+)
+
+data class EscalamientoConfigResponse(
+    val limite_critica_min: Int,
+    val limite_general_min: Int
+)
+
+data class EscalamientoHistorialItem(
+    val alerta_id: Int,
+    val tipo_escalamiento: String?,
+    val responsable_original: String?,
+    val escalado_a: UsuarioEscalamientoResponse?,
+    val fecha_escalamiento: String?,
+    val tiempo_escalamiento_min: Long?,
+    val tiempo_respuesta_min: Long?,
+    val resumen_previo: String?
+)
+
+data class UsuarioEscalamientoResponse(
+    val id: Int,
+    val nombre_completo: String?,
+    val email: String?
 )

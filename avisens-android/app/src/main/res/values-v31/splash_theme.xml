@@ -33,9 +33,6 @@
 
         <item name="android:windowLightStatusBar">true</item>
 
-        <item name="android:windowSplashScreenBackground">@color/adaptive_splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_modelo2_transparente</item>
-        <item name="android:windowSplashScreenAnimationDuration">0</item>
         <item name="android:windowLightNavigationBar">true</item>
 
     </style>

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_app">
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollContent"
         android:layout_width="0dp"
@@ -15,6 +15,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -23,7 +24,9 @@
             android:paddingTop="24dp"
             android:paddingEnd="20dp"
             android:paddingBottom="20dp">
+
             <!-- TÍTULO PRINCIPAL -->
+
             <TextView
                 android:id="@+id/tvTituloAlertas"
                 android:layout_width="wrap_content"
@@ -32,16 +35,9 @@
                 android:textColor="@color/text_primary"
                 android:textSize="28sp"
                 android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvResumenAlertas"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Cargando alertas..."
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+
             <!-- BARRA DE PESTAÑAS -->
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
@@ -49,7 +45,9 @@
                 android:background="@drawable/bg_tabs"
                 android:orientation="horizontal"
                 android:padding="6dp">
+
                 <!-- ACTIVAS -->
+
                 <LinearLayout
                     android:id="@+id/tabActivas"
                     android:layout_width="0dp"
@@ -58,6 +56,7 @@
                     android:background="@drawable/bg_tab_selected"
                     android:gravity="center"
                     android:orientation="horizontal">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -65,6 +64,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
+
                     <TextView
                         android:id="@+id/tvBadgeActivas"
                         android:layout_width="20dp"
@@ -76,8 +76,11 @@
                         android:textColor="@color/white"
                         android:textSize="12sp"
                         android:textStyle="bold" />
+
                 </LinearLayout>
+
                 <!-- ESCALADAS -->
+
                 <LinearLayout
                     android:id="@+id/tabEscaladas"
                     android:layout_width="0dp"
@@ -86,6 +89,7 @@
                     android:gravity="center"
                     android:orientation="horizontal"
                     android:visibility="gone">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -93,6 +97,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+
                     <TextView
                         android:id="@+id/tvBadgeEscaladas"
                         android:layout_width="20dp"
@@ -104,8 +109,11 @@
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
+
                 </LinearLayout>
+
                 <!-- HISTORIAL -->
+
                 <LinearLayout
                     android:id="@+id/tabHistorial"
                     android:layout_width="0dp"
@@ -113,6 +121,7 @@
                     android:layout_weight="1"
                     android:gravity="center"
                     android:orientation="horizontal">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -120,6 +129,7 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
+
                     <TextView
                         android:id="@+id/tvBadgeHistorial"
                         android:layout_width="20dp"
@@ -131,15 +141,20 @@
                         android:textColor="@color/white"
                         android:textSize="12sp"
                         android:textStyle="bold" />
+
                 </LinearLayout>
+
             </LinearLayout>
+
             <!-- INDICADORES DE ALERTAS -->
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:orientation="horizontal"
                 android:visibility="gone">
+
                 <TextView
                     android:id="@+id/tvCriticas"
                     android:layout_width="wrap_content"
@@ -152,6 +167,7 @@
                     android:textColor="@color/red_alert"
                     android:textSize="13sp"
                     android:textStyle="bold" />
+
                 <TextView
                     android:id="@+id/tvAdvertencias"
                     android:layout_width="wrap_content"
@@ -165,8 +181,11 @@
                     android:textColor="@color/orange_alert"
                     android:textSize="13sp"
                     android:textStyle="bold" />
+
             </LinearLayout>
+
             <!-- TÍTULO DE LA LISTA -->
+
             <TextView
                 android:id="@+id/tvTituloListaAlertas"
                 android:layout_width="wrap_content"
@@ -176,13 +195,18 @@
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
+
             <!-- CONTENEDOR DE ALERTAS -->
+
             <LinearLayout
                 android:id="@+id/containerAlertas"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:orientation="vertical" />
+
         </LinearLayout>
+
     </androidx.core.widget.NestedScrollView>
+
 </androidx.constraintlayout.widget.ConstraintLayout>
