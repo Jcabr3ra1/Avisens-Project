@@ -22,6 +22,10 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import android.widget.ProgressBar
 import com.google.android.material.button.MaterialButton
 import com.project.avisensandroid.R
 import com.project.avisensandroid.controller.RetrofitClient
@@ -56,6 +60,11 @@ class AlertasFragment : BaseBottomNavFragment() {
 
     private var pestanaActual = Pestana.ACTIVAS
     private var lotesActivos: List<LoteResponse> = emptyList()
+
+    private var limiteCriticaMin = 15
+    private var limiteGeneralMin = 30
+    private var limitesConfirmados = false
+    private val contadoresEscalamiento = mutableListOf<() -> Unit>()
 
     private var selectorAnimado: SelectorAnimado? = null
 
@@ -93,6 +102,15 @@ class AlertasFragment : BaseBottomNavFragment() {
             R.drawable.bg_bitacora_tab_selected
         )
         pintarTabs()
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    contadoresEscalamiento.forEach { it() }
+                    delay(1000L)
+                }
+            }
+        }
 
         // La carga se hace en onResume, también al regresar de Inicio.
     }
@@ -193,7 +211,31 @@ class AlertasFragment : BaseBottomNavFragment() {
                     emptyList()
                 }
             }
-            Triple(consultaAlertas.await(), consultaStock.await(), consultaLotes.await())
+            val lista = consultaAlertas.await()
+            val historial = if (lista.isNotEmpty()) {
+                try {
+                    val respuesta = api.historialEscalamientos()
+                    if (respuesta.isSuccessful) {
+                        val cuerpo = respuesta.body()
+                        cuerpo?.config?.let { config ->
+                            if (config.limite_critica_min > 0 && config.limite_general_min > 0) {
+                                limiteCriticaMin = config.limite_critica_min
+                                limiteGeneralMin = config.limite_general_min
+                                limitesConfirmados = true
+                            }
+                        }
+                        cuerpo?.data.orEmpty().associateBy { it.alerta_id }
+                    } else emptyMap()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+            } else emptyMap()
+            Triple(
+                lista.map { it.copy(historialEscalamiento = historial[it.id]) },
+                consultaStock.await(), consultaLotes.await()
+            )
         }
 
     private fun cargarAlertas(silenciosa: Boolean = false, forzar: Boolean = false) {
@@ -211,6 +253,7 @@ class AlertasFragment : BaseBottomNavFragment() {
             listaPintada = false
             entradaTarjetas.reiniciar()
             actualizarResumen()
+            contadoresEscalamiento.clear()
             binding.containerAlertas.removeAllViews()
         }
         cargaAlertas = viewLifecycleOwner.lifecycleScope.launch {
@@ -379,6 +422,7 @@ class AlertasFragment : BaseBottomNavFragment() {
     private fun mostrarLista() {
         if (_binding == null) return
         entradaTarjetas.comenzar()
+        contadoresEscalamiento.clear()
         binding.containerAlertas.removeAllViews()
         val filtradas = when (pestanaActual) {
             Pestana.ACTIVAS -> alertas.filter { !estaCerrada(it) }
@@ -491,68 +535,59 @@ class AlertasFragment : BaseBottomNavFragment() {
         tarjeta.addView(encabezado)
         agregarLote(tarjeta, alerta)
         tarjeta.addView(texto(etiquetaTipoAlerta(alerta.tipo), 16f, "#111111", true, 8))
-        alerta.fecha_creacion?.takeIf { it.isNotBlank() }?.let {
-            tarjeta.addView(
-                texto(
-                    "Generada: ${formatearFechaAlerta(it)}",
-                    12f,
-                    "#111111",
-                    false,
-                    5
-                )
-            )
-        }
-        val aceptacion = alerta.fecha_aceptacion
-        if (!aceptacion.isNullOrBlank()) {
-            tarjeta.addView(
-                texto(
-                    "Aceptada: ${formatearFechaAlerta(aceptacion)}",
-                    12f,
-                    "#111111",
-                    false,
-                    5
-                )
-            )
-            val minutos = calcularMinutosRespuesta(alerta.fecha_creacion, aceptacion)
-            if (minutos != null) tarjeta.addView(
-                texto(
-                    "Tiempo hasta aceptación: ${formatearDuracion(minutos)}",
-                    12f, "#111111", true, 5
-                )
-            )
-        } else {
-            tarjeta.addView(
-                texto(
-                    "Tiempo hasta aceptación: No disponible",
-                    12f,
-                    "#111111",
-                    false,
-                    5
-                )
-            )
-        }
-        // No se atribuye al responsable que aceptó el papel de operario original:
-        // ese dato y la fecha del escalamiento no existen en la respuesta del API.
-        tarjeta.addView(
-            texto(
-                "Estado actual: ${
-                    when (alerta.estado.lowercase(Locale.ROOT)) {
-                        "cerrada" -> "Cerrada"
-                        "en_proceso" -> "En proceso"
-                        else -> "Abierta"
-                    }
-                }", 12f, "#111111", true, 6
-            )
-        )
         alerta.mensaje?.takeIf { it.isNotBlank() }?.let {
-            tarjeta.addView(texto(it, 12f, "#111111", false, 7))
+            tarjeta.addView(texto(it, 12f, "#111111", false, 6))
         }
-        agregarTrazabilidad(tarjeta, alerta)
+        val historial = alerta.historialEscalamiento
+        agregarColumnas(
+            tarjeta, "Generada", fechaCompacta(alerta.fecha_creacion),
+            "Escalada", fechaCompacta(historial?.fecha_escalamiento)
+        )
+        val panel = panelIndicadores(tarjeta)
+        val tiempo =
+            historial?.tiempo_escalamiento_min?.let { formatearDuracion(it) } ?: "No disponible"
+        val respuesta = historial?.tiempo_respuesta_min?.let { formatearDuracion(it) }
+            ?: if (historial != null && alerta.fecha_aceptacion == null && alerta.fecha_cierre == null) "Pendiente" else "No disponible"
+        agregarColumnas(
+            panel, "Tiempo de escalamiento", tiempo, "Tiempo de respuesta", respuesta,
+            18f, "#24543D", if (respuesta == "Pendiente") "#A56B12" else "#24543D"
+        )
+        agregarSeparadorAccionCorrectiva(panel)
+        val tipo = when (historial?.tipo_escalamiento) {
+            "automatico" -> "Automático"
+            "manual" -> "Manual"
+            else -> "No disponible"
+        }
+        agregarColumnas(
+            panel,
+            "Tipo de escalamiento",
+            tipo,
+            "Hasta aceptación",
+            calcularMinutosRespuesta(
+                alerta.fecha_creacion,
+                alerta.fecha_aceptacion
+            )?.let { formatearDuracion(it) })
+        val original = historial?.responsable_original?.takeIf { it.isNotBlank() }
+        val actual = nombreResponsable(alerta)
+        val destino =
+            historial?.escalado_a?.nombre_completo?.takeIf { it.isNotBlank() } ?: nombreEscalado(
+                alerta
+            )
+        agregarColumnas(
+            tarjeta,
+            "Responsable original",
+            original ?: "No disponible",
+            "Escalada a",
+            destino ?: "No disponible"
+        )
+        if (actual != original && actual != "Sin asignar") {
+            agregarColumnas(tarjeta, "Responsable actual", actual)
+        }
         if (alerta.estado == "cerrada") {
             alerta.accion_correctiva?.takeIf { it.isNotBlank() }?.let {
-                agregarSeparadorAccionCorrectiva(tarjeta)
-                tarjeta.addView(texto("Acción correctiva", 12f, "#111111", true))
-                tarjeta.addView(texto(it, 12f, "#111111", false, 4))
+                val accion = panelIndicadores(tarjeta)
+                accion.addView(texto("Acción correctiva", 12f, "#111111", true))
+                accion.addView(texto(it, 12f, "#111111", false, 4))
             }
         }
         return tarjeta
@@ -623,7 +658,7 @@ class AlertasFragment : BaseBottomNavFragment() {
 
         fila.addView(
             texto(
-                "●  Sensores",
+                "●  ${categoriaAlerta(alerta)}",
                 12f,
                 "#111111",
                 true
@@ -636,47 +671,84 @@ class AlertasFragment : BaseBottomNavFragment() {
         card.addView(fila)
         agregarLote(card, alerta)
 
-        val titulo = alerta.sensor?.tipo?.takeIf { it.isNotBlank() }
-            ?.let { etiquetaTipoAlerta(it) }
-            ?: etiquetaTipoAlerta(alerta.tipo)
-        val valor = alerta.valor_detectado?.let { formatearValor(it) }
-        card.addView(
-            texto(
-                if (valor != null) "$titulo $valor" else titulo,
-                16f,
-                "#111111",
-                true,
-                7
-            )
-        )
-
-        alerta.fecha_creacion?.takeIf { it.isNotBlank() }?.let {
-            card.addView(texto("Generada: ${formatearFechaAlerta(it)}", 11f, "#111111", false, 5))
+        val titulo = etiquetaTipoAlerta(alerta.tipo)
+        card.addView(texto(titulo, 16f, "#111111", true, 7))
+        alerta.mensaje?.takeIf { it.isNotBlank() }?.let {
+            card.addView(texto(it, 12f, "#111111", false, 6))
         }
-
-        val umbral = alerta.valor_umbral?.let { formatearValor(it) }
-        val detalle = when {
-            alerta.mensaje?.isNotBlank() == true -> alerta.mensaje
-            umbral != null -> "Umbral: $umbral"
-            else -> "Sin detalle adicional"
-        }
-        card.addView(texto(detalle ?: "", 12f, "#111111", false, 6))
-        if (umbral != null && alerta.valor_detectado != null) {
-            card.addView(
-                texto(
-                    "Valor detectado: ${formatearValor(alerta.valor_detectado)} · Umbral: $umbral",
-                    11f, if (critica) "#E53935" else "#A56B12", true, 5
+        agregarColumnas(
+            card, "Generada", fechaCompacta(alerta.fecha_creacion),
+            "Cerrada", alerta.fecha_cierre?.takeIf { it.isNotBlank() }?.let { fechaCompacta(it) })
+        val valor = alerta.valor_detectado
+        val umbral = alerta.valor_umbral
+        val duracion = if (estaCerrada(alerta)) calcularMinutosRespuesta(
+            alerta.fecha_creacion,
+            alerta.fecha_cierre
+        ) else null
+        if (valor != null || umbral != null || duracion != null) {
+            val panel = panelIndicadores(card)
+            val unidad = when (alerta.sensor?.tipo?.lowercase(Locale.ROOT)) {
+                "temperatura" -> " °C"
+                "humedad" -> " %"
+                else -> ""
+            }
+            if (valor != null || umbral != null) {
+                agregarColumnas(
+                    panel,
+                    "Valor detectado",
+                    valor?.let { formatearValor(it) + unidad } ?: "No disponible",
+                    "Umbral",
+                    umbral?.let { formatearValor(it) + unidad },
+                    20f,
+                    "#C62828",
+                    "#24543D"
                 )
-            )
+            }
+            val desviacion =
+                if (valor != null && umbral != null && umbral != 0.0 && alerta.sensor_id != null && alerta.tipo != "sensor_sin_datos") {
+                    String.format(
+                        Locale("es", "CO"),
+                        "%+.1f %%",
+                        (valor - umbral) / kotlin.math.abs(umbral) * 100
+                    )
+                } else null
+            if (desviacion != null || duracion != null) {
+                if (valor != null || umbral != null) agregarSeparadorAccionCorrectiva(panel)
+                if (desviacion != null) {
+                    agregarColumnas(
+                        panel, "Desviación", desviacion, "Tiempo hasta cierre",
+                        duracion?.let { formatearDuracion(it) }, 16f, "#C62828", "#24543D"
+                    )
+                } else if (duracion != null) {
+                    agregarColumnas(
+                        panel,
+                        "Tiempo hasta cierre",
+                        formatearDuracion(duracion),
+                        tamano = 16f,
+                        color1 = "#24543D"
+                    )
+                }
+            }
         }
-
-        agregarTrazabilidad(card, alerta)
+        if (pestanaActual == Pestana.ACTIVAS &&
+            alerta.estado.equals("abierta", true) && alerta.escalado_a_id == null &&
+            alerta.fecha_aceptacion.isNullOrBlank()
+        ) {
+            agregarContadorEscalamiento(card, alerta)
+        }
+        agregarColumnas(
+            card,
+            "Responsable",
+            nombreResponsable(alerta),
+            "Escalada a",
+            nombreEscalado(alerta)
+        )
 
         if (alerta.estado.equals("cerrada", ignoreCase = true)) {
             alerta.accion_correctiva?.takeIf { it.isNotBlank() }?.let {
-                agregarSeparadorAccionCorrectiva(card)
-                card.addView(texto("Acción correctiva", 12f, "#111111", true))
-                card.addView(texto(it, 12f, "#111111", false, 4))
+                val accion = panelIndicadores(card)
+                accion.addView(texto("Acción correctiva", 12f, "#111111", true))
+                accion.addView(texto(it, 12f, "#111111", false, 4))
             }
         } else {
             val confirmada = alerta.estado.equals("en_proceso", ignoreCase = true)
@@ -742,6 +814,173 @@ class AlertasFragment : BaseBottomNavFragment() {
 
         return card
     }
+
+    private fun agregarContadorEscalamiento(card: LinearLayout, alerta: AlertaResponse) {
+        val creacion = try {
+            java.time.Instant.parse(alerta.fecha_creacion ?: return).toEpochMilli()
+        } catch (_: Exception) {
+            return
+        }
+        val criticidad = java.text.Normalizer.normalize(
+            alerta.criticidad.trim().lowercase(Locale.ROOT),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{M}+"), "")
+        val grave = criticidad in setOf("alta", "critica")
+        val panel = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) }
+        }
+        val iconoReloj = object : android.graphics.drawable.Drawable() {
+            private val pincel =
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeCap = android.graphics.Paint.Cap.ROUND
+                    strokeJoin = android.graphics.Paint.Join.ROUND
+                }
+
+            override fun draw(canvas: android.graphics.Canvas) {
+                val lado = minOf(bounds.width(), bounds.height()).toFloat()
+                val x = bounds.exactCenterX()
+                val y = bounds.exactCenterY()
+                pincel.strokeWidth = lado * 0.09f
+                canvas.drawCircle(x, y, lado * 0.39f, pincel)
+                canvas.drawLine(x, y, x, y - lado * 0.23f, pincel)
+                canvas.drawLine(x, y, x + lado * 0.17f, y + lado * 0.10f, pincel)
+            }
+
+            override fun setTint(tintColor: Int) {
+                pincel.color = tintColor
+                invalidateSelf()
+            }
+
+            override fun setAlpha(alpha: Int) {
+                pincel.alpha = alpha; invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+                pincel.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }.apply { setBounds(0, 0, dp(17), dp(17)) }
+        val encabezado = texto("Escalamiento automático", 12f, "#795019", true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setCompoundDrawablesRelative(iconoReloj, null, null, null)
+            compoundDrawablePadding = dp(6)
+        }
+        val reloj = texto("", 24f, "#795019", true, 3).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        val barra =
+            ProgressBar(requireContext(), null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                layoutParams = LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(6) }
+            }
+        val detalle = texto("", 11f, "#795019", false, 6)
+        panel.addView(encabezado)
+        panel.addView(reloj)
+        panel.addView(barra)
+        panel.addView(detalle)
+        card.addView(panel)
+        val actualizar: () -> Unit = {
+            val limite = (if (grave) limiteCriticaMin else limiteGeneralMin) * 60_000L
+            val transcurrido = (System.currentTimeMillis() - creacion).coerceAtLeast(0L)
+            val restante = (limite - transcurrido).coerceAtLeast(0L)
+            val segundos = (restante + 999L) / 1000L
+            val urgente = restante < 60_000L
+            val advertencia = restante < 300_000L
+            val color = when {
+                urgente -> colorTarjeta("#B3261E", "#FFB4AB")
+                advertencia -> colorTarjeta("#A65C10", "#F4D09A")
+                else -> colorTarjeta("#24543D", "#A6DBB5")
+            }
+            panel.background = roundedBackground(
+                when {
+                    urgente -> colorTarjeta("#FDE8E7", "#452B29")
+                    advertencia -> colorTarjeta("#FFF0D8", "#392F20")
+                    else -> colorTarjeta("#F0F5F1", "#293D31")
+                }, color, 12
+            )
+            encabezado.setTextColor(color)
+            iconoReloj.setTint(color)
+            reloj.setTextColor(color)
+            detalle.setTextColor(color)
+            reloj.text = String.format(Locale.ROOT, "%02d:%02d", segundos / 60, segundos % 60)
+            barra.progressTintList = android.content.res.ColorStateList.valueOf(color)
+            barra.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+                colorTarjeta("#DCE7DF", "#43584A")
+            )
+            barra.progress = (transcurrido.coerceAtMost(limite).toDouble() / limite * 1000).toInt()
+            detalle.text = when {
+                restante == 0L && limitesConfirmados -> "Pendiente de escalamiento por el servidor."
+                restante == 0L -> "Tiempo estimado agotado. Esperando confirmación del servidor."
+                limitesConfirmados -> "Tiempo restante para confirmar lectura."
+                else -> "Tiempo estimado para confirmar lectura."
+            }
+        }
+        contadoresEscalamiento.add(actualizar)
+        actualizar()
+    }
+
+    // Componentes compartidos por las tres pestañas; las columnas se apilan
+    // en pantallas estrechas o cuando el usuario aumenta el tamaño de fuente.
+    private fun agregarColumnas(
+        padre: LinearLayout, etiqueta1: String, valor1: String,
+        etiqueta2: String = "", valor2: String? = null,
+        tamano: Float = 13f, color1: String = "#111111", color2: String = "#111111"
+    ) {
+        val vertical =
+            resources.configuration.screenWidthDp < 340 || resources.configuration.fontScale > 1.2f
+        val fila = LinearLayout(requireContext()).apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            gravity = Gravity.TOP
+        }
+
+        fun columna(etiqueta: String, valor: String, color: String, segunda: Boolean) {
+            val bloque = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = if (vertical || valor2 == null) LinearLayout.LayoutParams(-1, -2)
+                else LinearLayout.LayoutParams(0, -2, 1f)
+                if (segunda) {
+                    if (vertical) setPadding(0, dp(8), 0, 0) else setPadding(dp(8), 0, 0, 0)
+                }
+            }
+            bloque.addView(texto(etiqueta, 11f, "#5D6862", false))
+            bloque.addView(texto(valor, tamano, color, true, 2).apply {
+                if (color == "#24543D") setTextColor(colorTarjeta(color, "#A6DBB5"))
+            })
+            fila.addView(bloque)
+        }
+        columna(etiqueta1, valor1, color1, false)
+        valor2?.let { columna(etiqueta2, it, color2, true) }
+        padre.addView(fila)
+    }
+
+    private fun panelIndicadores(padre: LinearLayout): LinearLayout =
+        LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBackground(
+                colorTarjeta("#F0F5F1", "#293D31"),
+                colorTarjeta("#DCE7DF", "#43584A"), 12
+            )
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) }
+            padre.addView(this)
+        }
+
+    private fun fechaCompacta(fecha: String?): String = fecha?.takeIf { it.isNotBlank() }
+        ?.let { formatearFechaAlerta(it) } ?: "No disponible"
+
+    private fun nombreResponsable(alerta: AlertaResponse): String =
+        alerta.responsable?.nombre_completo?.takeIf { it.isNotBlank() }
+            ?: alerta.responsable_id?.let { "Usuario #$it" } ?: "Sin asignar"
+
+    private fun nombreEscalado(alerta: AlertaResponse): String? =
+        alerta.escalado_a?.nombre_completo?.takeIf { it.isNotBlank() }
+            ?: alerta.escalado_a_id?.let { "Usuario #$it" }
 
     private fun agregarSeparadorAccionCorrectiva(card: LinearLayout) {
         card.addView(View(requireContext()).apply {
@@ -853,8 +1092,21 @@ class AlertasFragment : BaseBottomNavFragment() {
         }
     }
 
+    private fun categoriaAlerta(alerta: AlertaResponse): String {
+        val tipo = alerta.tipo.lowercase(Locale.ROOT)
+        return when {
+            tipo.contains("mortalidad") -> "Mortalidad"
+            tipo.contains("agua") || tipo.contains("consumo") -> "Consumo"
+            tipo.contains("peso") -> "Pesajes"
+            tipo.contains("vision") || tipo.contains("visión") -> "Visión artificial"
+            alerta.sensor_id != null || tipo == "sensor_sin_datos" -> "Sensores"
+            else -> "Alertas"
+        }
+    }
+
     private fun etiquetaTipoAlerta(tipo: String): String {
         return when (tipo.trim().lowercase(Locale.ROOT)) {
+            "sensor_sin_datos" -> "Sensor sin datos"
             "desvio_peso" -> "Desvío de peso"
             "temperatura_alta" -> "Temperatura alta"
             "temperatura_baja" -> "Temperatura baja"
@@ -868,23 +1120,34 @@ class AlertasFragment : BaseBottomNavFragment() {
         }
     }
 
+    private fun colorTarjeta(claro: String, oscuro: String): Int {
+        val modo =
+            resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return Color.parseColor(if (modo == android.content.res.Configuration.UI_MODE_NIGHT_YES) oscuro else claro)
+    }
+
     private fun crearBadgeEstadoAlerta(estado: String): TextView {
-        val cerrado = estado == "cerrada"
-        val fondo = if (cerrado) "#E2F2E8" else "#FDE8E7"
-        val color = if (cerrado) "#1F5C42" else "#C62828"
+        val normalizado = estado.trim().lowercase(Locale.ROOT)
+        val cerrado = normalizado == "cerrada"
+        val proceso = normalizado == "en_proceso"
+        val fondo = when {
+            cerrado -> colorTarjeta("#E2F2E8", "#294D38")
+            proceso -> colorTarjeta("#FFF0D8", "#554120")
+            else -> colorTarjeta("#FDE8E7", "#552620")
+        }
+        val color = when {
+            cerrado -> colorTarjeta("#1F5C42", "#A6DBB5")
+            proceso -> colorTarjeta("#795019", "#F4D09A")
+            else -> colorTarjeta("#C62828", "#FFB4AB")
+        }
         return TextView(requireContext()).apply {
-            text =
-                if (cerrado) "Cerrada" else if (estado == "en_proceso") "En proceso" else "Abierta"
-            setTextColor(ColoresAdaptativos.texto(requireContext(), color))
+            text = if (cerrado) "Cerrada" else if (proceso) "En proceso" else "Abierta"
+            setTextColor(color)
             textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = roundedBackground(
-                ColoresAdaptativos.superficie(requireContext(), fondo),
-                Color.TRANSPARENT,
-                20
-            )
+            background = roundedBackground(fondo, Color.TRANSPARENT, 20)
         }
     }
 
@@ -1172,6 +1435,7 @@ class AlertasFragment : BaseBottomNavFragment() {
         (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroyView() {
+        contadoresEscalamiento.clear()
         selectorAnimado = null
         super.onDestroyView()
         _binding = null

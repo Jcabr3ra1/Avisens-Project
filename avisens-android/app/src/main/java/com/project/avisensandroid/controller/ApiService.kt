@@ -205,10 +205,16 @@ interface ApiService {
     suspend fun solicitudesOperario(@Path("id") id: Int): Response<List<JsonObject>>
 
     @PATCH("v1/recuperaciones-password/{id}/aprobar")
-    suspend fun aprobarRecuperacion(@Path("id") id: Int, @Body datos: JsonObject): Response<JsonObject>
+    suspend fun aprobarRecuperacion(
+        @Path("id") id: Int,
+        @Body datos: JsonObject
+    ): Response<JsonObject>
 
     @PATCH("v1/recuperaciones-password/{id}/rechazar")
-    suspend fun rechazarRecuperacion(@Path("id") id: Int, @Body datos: JsonObject): Response<JsonObject>
+    suspend fun rechazarRecuperacion(
+        @Path("id") id: Int,
+        @Body datos: JsonObject
+    ): Response<JsonObject>
 
     @POST("v1/usuarios")
     suspend fun crearUsuario(
@@ -414,6 +420,9 @@ interface ApiService {
     // ALERTAS
     // =========================================================
 
+    @GET("v1/alertas/escalamientos/historial")
+    suspend fun historialEscalamientos(): Response<com.project.avisensandroid.model.EscalamientoHistorialResponse>
+
     @GET("v1/alertas/{id}")
     suspend fun consultarAlertaNotificacion(
         @Path("id") id: Int
@@ -550,7 +559,10 @@ interface ApiService {
     suspend fun listarSeguimientosSanitarios(@Path("id") id: Int): Response<List<EventoSanitarioResponse>>
 
     @PATCH("v1/eventos-sanitarios/{id}/finalizar")
-    suspend fun finalizarCasoSanitario(@Path("id") id: Int, @Body datos: JsonObject): Response<EventoSanitarioResponse>
+    suspend fun finalizarCasoSanitario(
+        @Path("id") id: Int,
+        @Body datos: JsonObject
+    ): Response<EventoSanitarioResponse>
 
     @GET("v1/eventos-sanitarios/{id}")
     suspend fun obtenerEventoSanitario(
