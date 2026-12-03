@@ -14,6 +14,13 @@ import {
 } from "@features/monitoreo/utils/texturaTermica";
 import { getRol } from "@shared/api";
 import { ROL_ADMIN } from "@shared/auth/permisos";
+import { actualizarGalpon } from "@features/galpones/api/galpones";
+import { actualizarSensor } from "@features/sensores/api/sensores";
+import {
+  calcularCambiosCalibracion,
+  deBdAMapa,
+  mensajeDeRechazo,
+} from "@features/monitoreo/utils/calibracionMapa";
 import { listarAlertasDeGalpon, type Alerta } from "@features/alertas/api/alertas";
 import { etiquetaEstado } from "@features/alertas/model/alerta";
 import type { GalponMonitoreoVista } from "@features/monitoreo/hooks/useMonitoreoAmbiental";
@@ -915,7 +922,7 @@ export function MapaTermicoGalpon({
   onGuardado,
 }: Props) {
   const puedeEditar = getRol() === ROL_ADMIN;
-  const { galpones: galponesMonitoreo } = useMonitoreoAmbiental();
+  const { galpones: galponesMonitoreo, recargar } = useMonitoreoAmbiental();
   const [alertas, setAlertas] = useState<Alerta[]>([]);
   const [alertaExpandidaSensorId, setAlertaExpandidaSensorId] = useState<number | null>(null);
 
@@ -927,12 +934,18 @@ export function MapaTermicoGalpon({
   useEffect(() => {
     let cancelado = false;
 
+    let consultaEnCurso = false;
     const consultarAlertas = async () => {
+      // parche 21: no se lanza otra consulta si la anterior no terminó o la pestaña está oculta.
+      if (consultaEnCurso || document.hidden) return;
+      consultaEnCurso = true;
       try {
         const resultado = await listarAlertasDeGalpon(galpon.id);
         if (!cancelado) setAlertas(resultado);
       } catch {
         // Conservamos la última consulta válida si falla la conexión.
+      } finally {
+        consultaEnCurso = false;
       }
     };
 
@@ -975,6 +988,7 @@ export function MapaTermicoGalpon({
 
   const [, setVista] = useState<Vista>("3d");
   const [modoEdicion, setModoEdicion] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   const [zonas, setZonas] = useState<ZonaGalpon[]>([]);
   const [dimensiones, setDimensiones] = useState({
     ancho: anchoInicial,
@@ -1028,8 +1042,8 @@ export function MapaTermicoGalpon({
       return {
         id: s.id,
         codigo: s.codigo,
-        x: limitar(s.x ?? col, anchoInicial),
-        z: limitar(s.y ?? fila, largoInicial),
+        x: limitar(deBdAMapa(s.x, anchoInicial) ?? col, anchoInicial),
+        z: limitar(deBdAMapa(s.y, largoInicial) ?? fila, largoInicial),
         altura: s.alturaMetros ?? 1.4,
         valor: s.valor,
         minUmbral: s.minUmbral,
@@ -1156,9 +1170,20 @@ export function MapaTermicoGalpon({
         techoMats.push(mt);
       });
 
+      // parche 22: se escala un grupo envolvente (escalar `todo` movería el modelo, porque su
+      // centrado va en position) con el tamaño actual, y el contexto pasa a apuntar a él: antes
+      // seguía apuntando al galpón procedural ya quitado y por eso solo cambiaba el piso.
+      const escalable = new THREE.Group();
+      escalable.add(todo);
+      escalable.scale.set(
+        dimensionesRef.current.ancho / ANCHO_BASE,
+        1,
+        dimensionesRef.current.largo / LARGO_BASE,
+      );
       scene.remove(shed);
-      scene.add(todo);
-      shed = todo;
+      scene.add(escalable);
+      shed = escalable;
+      if (ctxRef.current) ctxRef.current.shed = escalable;
       roof = techo;
       roofMats = techoMats;
       entorno.position.y = 0.25; // el suelo queda al pie de la losa del .glb
@@ -1529,10 +1554,72 @@ export function MapaTermicoGalpon({
   const sensorSeleccionado =
     puntosEditados.find((p) => p.id === sensorSeleccionadoId) ?? null;
 
-  function handleAplicarLocal() {
-    setModoEdicion(false);
-    onGuardado?.();
-    toast.success("Vista y calibración térmica aplicadas en el plano 3D.");
+  async function handleGuardarCalibracion() {
+    if (!puedeEditar || guardando) return;
+    const guardados = new Map(
+      (galponVivo?.sensores ?? []).map((s) => [
+        s.id,
+        { x: s.x, y: s.y, altura: s.alturaMetros ?? null },
+      ]),
+    );
+    const cambios = calcularCambiosCalibracion({
+      dimensiones,
+      dimensionesGuardadas: {
+        ancho: galponVivo?.anchoMetros ?? null,
+        largo: galponVivo?.largoMetros ?? null,
+      },
+      puntos: puntosEditados,
+      guardados,
+    });
+    if (!cambios.galpon && cambios.sensores.length === 0) {
+      setModoEdicion(false);
+      toast.success("No hay cambios que guardar.");
+      return;
+    }
+
+    setGuardando(true);
+    try {
+      if (cambios.galpon) {
+        try {
+          await actualizarGalpon(galpon.id, cambios.galpon);
+        } catch (err) {
+          const motivo = mensajeDeRechazo(err);
+          toast.error(
+            `No se pudo guardar el tamaño del galpón${motivo ? `: ${motivo}` : ""}. No se guardó nada.`,
+          );
+          return;
+        }
+      }
+
+      const resultados = await Promise.allSettled(
+        cambios.sensores.map((c) => actualizarSensor(c.id, c.payload)),
+      );
+      const rechazados = resultados.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected",
+      );
+      // Recargar siempre: lo que sí se guardó pasa a ser la referencia, y al reintentar
+      // solo se vuelven a enviar los sensores que fallaron.
+      // parche 21: no se espera la recarga más de 4 s; si el backend va lento, el guardado
+      // (que ya terminó) no debe quedar colgado. La recarga sigue en segundo plano.
+      await Promise.race([
+        recargar().catch(() => undefined),
+        new Promise<void>((resolver) => window.setTimeout(resolver, 4000)),
+      ]);
+
+      if (rechazados.length > 0) {
+        const motivo = mensajeDeRechazo(rechazados[0].reason);
+        toast.error(
+          `No se pudieron guardar ${rechazados.length} de ${cambios.sensores.length} sensores${motivo ? `: ${motivo}` : ""}. Corrige y vuelve a guardar.`,
+        );
+        return;
+      }
+
+      setModoEdicion(false);
+      onGuardado?.();
+      toast.success("Calibración guardada.");
+    } finally {
+      setGuardando(false);
+    }
   }
 
   function handleCancelarEdicion() {
@@ -1627,9 +1714,10 @@ export function MapaTermicoGalpon({
                 <button
                   type="button"
                   className="mt-btn mt-btn--edicion is-activo"
-                  onClick={handleAplicarLocal}
+                  onClick={() => void handleGuardarCalibracion()}
+                  disabled={guardando}
                 >
-                  Aplicar vista
+                  {guardando ? "Guardando…" : "Guardar cambios"}
                 </button>
                 <button
                   type="button"
