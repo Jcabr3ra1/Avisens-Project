@@ -1,11 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ScrollView
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version='1.0' encoding='utf-8'?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/adaptive_surface_eaf4ef"
     android:fillViewport="true">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -22,6 +22,7 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
+
             <ImageButton
                 android:id="@+id/btnCerrarConfiguracion"
                 android:layout_width="40dp"
@@ -31,6 +32,7 @@
                 android:padding="7dp"
                 android:src="@drawable/ic_close"
                 app:tint="@color/adaptive_text_66736d" />
+
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -80,10 +82,12 @@
             android:paddingTop="12dp"
             android:paddingEnd="14dp"
             android:paddingBottom="12dp">
+
             <FrameLayout
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_icon_config_circle">
+
                 <ImageView
                     android:layout_width="25dp"
                     android:layout_height="25dp"
@@ -92,12 +96,14 @@
                     android:src="@drawable/ic_person_outline"
                     app:tint="@color/adaptive_text_188b60" />
             </FrameLayout>
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -105,6 +111,7 @@
                     android:textColor="@color/adaptive_text_26332e"
                     android:textSize="15sp"
                     android:textStyle="bold" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -114,6 +121,7 @@
                     android:textColor="@color/adaptive_text_89948f"
                     android:textSize="12sp" />
             </LinearLayout>
+
             <TextView
                 android:layout_width="24dp"
                 android:layout_height="wrap_content"
@@ -152,10 +160,12 @@
             android:paddingTop="12dp"
             android:paddingEnd="14dp"
             android:paddingBottom="12dp">
+
             <FrameLayout
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_icon_config_circle">
+
                 <ImageView
                     android:layout_width="25dp"
                     android:layout_height="25dp"
@@ -164,12 +174,14 @@
                     android:src="@drawable/ic_notifications"
                     app:tint="@color/adaptive_text_188b60" />
             </FrameLayout>
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -177,6 +189,7 @@
                     android:textColor="@color/adaptive_text_26332e"
                     android:textSize="15sp"
                     android:textStyle="bold" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -186,6 +199,7 @@
                     android:textColor="@color/adaptive_text_89948f"
                     android:textSize="12sp" />
             </LinearLayout>
+
             <TextView
                 android:layout_width="24dp"
                 android:layout_height="wrap_content"
@@ -195,6 +209,7 @@
                 android:textSize="25sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
         <LinearLayout
             android:id="@+id/btnConfiguracionApariencia"
             android:layout_width="match_parent"
@@ -210,10 +225,12 @@
             android:paddingTop="12dp"
             android:paddingEnd="14dp"
             android:paddingBottom="12dp">
+
             <FrameLayout
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/bg_icon_config_circle">
+
                 <ImageView
                     android:layout_width="25dp"
                     android:layout_height="25dp"
@@ -222,12 +239,14 @@
                     android:src="@drawable/ic_apariencia"
                     app:tint="@color/adaptive_text_188b60" />
             </FrameLayout>
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -235,6 +254,7 @@
                     android:textColor="@color/adaptive_text_26332e"
                     android:textSize="15sp"
                     android:textStyle="bold" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -244,6 +264,7 @@
                     android:textColor="@color/adaptive_text_89948f"
                     android:textSize="12sp" />
             </LinearLayout>
+
             <TextView
                 android:layout_width="24dp"
                 android:layout_height="wrap_content"
@@ -282,6 +303,7 @@
             android:textColor="@color/adaptive_text_188b60"
             android:textSize="14sp"
             android:textStyle="bold" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -291,71 +313,5 @@
             android:text="Gestión inteligente para tu producción avícola"
             android:textColor="@color/adaptive_text_a0aaa5"
             android:textSize="11sp" />
-        <LinearLayout
-            android:id="@+id/btnConfiguracionSeguridad"
-            android:layout_width="match_parent"
-            android:layout_height="80dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card_white"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp">
-            <FrameLayout
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_icon_config">
-                <ImageView
-                    android:layout_width="25dp"
-                    android:layout_height="25dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="Seguridad"
-                    android:src="@drawable/ic_security"
-                    app:tint="@color/adaptive_text_188b60" />
-            </FrameLayout>
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Seguridad"
-                    android:textColor="@color/adaptive_text_26332e"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Protege y administra el acceso a tu cuenta"
-                    android:textColor="@color/adaptive_text_89948f"
-                    android:textSize="12sp" />
-            </LinearLayout>
-            <TextView
-                android:layout_width="24dp"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="›"
-                android:textColor="@color/adaptive_text_188b60"
-                android:textSize="25sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/switchModoOscuro"
-            android:layout_width="match_parent"
-            android:layout_height="80dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card_white"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="Modo oscuro"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
     </LinearLayout>
 </ScrollView>

@@ -323,7 +323,6 @@ class AlertasFragment : BaseBottomNavFragment() {
         binding.tvCriticas.text = "●  $criticas críticas"
         binding.tvAdvertencias.text = "●  $advertencias advertencias"
         actualizarVisibilidadContadores()
-        actualizarTextoResumen()
     }
 
     private fun actualizarVisibilidadContadores() {
@@ -341,18 +340,6 @@ class AlertasFragment : BaseBottomNavFragment() {
 
     private fun esPropietario(): Boolean =
         (activity as? MainActivity)?.obtenerRolActual() == UserRole.PROPIETARIO
-
-    private fun actualizarTextoResumen() {
-        if (_binding == null) return
-        val activas = alertas.count { !estaCerrada(it) } + alertasStock.size
-        binding.tvResumenAlertas.text = when (pestanaActual) {
-            Pestana.ACTIVAS -> if (activas == 1)
-                "1 alerta activa en el galpón o la granja seleccionada"
-            else "$activas alertas activas en el galpón o la granja seleccionada"
-            Pestana.HISTORIAL -> "Alertas cerradas del galpón seleccionado"
-            Pestana.ESCALADAS -> "Alertas escaladas del galpón seleccionado"
-        }
-    }
 
     private fun cambiarPestana(nueva: Pestana) {
         if (nueva == pestanaActual) return
@@ -416,7 +403,6 @@ class AlertasFragment : BaseBottomNavFragment() {
             Pestana.HISTORIAL -> "Historial de alertas"
             Pestana.ESCALADAS -> "Historial de escaladas"
         }
-        actualizarTextoResumen()
     }
 
     private fun mostrarLista() {

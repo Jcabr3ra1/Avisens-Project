@@ -5,7 +5,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/adaptive_surface_f4f6f5"
-
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:importantForAutofill="noExcludeDescendants"
@@ -46,13 +45,11 @@
                 android:alpha="0.60"
                 android:contentDescription="@null"
                 android:scaleType="centerCrop"
-
                 android:src="@drawable/login_video_poster"
                 app:layout_constraintBottom_toBottomOf="@id/heroBackground"
                 app:layout_constraintEnd_toEndOf="@id/heroBackground"
                 app:layout_constraintStart_toStartOf="@id/heroBackground"
                 app:layout_constraintTop_toTopOf="@id/heroBackground" />
-
 
             <TextureView
                 android:id="@+id/videoHeroLogin"
@@ -91,7 +88,6 @@
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="55dp"
                 android:contentDescription="Logo Avisens"
-
                 android:src="@drawable/logo_avisens_login_web"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
@@ -152,7 +148,6 @@
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-
                 app:layout_constraintTop_toBottomOf="@id/txtHeroTitulo"
                 app:layout_constraintVertical_bias="0.5">
 
@@ -161,36 +156,23 @@
                 <!-- ===================================================== -->
 
                 <TextView
-
-                    android:id="@+id/txtEyebrow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:letterSpacing="0.05"
-                    android:text="—  INGRESO SEGURO"
-                    android:textColor="@color/adaptive_text_00695c"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toTopOf="parent" />
-
-                <TextView
                     android:id="@+id/txtIniciarSesion"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-
-                    android:layout_marginTop="6dp"
-                    android:text="Bienvenido a AVISENS"
+                    android:layout_marginTop="19dp"
+                    android:gravity="center"
+                    android:text="Bienvenido de nuevo"
                     android:textColor="@color/adaptive_text_17211d"
-                    android:textSize="22sp"
+                    android:textSize="24sp"
                     android:textStyle="bold"
+                    app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/txtEyebrow" />
+                    app:layout_constraintTop_toTopOf="parent" />
 
                 <TextView
                     android:id="@+id/txtSubtitulo"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-
                     android:layout_marginTop="10dp"
                     android:gravity="center"
                     android:text="Ingresa tus credenciales y supervisa tu granja en tiempo real."
@@ -209,8 +191,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
-
-                    android:text="Nombre de usuario"
+                    android:text="Usuario"
                     android:textColor="@color/adaptive_text_17211d"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -245,7 +226,6 @@
                     android:layout_height="18dp"
                     android:layout_marginStart="14dp"
                     android:contentDescription="@null"
-
                     android:src="@drawable/ic_person_outline"
                     app:layout_constraintBottom_toBottomOf="@id/etCorreo"
                     app:layout_constraintStart_toStartOf="@id/etCorreo"
@@ -318,46 +298,22 @@
                     app:layout_constraintTop_toTopOf="@id/etContrasena"
                     app:tint="@color/adaptive_text_00695c" />
 
-
-                <!-- ===================================================== -->
-                <!-- RECORDARME                                              -->
-                <!-- ===================================================== -->
-
-                <CheckBox
-                    android:id="@+id/checkRecordarme"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:buttonTint="@color/adaptive_text_00695c"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="48dp"
-                    android:text="Recordarme"
-                    android:textColor="@color/adaptive_text_4a5d55"
-                    android:textSize="13sp"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/etContrasena" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRecuperarPassword"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                <TextView
+                    android:id="@+id/txtRecuperar"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:layout_marginTop="2dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:fontFamily="sans-serif"
                     android:gravity="end|center_vertical"
-                    android:text="@string/recuperacion_olvido_password"
-                    android:textAllCaps="false"
+                    android:minHeight="44dp"
+                    android:text="¿Olvidaste tu contraseña?"
                     android:textColor="@color/adaptive_text_00695c"
-                    android:textSize="13sp"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
                     app:layout_constraintEnd_toEndOf="parent"
-                    app:layout_constraintStart_toEndOf="@id/checkRecordarme"
-                    app:layout_constraintTop_toTopOf="@id/checkRecordarme" />
-
-                <androidx.constraintlayout.widget.Barrier
-                    android:id="@+id/accionesCredenciales"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:barrierDirection="bottom"
-                    app:constraint_referenced_ids="checkRecordarme,btnRecuperarPassword" />
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@id/etContrasena" />
 
                 <!-- ===================================================== -->
                 <!-- BOTÓN DE INGRESO                                       -->
@@ -379,8 +335,7 @@
                     app:cornerRadius="12dp"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
-
-                    app:layout_constraintTop_toBottomOf="@id/accionesCredenciales"
+                    app:layout_constraintTop_toBottomOf="@id/txtRecuperar"
                     app:rippleColor="#33FFFFFF" />
 
                 <!-- ===================================================== -->

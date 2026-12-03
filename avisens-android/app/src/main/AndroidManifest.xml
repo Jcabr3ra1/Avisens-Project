@@ -13,9 +13,9 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@drawable/logo_avisens"
+        android:icon="@drawable/logo_avisens_login_web"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/logo_avisens"
+        android:roundIcon="@drawable/logo_avisens_login_web"
         android:supportsRtl="true"
         android:theme="@style/Theme.Avisensandroid">
         <meta-data
@@ -55,7 +55,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".ui.RecuperarPasswordActivity"
+            android:name=".ui.RecuperacionActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 

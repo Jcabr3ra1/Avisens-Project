@@ -41,7 +41,6 @@ import com.project.avisensandroid.databinding.Co01ConfiguracionOpBinding
 import com.project.avisensandroid.databinding.Co02NotificacionesOpBinding
 import com.project.avisensandroid.controller.PushAvisens
 import com.project.avisensandroid.databinding.Co03PerfilOpBinding
-import com.project.avisensandroid.databinding.Co04SeguridadOpBinding
 import com.project.avisensandroid.databinding.R01RegistrarGalponBinding
 import com.project.avisensandroid.databinding.R03NuevoInsumoBinding
 import com.project.avisensandroid.databinding.R04RegistrarEventoMortalidadBinding
@@ -92,7 +91,6 @@ class MainActivity : AperturaReanudableActivity() {
     private var aparienciaBinding: Co05AparienciaBinding? = null
     private lateinit var configuracionBinding: Co01ConfiguracionOpBinding
     private lateinit var perfilBinding: Co03PerfilOpBinding
-    private lateinit var seguridadBinding: Co04SeguridadOpBinding
     private lateinit var notificacionesBinding: Co02NotificacionesOpBinding
 
 
@@ -1071,15 +1069,6 @@ class MainActivity : AperturaReanudableActivity() {
             mostrarApariencia()
         }
 
-        configuracionBinding.switchModoOscuro.isChecked = AvisensApplication.oscuro(this)
-        configuracionBinding.switchModoOscuro.setOnCheckedChangeListener { _, checked ->
-            AvisensApplication.cambiar(this, checked)
-        }
-
-        configuracionBinding.btnConfiguracionSeguridad.setOnClickListener {
-            mostrarSeguridad()
-        }
-
         configuracionBinding
             .btnConfiguracionPerfil
             .setOnClickListener {
@@ -1218,42 +1207,6 @@ class MainActivity : AperturaReanudableActivity() {
         }
     }
 
-
-    private fun mostrarSeguridad() {
-        if (rolActual != UserRole.OPERARIO && rolActual != UserRole.PROPIETARIO) return
-        seguridadBinding = Co04SeguridadOpBinding.inflate(layoutInflater)
-        setContentView(seguridadBinding.root)
-
-        seguridadBinding.btnVolver.setOnClickListener { mostrarConfiguracion() }
-        seguridadBinding.btnVerificacionDosPasos.setOnClickListener {
-            Toast.makeText(
-                this,
-                "La verificación en dos pasos estará disponible próximamente",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        seguridadBinding.btnCambiarContrasena.setOnClickListener {
-            Toast.makeText(
-                this,
-                "La opción de cambiar contraseña estará disponible próximamente",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        seguridadBinding.btnSesionesActivas.setOnClickListener {
-            Toast.makeText(
-                this,
-                "La gestión de sesiones estará disponible próximamente",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        seguridadBinding.btnCerrarSesiones.setOnClickListener {
-            Toast.makeText(
-                this,
-                "La gestión de sesiones estará disponible próximamente",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
 
     // =========================================================
     // NOTIFICACIONES
