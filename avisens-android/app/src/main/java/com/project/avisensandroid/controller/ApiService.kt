@@ -32,6 +32,7 @@ import com.project.avisensandroid.model.NotificacionResponse
 import com.project.avisensandroid.model.PaginatedResponse
 import com.project.avisensandroid.model.PesajeResponse
 import com.project.avisensandroid.model.PlanLoteApiResponse
+import com.project.avisensandroid.model.ProveedorResponse
 import com.project.avisensandroid.model.RecalcularPlanLoteRequest
 import com.project.avisensandroid.model.RefreshTokenRequest
 import com.project.avisensandroid.model.RefreshTokenResponse
@@ -41,8 +42,6 @@ import com.project.avisensandroid.model.RegistroMortalidadResponse
 import com.project.avisensandroid.model.RespuestaComandoVoz
 import com.project.avisensandroid.model.RolCatalogoResponse
 import com.project.avisensandroid.model.SensorResponse
-import com.project.avisensandroid.model.SolicitudRecuperacionRequest
-import com.project.avisensandroid.model.SolicitudRecuperacionResponse
 import com.project.avisensandroid.model.TipoAlimentoResponse
 import com.project.avisensandroid.model.UltimasLecturasResponse
 import com.project.avisensandroid.model.UmbralAmbientalResponse
@@ -61,8 +60,6 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
-
-internal const val RUTA_SOLICITUD_RECUPERACION = "v1/recuperaciones-password/solicitudes"
 
 interface ApiService {
 
@@ -156,14 +153,6 @@ interface ApiService {
         @Body request: LoginRequest
     ): Response<LoginResponse>
 
-    // Solicitud asistida incorporada en develop (#393). Se conserva la firma
-    // JsonObject anterior para que el flujo legacy siga compilando mientras
-    // la pantalla nueva usa el contrato tipado.
-    @POST(RUTA_SOLICITUD_RECUPERACION)
-    suspend fun solicitarRecuperacion(
-        @Body request: SolicitudRecuperacionRequest
-    ): Response<SolicitudRecuperacionResponse>
-
     // La renovación automática la hace RetrofitClient
     // con su propio cliente.
     @POST("v1/auth/refresh")
@@ -205,10 +194,16 @@ interface ApiService {
     suspend fun solicitudesOperario(@Path("id") id: Int): Response<List<JsonObject>>
 
     @PATCH("v1/recuperaciones-password/{id}/aprobar")
-    suspend fun aprobarRecuperacion(@Path("id") id: Int, @Body datos: JsonObject): Response<JsonObject>
+    suspend fun aprobarRecuperacion(
+        @Path("id") id: Int,
+        @Body datos: JsonObject
+    ): Response<JsonObject>
 
     @PATCH("v1/recuperaciones-password/{id}/rechazar")
-    suspend fun rechazarRecuperacion(@Path("id") id: Int, @Body datos: JsonObject): Response<JsonObject>
+    suspend fun rechazarRecuperacion(
+        @Path("id") id: Int,
+        @Body datos: JsonObject
+    ): Response<JsonObject>
 
     @POST("v1/usuarios")
     suspend fun crearUsuario(
@@ -294,6 +289,16 @@ interface ApiService {
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 100
     ): Response<PaginatedResponse<TipoAlimentoResponse>>
+
+    // =========================================================
+    // PROVEEDORES
+    // =========================================================
+
+    @GET("v1/proveedores")
+    suspend fun listarProveedores(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): Response<PaginatedResponse<ProveedorResponse>>
 
     // =========================================================
     // GRANJAS
@@ -413,6 +418,9 @@ interface ApiService {
     // =========================================================
     // ALERTAS
     // =========================================================
+
+    @GET("v1/alertas/escalamientos/historial")
+    suspend fun historialEscalamientos(): Response<com.project.avisensandroid.model.EscalamientoHistorialResponse>
 
     @GET("v1/alertas/{id}")
     suspend fun consultarAlertaNotificacion(
@@ -550,7 +558,10 @@ interface ApiService {
     suspend fun listarSeguimientosSanitarios(@Path("id") id: Int): Response<List<EventoSanitarioResponse>>
 
     @PATCH("v1/eventos-sanitarios/{id}/finalizar")
-    suspend fun finalizarCasoSanitario(@Path("id") id: Int, @Body datos: JsonObject): Response<EventoSanitarioResponse>
+    suspend fun finalizarCasoSanitario(
+        @Path("id") id: Int,
+        @Body datos: JsonObject
+    ): Response<EventoSanitarioResponse>
 
     @GET("v1/eventos-sanitarios/{id}")
     suspend fun obtenerEventoSanitario(
