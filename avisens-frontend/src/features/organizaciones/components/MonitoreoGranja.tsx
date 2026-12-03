@@ -226,10 +226,10 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
                 </>
               )}
 
-              <MapaTermicoGalpon key={galpon.id} galpon={galpon} />
+              <MapaTermicoGalpon key={`mapa-${galpon.id}`} galpon={galpon} />
 
               {/* Cámara del galpón: solo aparece si el galpón tiene ESP32-CAM. */}
-              <CamaraGalpon key={galpon.id} galponId={galpon.id} />
+              <CamaraGalpon key={`camara-${galpon.id}`} galponId={galpon.id} />
             </>
           )}
         </div>
