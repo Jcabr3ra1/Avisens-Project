@@ -67,6 +67,7 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
   const propios = useMemo(() => galpones.filter((galpon) => galpon.granjaId === granjaId), [galpones, granjaId])
   const [galponId, setGalponId] = useState<number | null>(null)
   const [sensorId, setSensorId] = useState<number | false | null>(null)
+  const [mapaGuardando, setMapaGuardando] = useState(false)
   const galpon = propios.find((item) => item.id === galponId) ?? propios.find((item) => item.sensores.length > 0) ?? propios[0] ?? null
 
   const sensorActivo =
@@ -76,7 +77,10 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
           ?? galpon.sensores.find((sensor) => tieneLecturaUtil(sensor.estado))
           ?? null)
 
-  useFocoAtrapado(panel, true, onCerrar)
+  // mientras el mapa guarda la calibracion no se cierra el modal ni se cambia de galpon:
+  // desmontar el mapa dejaria el guardado corriendo sin dueno (Escape lo maneja el hook)
+  const cerrar = () => { if (!mapaGuardando) onCerrar() }
+  useFocoAtrapado(panel, true, cerrar)
 
   const conteo = (estado: EstadoSensorVista) => galpon?.sensores.filter((sensor) => sensor.estado === estado).length ?? 0
   const alertas = conteo('critico') + conteo('advertencia')
@@ -100,7 +104,7 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
             <h2 id="mgr-titulo">Monitoreo · {granjaNombre}</h2>
             <p>Lecturas en tiempo real de sus galpones. Toca un sensor para ver su gráfica.</p>
           </div>
-          <button type="button" className="mgr-icono-boton" onClick={onCerrar} aria-label="Cerrar">
+          <button type="button" className="mgr-icono-boton" onClick={cerrar} disabled={mapaGuardando} aria-label="Cerrar">
             <IcClose size={17} />
           </button>
         </header>
@@ -132,6 +136,7 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
                         aria-selected={item.id === galpon.id}
                         className={`mgr-galpon-tab${item.id === galpon.id ? ' is-activo' : ''}`}
                         onClick={() => { setGalponId(item.id); setSensorId(null) }}
+                        disabled={mapaGuardando}
                       >
                         <span className={`mgr-punto mgr-punto--${estado ?? 'vacio'}`} aria-hidden="true" />
                         {item.nombre}
@@ -226,7 +231,7 @@ function MonitoreoGranja({ granjaId, granjaNombre, onCerrar }: Props) {
                 </>
               )}
 
-              <MapaTermicoGalpon key={`mapa-${galpon.id}`} galpon={galpon} />
+              <MapaTermicoGalpon key={`mapa-${galpon.id}`} galpon={galpon} onGuardandoChange={setMapaGuardando} />
 
               {/* Cámara del galpón: solo aparece si el galpón tiene ESP32-CAM. */}
               <CamaraGalpon key={`camara-${galpon.id}`} galponId={galpon.id} />

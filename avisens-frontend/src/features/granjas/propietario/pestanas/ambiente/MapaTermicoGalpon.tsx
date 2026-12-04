@@ -64,6 +64,8 @@ type Props = {
   galpon: GalponMonitoreoVista;
   onIrABitacora?: (loteId: number) => void;
   onGuardado?: () => void;
+  // avisa al padre cuando empieza y termina un guardado (para no cerrar el modal a mitad)
+  onGuardandoChange?: (guardando: boolean) => void;
 };
 
 function zonaPorCoordenadaZ(z: number, largo: number): string {
@@ -926,6 +928,7 @@ export function MapaTermicoGalpon({
   galpon,
   onIrABitacora,
   onGuardado,
+  onGuardandoChange,
 }: Props) {
   const puedeEditar = getRol() === ROL_ADMIN;
   const { galpones: galponesMonitoreo, recargar } = useMonitoreoAmbiental();
@@ -1619,6 +1622,7 @@ export function MapaTermicoGalpon({
 
     guardandoRef.current = true;
     setGuardando(true);
+    onGuardandoChange?.(true);
     try {
       if (cambios.galpon) {
         try {
@@ -1661,6 +1665,7 @@ export function MapaTermicoGalpon({
     } finally {
       guardandoRef.current = false;
       setGuardando(false);
+      onGuardandoChange?.(false);
     }
   }
 
