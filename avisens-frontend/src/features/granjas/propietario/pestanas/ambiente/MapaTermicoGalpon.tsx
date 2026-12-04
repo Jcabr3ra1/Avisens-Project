@@ -995,6 +995,8 @@ export function MapaTermicoGalpon({
   const [, setVista] = useState<Vista>("3d");
   const [modoEdicion, setModoEdicion] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  // lo leen los manejadores de arrastre (viven dentro del useEffect de la escena)
+  const guardandoRef = useRef(false);
   const [zonas, setZonas] = useState<ZonaGalpon[]>([]);
   const [dimensiones, setDimensiones] = useState({
     ancho: anchoInicial,
@@ -1329,7 +1331,7 @@ export function MapaTermicoGalpon({
     };
 
     const onDown = (e: PointerEvent) => {
-      if (!modoEdicionRef.current) return;
+      if (!modoEdicionRef.current || guardandoRef.current) return;
       actualizarNdc(e);
       const hit = raycaster.intersectObjects(
         grupoMarcadores.children,
@@ -1347,7 +1349,7 @@ export function MapaTermicoGalpon({
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!modoEdicionRef.current) return;
+      if (!modoEdicionRef.current || guardandoRef.current) return;
       actualizarNdc(e);
       if (arrastrandoId !== null) {
         if (raycaster.ray.intersectPlane(planoArrastre, puntoTmp)) {
@@ -1615,6 +1617,7 @@ export function MapaTermicoGalpon({
       return;
     }
 
+    guardandoRef.current = true;
     setGuardando(true);
     try {
       if (cambios.galpon) {
@@ -1656,11 +1659,13 @@ export function MapaTermicoGalpon({
       onGuardado?.();
       toast.success("Calibración guardada.");
     } finally {
+      guardandoRef.current = false;
       setGuardando(false);
     }
   }
 
   function handleCancelarEdicion() {
+    if (guardando) return;
     setDimensiones({ ancho: anchoInicial, largo: largoInicial });
     setPuntosEditados(puntosBase);
     setSensorSeleccionadoId(null);
@@ -1761,6 +1766,7 @@ export function MapaTermicoGalpon({
                   type="button"
                   className="mt-btn"
                   onClick={handleCancelarEdicion}
+                  disabled={guardando}
                 >
                   Cancelar
                 </button>
@@ -1868,6 +1874,7 @@ export function MapaTermicoGalpon({
                 max={60}
                 step={1}
                 value={dimensiones.largo}
+                disabled={guardando}
                 onChange={(e) =>
                   setDimensiones((d) => ({
                     ...d,
@@ -1887,6 +1894,7 @@ export function MapaTermicoGalpon({
                 max={24}
                 step={0.5}
                 value={dimensiones.ancho}
+                disabled={guardando}
                 onChange={(e) =>
                   setDimensiones((d) => ({
                     ...d,
@@ -1915,6 +1923,7 @@ export function MapaTermicoGalpon({
                   max={3.5}
                   step={0.1}
                   value={sensorSeleccionado.altura}
+                  disabled={guardando}
                   onChange={(e) => {
                     const nuevaY = Number(e.target.value);
                     setPuntosEditados((prev) =>
