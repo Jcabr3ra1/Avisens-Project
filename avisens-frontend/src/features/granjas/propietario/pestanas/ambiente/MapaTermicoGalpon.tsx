@@ -12,6 +12,12 @@ import {
   esSensorTermicoConFalla,
   type PuntoTermico,
 } from "@features/monitoreo/utils/texturaTermica";
+import { construirNombresSensor } from "@features/monitoreo/utils/nombreSensor";
+import {
+  claveIconoSensor,
+  crearIconoSensor3D,
+  liberarIconoSensor,
+} from "@features/monitoreo/utils/iconoSensor3d";
 import { getRol } from "@shared/api";
 import { ROL_ADMIN } from "@shared/auth/permisos";
 import { actualizarGalpon } from "@features/galpones/api/galpones";
@@ -1013,7 +1019,7 @@ export function MapaTermicoGalpon({
   }, [fase]);
   const badgesRef = useRef(new Map<number, HTMLDivElement>());
   const ctxRef = useRef<{
-    marcadores: Map<number, THREE.Mesh>;
+    marcadores: Map<number, THREE.Group>;
     grupoMarcadores: THREE.Group;
     planoTermico: THREE.Mesh;
     shed: THREE.Group;
@@ -1029,12 +1035,7 @@ export function MapaTermicoGalpon({
 
   const puntosReales = useMemo<PuntoTermico[]>(() => {
     const sensoresFuente: SensorVista[] = galponVivo?.sensores ?? [];
-    const sensoresTemp = sensoresFuente.filter(
-      (s) =>
-        s.variableUmbral === "temperatura" ||
-        s.tipo.toLowerCase().includes("temp"),
-    );
-    const lista = sensoresTemp.length > 0 ? sensoresTemp : sensoresFuente;
+    const lista = sensoresFuente.filter((s) => !s.esEstado);
 
     return lista.map((s, idx) => {
       const col = idx % 2 === 0 ? -2.4 : 2.4;
@@ -1057,6 +1058,30 @@ export function MapaTermicoGalpon({
 
   const puntosBase = puntosReales;
 
+  const idsTemperatura = useMemo(
+    () =>
+      new Set(
+        (galponVivo?.sensores ?? [])
+          .filter(
+            (s) =>
+              s.variableUmbral === "temperatura" ||
+              s.tipo.toLowerCase().includes("temp"),
+          )
+          .map((s) => s.id),
+      ),
+    [galponVivo],
+  );
+  const nombresSensor = useMemo(
+    () => construirNombresSensor(galponVivo?.sensores ?? []),
+    [galponVivo],
+  );
+  const nombreDe = (id: number, codigo: string) =>
+    nombresSensor.get(id) ?? codigo;
+  const sensoresPorId = useMemo(
+    () => new Map((galponVivo?.sensores ?? []).map((s) => [s.id, s] as const)),
+    [galponVivo],
+  );
+
   useEffect(() => {
     if (!modoEdicion) {
       setDimensiones({ ancho: anchoInicial, largo: largoInicial });
@@ -1071,9 +1096,14 @@ export function MapaTermicoGalpon({
   }, [galpon.id]);
 
   const puntosActivos = modoEdicion ? puntosEditados : puntosBase;
+  // el mapa de calor solo usa sensores de temperatura; marcadores y badges usan todos
+  const puntosCalor = useMemo(
+    () => puntosActivos.filter((p) => idsTemperatura.has(p.id)),
+    [puntosActivos, idsTemperatura],
+  );
 
   const metricas = useMemo(() => {
-    const operativos = puntosActivos.filter((p) => !esSensorTermicoConFalla(p));
+    const operativos = puntosCalor.filter((p) => !esSensorTermicoConFalla(p));
     if (operativos.length === 0) {
       return { promedio: null, porcentajeRango: null };
     }
@@ -1083,7 +1113,7 @@ export function MapaTermicoGalpon({
       promedio: suma / operativos.length,
       porcentajeRango: Math.round((enRango / operativos.length) * 100),
     };
-  }, [puntosActivos]);
+  }, [puntosCalor]);
 
   // Inicialización de escena Three.js
   useEffect(() => {
@@ -1303,7 +1333,7 @@ export function MapaTermicoGalpon({
       actualizarNdc(e);
       const hit = raycaster.intersectObjects(
         grupoMarcadores.children,
-        false,
+        true,
       )[0];
       if (hit) {
         const punto = hit.object.userData.punto as PuntoTermico;
@@ -1337,7 +1367,7 @@ export function MapaTermicoGalpon({
       } else {
         const hit = raycaster.intersectObjects(
           grupoMarcadores.children,
-          false,
+          true,
         )[0];
         renderer.domElement.style.cursor = hit ? "grab" : "";
       }
@@ -1433,7 +1463,7 @@ export function MapaTermicoGalpon({
       }
       entorno.userData.animar?.(ahora / 1000);
       planoTermico.visible = termicoRef.current;
-      grupoMarcadores.visible = termicoRef.current;
+      grupoMarcadores.visible = true;
       renderer.render(scene, camera);
 
       // Posicionar badges flotantes sobre cada sensor
@@ -1511,37 +1541,45 @@ export function MapaTermicoGalpon({
     matPlano.map = construirTexturaTermica({
       anchoMetros: dimensiones.ancho,
       largoMetros: dimensiones.largo,
-      puntos: puntosActivos,
+      puntos: puntosCalor,
       zonas,
       mostrarCuadricula: modoEdicion,
     });
     matPlano.needsUpdate = true;
 
     const ids = new Set(puntosActivos.map((p) => p.id));
-    c.marcadores.forEach((mesh, id) => {
+    c.marcadores.forEach((icono, id) => {
       if (!ids.has(id)) {
-        c.grupoMarcadores.remove(mesh);
-        mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
+        c.grupoMarcadores.remove(icono);
+        liberarIconoSensor(icono);
         c.marcadores.delete(id);
       }
     });
 
     puntosActivos.forEach((punto) => {
-      let mesh = c.marcadores.get(punto.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.28, 16, 12),
+      const clave = claveIconoSensor(sensoresPorId.get(punto.id)?.tipo ?? "");
+      let icono = c.marcadores.get(punto.id);
+      if (icono && icono.userData.clave !== clave) {
+        c.grupoMarcadores.remove(icono);
+        liberarIconoSensor(icono);
+        c.marcadores.delete(punto.id);
+        icono = undefined;
+      }
+      if (!icono) {
+        icono = crearIconoSensor3D(
+          clave,
           new THREE.MeshStandardMaterial({ color: C.verde, roughness: 0.35 }),
         );
-        mesh.castShadow = true;
-        c.grupoMarcadores.add(mesh);
-        c.marcadores.set(punto.id, mesh);
+        c.grupoMarcadores.add(icono);
+        c.marcadores.set(punto.id, icono);
       }
-      mesh.position.set(punto.x, Math.max(0.4, punto.altura), punto.z);
-      mesh.userData.punto = punto;
+      icono.position.set(punto.x, Math.max(0.4, punto.altura), punto.z);
+      // el clic y los badges leen userData.punto: va en el grupo y en cada pieza
+      icono.traverse((parte) => {
+        parte.userData.punto = punto;
+      });
       const falla = esSensorTermicoConFalla(punto);
-      (mesh.material as THREE.MeshStandardMaterial).color.setHex(
+      (icono.userData.material as THREE.MeshStandardMaterial).color.setHex(
         falla
           ? 0xd97706
           : punto.id === sensorSeleccionadoId
@@ -1549,7 +1587,7 @@ export function MapaTermicoGalpon({
             : C.verde,
       );
     });
-  }, [dimensiones, puntosActivos, zonas, modoEdicion, sensorSeleccionadoId]);
+  }, [dimensiones, puntosActivos, puntosCalor, sensoresPorId, zonas, modoEdicion, sensorSeleccionadoId]);
 
   const sensorSeleccionado =
     puntosEditados.find((p) => p.id === sensorSeleccionadoId) ?? null;
@@ -1746,17 +1784,17 @@ export function MapaTermicoGalpon({
               }}
               className={`mt-badge ${falla ? "mt-badge--falla" : ""}`}
             >
-              <span className="mt-badge__nombre">{punto.codigo}</span>
+              <span className="mt-badge__nombre">{nombreDe(punto.id, punto.codigo)}</span>
               <span className="mt-badge__valor">
                 {falla
                   ? "Sin señal"
-                  : `${(punto.valor as number).toFixed(1)} °C`}
+                  : `${(punto.valor as number).toFixed(1)} ${idsTemperatura.has(punto.id) ? "°C" : (sensoresPorId.get(punto.id)?.unidad ?? "")}`.trim()}
               </span>
               {alertasSensor.length > 0 && (
                 <button
                   type="button"
                   className="mt-badge__alerta"
-                  aria-label={`Ver ${alertasSensor.length} alertas de ${punto.codigo}`}
+                  aria-label={`Ver ${alertasSensor.length} alertas de ${nombreDe(punto.id, punto.codigo)}`}
                   aria-expanded={alertaExpandida}
                   onClick={() =>
                     setAlertaExpandidaSensorId((actual) =>
@@ -1768,7 +1806,7 @@ export function MapaTermicoGalpon({
                 </button>
               )}
               {alertaExpandida && alertasSensor.length > 0 && (
-                <div className="mt-alerta-detalle" role="region" aria-label={`Alertas de ${punto.codigo}`}>
+                <div className="mt-alerta-detalle" role="region" aria-label={`Alertas de ${nombreDe(punto.id, punto.codigo)}`}>
                   {alertasSensor.map((alerta) => (
                     <article className="mt-alerta-detalle__item" key={alerta.id}>
                       <strong>{alerta.mensaje || alerta.tipo}</strong>
@@ -1862,7 +1900,7 @@ export function MapaTermicoGalpon({
           {sensorSeleccionado && (
             <div className="mt-editor-sensor">
               <span>
-                <strong>{sensorSeleccionado.codigo}</strong> ·{" "}
+                <strong>{nombreDe(sensorSeleccionado.id, sensorSeleccionado.codigo)}</strong> ·{" "}
                 {zonaPorCoordenadaZ(sensorSeleccionado.z, dimensiones.largo)} ·
                 X: {sensorSeleccionado.x} m, Z: {sensorSeleccionado.z} m
               </span>
