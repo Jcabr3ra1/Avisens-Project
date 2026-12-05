@@ -255,8 +255,23 @@ async function cargarMonitoreo(forzar = false): Promise<void> {
   return cargaEnCurso
 }
 
-function recargarMonitoreo() {
-  return cargarMonitoreo(true)
+// Una carga que ya estaba en vuelo pudo empezar ANTES del cambio que motiva esta recarga
+// (por ejemplo, un guardado), asi que reutilizarla devolveria datos viejos. Se espera a que
+// termine y se lanza una carga nueva; varias recargas simultaneas comparten esa carga nueva.
+// El intervalo automatico sigue usando cargarMonitoreo(true), que si deduplica.
+let recargaPosterior: Promise<void> | null = null
+
+function recargarMonitoreo(): Promise<void> {
+  if (!cargaEnCurso) return cargarMonitoreo(true)
+  if (!recargaPosterior) {
+    recargaPosterior = cargaEnCurso
+      .catch(() => undefined)
+      .then(() => {
+        recargaPosterior = null
+        return cargarMonitoreo(true)
+      })
+  }
+  return recargaPosterior
 }
 
 export function useMonitoreoAmbiental() {
