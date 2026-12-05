@@ -45,6 +45,9 @@ export type CrearSensorAutomaticoPayload = Omit<CrearSensorPayload, 'codigo' | '
   Partial<Pick<CrearSensorPayload, 'codigo' | 'unidad_medida'>>
 
 export type ActualizarSensorPayload = Partial<CrearSensorPayload> & {
+  coordenada_x?: number
+  coordenada_y?: number
+  altura_metros?: number
   estado?: string
   fecha_instalacion?: string | null
 }

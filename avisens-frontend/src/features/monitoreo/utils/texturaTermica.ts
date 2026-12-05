@@ -51,6 +51,32 @@ export function esSensorTermicoConFalla(punto: Pick<PuntoTermico, 'estado' | 'va
   return false
 }
 
+// Rectangulo de una zona en pixeles de la textura. Las coordenadas de zona van desde el borde
+// del galpon (0 .. ancho/largo): el DTO del backend exige >= 0, asi que NO estan centradas
+// como las de los sensores y no hay que sumarles media dimension.
+export function rectanguloDeZona(
+  zona: Pick<
+    ZonaGalpon,
+    'coordenada_x_inicio' | 'coordenada_y_inicio' | 'coordenada_x_fin' | 'coordenada_y_fin'
+  >,
+  anchoMetros: number,
+  largoMetros: number,
+  width: number,
+  height: number,
+): { x: number; y: number; w: number; h: number } | null {
+  const xi = zona.coordenada_x_inicio
+  const yi = zona.coordenada_y_inicio
+  const xf = zona.coordenada_x_fin
+  const yf = zona.coordenada_y_fin
+  if (xi === null || yi === null || xf === null || yf === null) return null
+  return {
+    x: (xi / anchoMetros) * width,
+    y: (yi / largoMetros) * height,
+    w: ((xf - xi) / anchoMetros) * width,
+    h: ((yf - yi) / largoMetros) * height,
+  }
+}
+
 export function construirTexturaTermica(params: {
   anchoMetros: number
   largoMetros: number
@@ -124,17 +150,9 @@ export function construirTexturaTermica(params: {
 
   if (zonas.length > 0) {
     zonas.forEach((z) => {
-      if (
-        z.coordenada_x_inicio === null ||
-        z.coordenada_y_inicio === null ||
-        z.coordenada_x_fin === null ||
-        z.coordenada_y_fin === null
-      ) return
-      const x1 = ((z.coordenada_x_inicio + anchoMetros / 2) / anchoMetros) * width
-      const y1 = ((z.coordenada_y_inicio + largoMetros / 2) / largoMetros) * height
-      const w = ((z.coordenada_x_fin - z.coordenada_x_inicio) / anchoMetros) * width
-      const h = ((z.coordenada_y_fin - z.coordenada_y_inicio) / largoMetros) * height
-      ctx.strokeRect(x1, y1, w, h)
+      const r = rectanguloDeZona(z, anchoMetros, largoMetros, width, height)
+      if (!r) return
+      ctx.strokeRect(r.x, r.y, r.w, r.h)
     })
   } else {
     ;[1 / 3, 2 / 3].forEach((ratio) => {

@@ -429,7 +429,6 @@
   gap: 6px;
 }
 
-.mt-contenedor--sin-termico .mt-badge,
 .mt-contenedor--sin-termico .mt-leyenda,
 .mt-contenedor--sin-termico .mt-metrica:not(.mt-metrica--lote) {
   display: none;

@@ -331,12 +331,21 @@ export async function cargarGalponDetallado(): Promise<{ cuerpo: Group; techo: G
     raiz.updateMatrixWorld(true)
     const piezas: Mesh[] = []
     raiz.traverse((objeto) => {
-      if (objeto instanceof Mesh && /^(techo|cielo|cumbrera)/.test(objeto.name)) piezas.push(objeto)
+      if (objeto instanceof Mesh && /^(techo|cielo|cumbrera|soporte_techo|larguero|viga_alero|cordon_|montante|diagonal)/.test(objeto.name)) piezas.push(objeto)
     })
     const techoCrudo = new Group()
+    // un clon por material original: el techo no comparte material con el cuerpo
+    // (acero, muro_crema) y las piezas siguen fusionándose en un mesh por material
+    const clones = new Map<Material, Material>()
     piezas.forEach((pieza) => {
-      // el cielo comparte material con los muros: se clona para no volverlos transparentes
-      if (pieza.name.startsWith('cielo') && !Array.isArray(pieza.material)) pieza.material = pieza.material.clone()
+      if (!Array.isArray(pieza.material)) {
+        let clon = clones.get(pieza.material)
+        if (!clon) {
+          clon = pieza.material.clone()
+          clones.set(pieza.material, clon)
+        }
+        pieza.material = clon
+      }
       techoCrudo.attach(pieza)
     })
     techoCrudo.updateMatrixWorld(true)
